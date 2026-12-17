@@ -43,8 +43,9 @@ function Hero() {
 }
 
 function GameCards() {
-  const { h } = useViewport();
-  const scale = Math.max(4, Math.min(9, Math.round(h / 150)));
+  const { w, h } = useViewport();
+  // Narrow windows (900-1199) have a slim art column: the width caps the icon so it never spills.
+  const scale = Math.max(3, Math.min(9, Math.round(h / 150), Math.floor(w / 250)));
   return (
     <section className="wh-games" aria-label="The games">
       {CATEGORIES.map(c => (

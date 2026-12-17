@@ -19,6 +19,7 @@ import type { Talk } from '../../TableTalk';
 import { WebShell, useTalkDocked } from '../WebShell';
 import type { WebScreenProps } from '../types';
 import { WebHostMenu } from './Overlays';
+import { isNightOver } from '../../common/nightApi';
 import '../poker.css';
 
 export function WebPoker({ core, overlay, extras }: WebScreenProps) {
@@ -28,14 +29,18 @@ export function WebPoker({ core, overlay, extras }: WebScreenProps) {
   const canSwap = !!s.split && s.phase === 'playing' && !!me && !me.folded && me.cards.length > 0;
   const swap = useSwap(canSwap, s.handNo);
   const nameOf = (id: string) => (id === s.you ? 'You' : s.seats.find(x => x.id === id)?.name ?? 'Someone');
-  const b = bannerText(s, me, nameOf);
-  const sub = `Hand #${s.handNo} · Blinds ${fmt(s.blinds.sb)}/${fmt(s.blinds.bb)}`;
+  const over = isNightOver(s);
+  // After End night the overlay covers the table: the header goes neutral instead of the last hand's status.
+  const b = over ? { mine: false, title: "That's the night", detail: undefined, clock: false } : bannerText(s, me, nameOf);
+  const sub = over
+    ? `${s.summary?.hands ?? s.handNo} ${(s.summary?.hands ?? s.handNo) === 1 ? 'hand' : 'hands'} played`
+    : `Hand #${s.handNo} · Blinds ${fmt(s.blinds.sb)}/${fmt(s.blinds.bb)}`;
 
   return (
-    <WebShell game="poker" title={pokerGameName(s.game)} sub={sub}
+    <WebShell game="poker" title={over ? (s.summary?.roomName || 'Casino') : pokerGameName(s.game)} sub={sub}
       banner={<TurnBanner mine={b.mine} title={b.title} detail={b.detail}
         deadline={b.clock ? core.deadline : undefined} total={b.clock ? s.turnMsTotal || undefined : undefined}
-        onExtend={isMyTurn(s, me) && s.canExtend ? () => send({ t: 'extend' }) : undefined} extensionsLeft={me?.extensionsLeft ?? 0} />}
+        onExtend={!over && isMyTurn(s, me) && s.canExtend ? () => send({ t: 'extend' }) : undefined} extensionsLeft={me?.extensionsLeft ?? 0} />}
       tools={<>
         <WebHostMenu s={s} send={send} onSettings={core.onSettings} />
         {!docked && <IconButton icon="chat" label="Chat" color="purple" badge={talk.unread} onClick={talk.toggle} />}

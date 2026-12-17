@@ -75,7 +75,7 @@ function Felt({ b, handNo, sqOpen, setSqOpen, send }: {
   const cardW = Math.max(48, Math.min(220, Math.floor(Math.min(handW / 2.8, cardH / 1.4))));
   // Squeeze: your 2-3 face-down cards per side, side by side across the band.
   const sqCards = b.mySqueeze.reduce((t, x) => t + x.cards.length, 0) || 2;
-  const sqW = Math.max(56, Math.min(240, Math.floor(Math.min((top.w - 48 - (sqCards + b.mySqueeze.length) * 24) / sqCards, (top.h - 120) / 1.4))));
+  const sqW = Math.max(80, Math.min(240, Math.floor(Math.min((top.w - 48 - (sqCards + b.mySqueeze.length) * 24) / sqCards, (top.h - 120) / 1.4))));
 
   const hand = (side: 'player' | 'banker') => {
     const cards = bac[side];
@@ -122,7 +122,7 @@ function Felt({ b, handNo, sqOpen, setSqOpen, send }: {
   const sides = sideGrid(b.sideSpots.length, b.sideSpots.length <= 5 ? 1 : 2); // one row up to 5, else two full rows
 
   return (
-    <div className={`wb-felt ${b.sideSpots.length ? 'has-sides' : ''} ${b.sideSpots.length > 5 ? 'two-rows' : ''}`}>
+    <div className={`wb-felt ${b.sideSpots.length ? 'has-sides' : ''} ${b.sideSpots.length > 5 ? 'two-rows' : ''} ${squeezing ? 'squeezing' : ''}`}>
       <div className="wb-top" ref={topRef}>
         {squeezing
           ? <SqueezeStage key={`${handNo}-${b.mySqueeze.map(x => x.side).join()}`} sides={b.mySqueeze} send={send}
