@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { CHAT_MAX, GAMES, SPLITS, fmt, isAK47Wild, isReactKind } from '../shared/types';
-import type { Action, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult, BacRoadCell, BacRules, BacSpot, CrapsKey, LastResult, ReactKind, RoundEvent } from '../shared/types';
+import type { Action, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult, BacRoadCell, BacRules, BacSpot, CrapsKey, LastResult, ReactKind, RoundEvent, SecretHit } from '../shared/types';
 import { BaccaratRound, cleanBacRules } from './baccarat';
 import type { Host } from './baccarat';
 import { CrapsRound } from './craps';
@@ -8,6 +8,7 @@ import { bankDraws, botMove, busterPay, cardValue, cleanRules, isBlackjack, perf
 import { newDeck, rankValue } from './cards';
 import { FULL_HOUSE, bestHand, bestUsing, bestWild, categoryOf, combinations, triple9Number, worstHand } from './evaluate';
 import { SessionStats } from './session';
+import { SecretState } from './secret';
 import type { PlayerFacts, RoundFacts, RoundResultInput, RoundWinnerInput } from './session';
 import type { HandScore } from './evaluate';
 
@@ -168,6 +169,9 @@ export class Room {
   stats = new SessionStats();
   /** index.ts fans reactions out to every socket in the room (bots react through this too). */
   onReaction: ((r: { from: string; kind: ReactKind; at: number }) => void) | null = null;
+  /** Secret bets: the locked weekly set + poker win runs (never in view()), and the reveal fan-out. */
+  secrets = new SecretState();
+  onSecret: ((hit: SecretHit) => void) | null = null;
   private reactTimer: NodeJS.Timeout | null = null;
   private timer: NodeJS.Timeout | null = null;
   private turnDeadline: number | null = null;
@@ -398,7 +402,13 @@ export class Room {
   }
 
   /** Secret bets hook: a no-op until Secret bets land (reads r.facts). */
-  private checkSecrets(_r: RoundResultInput) { /* Secret bets */ }
+  private checkSecrets(r: RoundResultInput) {
+    for (const { hit } of this.secrets.check(this, r)) {
+      const who = hit.payers.length === 1 ? this.nameOf(hit.payers[0]) : 'everyone';
+      this.postChat(null, { text: `SECRET BET · ${hit.name} · ${hit.hitterName} hit it · ${who} pays ${fmt(hit.amount)}`, system: true });
+      this.onSecret?.(hit);
+    }
+  }
 
   private nameOf(id: string) { return this.player(id)?.name ?? this.stats.players.get(id)?.name ?? '?'; }
 
@@ -430,6 +440,7 @@ export class Room {
     this.chat = [];
     this.lastChat.clear();
     this.lastReact.clear();
+    this.secrets.resetStreaks();
   }
 
   endNight(by: string) {
@@ -450,6 +461,7 @@ export class Room {
     const eligible = this.players.filter(p => p.chips > 0 && !p.leaving);
     if (eligible.length < 2) throw new GameError('Need at least 2 players');
     this.stats.start();
+    this.secrets.lock();
     const first = eligible[Math.floor(Math.random() * eligible.length)];
     this.dealerSeat = first.seat;
     this.beginChoosing(first);

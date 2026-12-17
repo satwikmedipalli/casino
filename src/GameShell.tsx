@@ -9,6 +9,7 @@ import { Fireworks, MyCards, PendingControls, PokerActions, SplitCards, pendingT
 import { PartyRoom } from './screens/PartyRoom';
 import { Picker } from './screens/Picker';
 import { ChatButton, ChatPanel, SeatBubble, useChat } from './Chat';
+import { SecretBanner } from './components/SecretBanner';
 import type { Poker } from './net';
 import { sfx } from './sound';
 import { hueOf, initials, shareTable } from './util';
@@ -255,6 +256,7 @@ export function GameShell({ poker }: { poker: Poker }) {
       </header>
 
       {!poker.connected && <div className="reconnecting">Reconnecting…</div>}
+      <SecretBanner poker={poker} me={s.you} />
 
       <div className="table-wrap" ref={wrapRef}>
         <div className={`table ${size.wide ? 'wide' : ''} ${turnCls}`} style={{ width: size.w, height: size.h, '--turn-hue': turnHue } as Vars}>
