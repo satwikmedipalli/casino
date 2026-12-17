@@ -78,7 +78,8 @@ function useDeadline(s: TableView) {
   return useMemo(() => (s.turnMsLeft != null ? Date.now() + s.turnMsLeft : null), [s]);
 }
 
-export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; send: (m: ClientMsg) => void; talk: Talk; onSettings?: () => void }) {
+/** docked: the shell shows Table talk in its own column (laptop >= 1280), like the other games. */
+export function BaccaratScreen({ s, send, talk, onSettings, docked }: { s: TableView; send: (m: ClientMsg) => void; talk: Talk; onSettings?: () => void; docked?: boolean }) {
   const bac = s.bac!;
   const wide = useWide();
   const reduced = useReducedMotion();
@@ -326,7 +327,7 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
   const header = (
     <GameHeader title="Baccarat" subtitle={`${variant.name === 'Classic' ? '' : `${variant.name} · `}${amHouse ? "You're" : `${houseName} is`} the house · no commission`}
       onBack={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }}
-      onChat={talk.toggle} unread={talk.unread} onReact={() => talk.setOpen(true)}>
+      onChat={docked ? undefined : talk.toggle} unread={talk.unread} onReact={() => talk.setOpen(true)}>
       <HostControls s={s} send={send} onSettings={onSettings} />
     </GameHeader>
   );
@@ -338,9 +339,9 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
       {spots}
     </>
   );
-  const chatDocked = wide && talk.open;
+  const chatDocked = wide && talk.open && !docked;
   return (
-    <Swirl game="bac" className="bac-screen">
+    <Swirl game="bac" className={`bac-screen ${docked ? 'bac-screen--docked' : ''}`}>
       <div className={`bac-layout ${wide ? 'wide' : ''} ${chatDocked ? 'chat' : ''}`}>
         <div className="bac-head">{header}</div>
         <main className="bac-main">{table}</main>

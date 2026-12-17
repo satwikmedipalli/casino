@@ -252,7 +252,7 @@ export function CrapsScreen({ s, c, me, send, talk, docked, onLeave, onSettings 
         <div className="cx-col">
           <GameHeader title="Craps" onBack={onLeave}
             subtitle={<>{amHouse ? "You're the house" : `${fullName(c.bankerId)} is the house`} · <span className="px-num">{fmt(c.min)}–{fmt(c.max)}</span></>}
-            onChat={talk.toggle} unread={talk.unread} onReact={() => talk.setOpen(true)}>
+            onChat={docked ? undefined : talk.toggle} unread={talk.unread} onReact={() => talk.setOpen(true)}>
             <HostControls s={s} send={send} onSettings={onSettings} />
           </GameHeader>
 

@@ -1,5 +1,7 @@
 /* Baccarat party layout (SPEC 4.7). Colours only from tokens.css. */
 .bac-screen.px-swirl--fixed { z-index: 15; }
+/* Table talk docked in the shell's right column (same width as Craps leaves it). */
+@media (min-width: 900px) { .bac-screen--docked.px-swirl--fixed { right: 372px; } }
 .bac-layout {
   display: flex;
   flex-direction: column;
