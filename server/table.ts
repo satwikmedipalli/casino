@@ -726,6 +726,13 @@ export class Room {
   bacOpen(id: string) { this.bac().openHand(id); }
   bacDraw(id: string, draw: boolean) { this.bac().decide(id, !!draw); }
 
+  /** Who the table is waiting on: house game turn, blackjack active seat, or the poker actor. */
+  whoseTurn(): string | null {
+    if (this.house) return this.house.turn();
+    if (this.bj) return this.bj.active ? this.bj.players[this.bj.active.i].id : null;
+    return this.hand?.toAct ?? null;
+  }
+
   // ---------- blackjack: the player who picked it is the bank ----------
 
   private startBlackjack(bankerId: string, limits?: { min: number; max: number; rules?: Partial<BJRules> }) {
@@ -1644,7 +1651,7 @@ export class Room {
       split: split ?? null,
       target: h?.target ?? null,
       pot,
-      toAct: house?.kind === 'craps' ? (house.step === 'bet' ? house.shooterId : null) : bj ? bj.active && bj.players[bj.active.i].id : h?.toAct ?? null,
+      toAct: this.whoseTurn(),
       turnMsLeft: this.turnDeadline ? Math.max(0, this.turnDeadline - Date.now()) : null,
       turnMsTotal: this.turnTotal,
       currentBet,

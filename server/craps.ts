@@ -138,6 +138,9 @@ export class CrapsRound {
   /** The feed still shows the last roll; the next bet, takedown or roll starts a fresh one. */
   private feedStale = false;
 
+  /** The shooter while bets are open (they can roll early); otherwise nobody. */
+  turn(): string | null { return this.step === 'bet' ? this.shooterId : null; }
+
   constructor(
     private host: Host,
     readonly bankerId: string,
