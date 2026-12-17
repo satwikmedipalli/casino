@@ -180,7 +180,7 @@ function YourSpot({ s, bj, y, deadline }: { s: TableView; bj: BJView; y: BJSeatV
       {h && (
         <div className="bjp-you-hand">
           <div className="bjp-you-cards">
-            {h.cards.map((c, i) => <CardView key={`${i}-${c}`} card={c} width={68} ring style={{ marginLeft: i ? -26 : 0 }} />)}
+            {h.cards.map((c, i) => <CardView key={`${i}-${c}`} card={c} width={68} ring style={{ marginLeft: i ? -14 : 0 }} />)}
           </div>
           <span className={`bjp-total-badge big ${h.total > 21 ? 'bust' : ''}`}>{h.total > 21 ? `bust ${h.total}` : totalLabel(h)}</span>
         </div>
