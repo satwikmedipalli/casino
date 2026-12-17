@@ -10,6 +10,7 @@ function host(): Host {
   return {
     player: id => (names.has(id) ? ({ id, name: names.get(id)!, chips: 100000, bot: false } as any) : undefined),
     say() {}, timed() {}, schedule() {}, bot() {}, finish() {}, chipStep: 25,
+    event() {}, clearEvents() {}, result() {}, shooterStreak() {},
   } as Host;
 }
 const rules = { variant: 'classic', sides: { pairs: false, dragon: false, bigsmall: false }, mini: false } as const;
