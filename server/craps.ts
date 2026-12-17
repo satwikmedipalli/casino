@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
-import type { CrapsKey, CrapsRoll, CrapsView, CrapsWin } from '../shared/types';
-import { CRAPS_POINTS, fmt } from '../shared/types';
+import type { CrapsKey, CrapsRoll, CrapsView, CrapsWin, RoundEvent } from '../shared/types';
+import { CRAPS_POINTS, crapsName, fmt } from '../shared/types';
 import type { Host } from './baccarat';
 import type { RoundFacts } from './session';
 import { GameError } from './errors';
@@ -113,7 +113,6 @@ export const CRAPS_KEYS: CrapsKey[] = [
 
 interface Seat { id: string; bets: Record<CrapsKey, number>; net: number }
 
-const BOT_SHOOTER_MS = 7_000;
 const ROLL_MS = 1_300;
 const DONE_MS = 7_000;
 const MAX_ROLLS = 60;
@@ -134,6 +133,8 @@ export class CrapsRound {
   rolls: CrapsRoll[] = [];
   /** Tests: the next rolls to use instead of random dice. */
   rig: [number, number][] = [];
+  /** The feed still shows the last roll; the next bet, takedown or roll starts a fresh one. */
+  private feedStale = false;
 
   /** The shooter while bets are open (they can roll early); otherwise nobody. */
   turn(): string | null { return this.step === 'bet' ? this.shooterId : null; }
@@ -167,7 +168,8 @@ export class CrapsRound {
   private openBetting() {
     this.step = 'bet';
     const shooter = this.host.player(this.shooterId);
-    const ms = shooter?.bot ? BOT_SHOOTER_MS : shooter?.connected && !shooter.leaving ? this.host.turnMs : 8_000;
+    // A bot shooter waits out the window too, so everyone gets the full 30s to bet.
+    const ms = shooter?.bot || (shooter?.connected && !shooter.leaving) ? this.host.turnMs : 8_000;
     this.host.timed(ms, () => { if (this.step === 'bet') this.roll(this.shooterId); });
     if (this.seats.some(y => this.host.player(y.id)?.bot)) this.host.bot(() => this.botsBet());
   }
@@ -203,6 +205,13 @@ export class CrapsRound {
     if (a > p.chips) throw new GameError('Not enough chips');
     p.chips -= a;
     y.bets[key] = total;
+    this.feed({ who: id, kind: 'bet', amount: a, note: crapsName(key) });
+  }
+
+  /** Add a line to the "This round" feed. The feed holds the bets since the last roll, then the roll. */
+  private feed(e: RoundEvent) {
+    if (this.feedStale) { this.host.clearEvents(); this.feedStale = false; }
+    this.host.event(e);
   }
 
   /** Take a bet back down where the rules allow it. */
@@ -219,6 +228,7 @@ export class CrapsRound {
     delete y.bets[key];
     if (odds && y.bets[odds]) { back += y.bets[odds]; delete y.bets[odds]; }
     this.host.player(id)!.chips += back;
+    this.feed({ who: id, kind: 'takedown', amount: back, note: crapsName(key) });
   }
 
   roll(id: string) {
@@ -234,6 +244,9 @@ export class CrapsRound {
   /** The dice land: settle every bet on the table against them. */
   private land(d: [number, number]) {
     const t = d[0] + d[1];
+    // Fed when the dice land, so the feed never gives the roll away while they tumble. No amount: amounts are chips.
+    this.feed({ who: this.shooterId, kind: 'roll', note: `${d[0]}-${d[1]} · ${t}` });
+    this.feedStale = true;
     const point = this.point;
     const house = this.host.player(this.bankerId)!;
     const wins: CrapsWin[] = [];
