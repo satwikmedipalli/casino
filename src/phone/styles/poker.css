@@ -62,7 +62,7 @@
 /* Smallest phones: the extensions count stays in the chip's label (aria), not on screen. */
 @media (max-width: 380px) { .pk-main .px-extend-left { display: none; } }
 .pk-main .px-extend { flex-direction: row; align-items: center; gap: 6px; min-height: 44px; }
-.pk-main .px-extend-chip { width: 44px; height: 44px; min-width: 44px; }
+.pk-main .px-extend-chip { width: 52px; height: 52px; min-width: 52px; }
 .pk-main .px-banner-title { font-size: 14px; }
 .pk-main .px-banner { padding-top: 8px; padding-bottom: 8px; }
 /* No room left on short phones: the feed and last-hand strip step aside so the actions stay on screen. */

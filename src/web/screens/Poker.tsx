@@ -240,14 +240,16 @@ function Opponents({ s, others, W, H }: { s: TableView; others: SeatView[]; W: n
             <AvatarTile name={x.name} seat={seat} size={32} />
             <div className="wpk-opp-id">
               <span className="wpk-opp-name">{x.name}</span>
-              <b className="wpk-opp-chips px-num">{fmt(x.chips)}</b>
+              <div className="wpk-opp-sub">
+                <b className="wpk-opp-chips px-num">{fmt(x.chips)}</b>
+                <span className={`wpk-opp-tag ${x.won ? 'wpk-opp-tag--won' : ''}`} title={x.handName}>{x.won ? `Won ${fmt(x.won)}` : x.handName && !x.folded ? x.handName : tag}</span>
+              </div>
             </div>
             {shown && (
               <div className="wpk-opp-cards">
                 {x.cards.map((c, i) => <CardView key={i} card={c} width={cw} tilt={false} wild={isWild(s, c)} />)}
               </div>
             )}
-            <div className={`wpk-opp-tag ${x.won ? 'wpk-opp-tag--won' : ''}`} title={x.handName}>{x.won ? `Won ${fmt(x.won)}` : x.handName && !x.folded ? x.handName : tag}</div>
           </li>
         );
       })}

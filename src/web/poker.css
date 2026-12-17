@@ -44,8 +44,9 @@
 .wpk-opp--acting { box-shadow: var(--ring), 0 0 0 7px var(--yellow); }
 .wpk-opp--folded { opacity: .6; }
 .wpk-opp > .px-avatar { flex: none; }
-.wpk-opp-id { display: flex; flex-direction: column; min-width: 0; flex: 0 1 auto; }
-.wpk-opp-name { font-family: var(--font-pixel); font-size: var(--fs-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wpk-opp-id { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.wpk-opp-sub { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.wpk-opp-name { font-family: var(--font-pixel); font-size: var(--fs-label); white-space: nowrap; }
 .wpk-opp-chips { font-size: var(--fs-body); font-weight: 400; line-height: 1; color: var(--yellow); }
 .wpk-opp-cards { display: flex; gap: 2px; flex: none; }
 .wpk-opp-tag { flex: 1 1 0; min-width: 0; font-size: var(--fs-body); line-height: 1; text-align: right; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
