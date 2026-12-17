@@ -79,7 +79,10 @@ function handle(ws: WebSocket, msg: ClientMsg) {
   if (!s || !room) return send(ws, { t: 'error', message: 'Not at a table', fatal: true });
   switch (msg.t) {
     case 'start': room.start(s.playerId); break;
-    case 'choose': room.choose(s.playerId, msg.game, msg.target, msg.farthest, msg.bj, msg.bac); break;
+    case 'choose': room.choose(s.playerId, msg.game, msg.target, msg.farthest, msg.bj, msg.bac, msg.craps); break;
+    case 'craps_bet': room.crapsBet(s.playerId, msg.key, msg.amount); break;
+    case 'craps_remove': room.crapsRemove(s.playerId, msg.key); break;
+    case 'craps_roll': room.crapsRoll(s.playerId); break;
     case 'bac_bet': room.bacBet(s.playerId, msg.bets); break;
     case 'bac_open': room.bacOpen(s.playerId); break;
     case 'bac_draw': room.bacDraw(s.playerId, msg.draw); break;

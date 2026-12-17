@@ -10,7 +10,7 @@ No app store, no accounts, no real money: everyone starts with play chips, and y
 
 ## Games
 
-The dealer rotates every hand and chooses from 12 games, including house rules my friends actually play:
+The dealer rotates every hand and chooses from 13 games, including house rules my friends actually play:
 
 | Game | How it works |
 |---|---|
@@ -26,6 +26,7 @@ The dealer rotates every hand and chooses from 12 games, including house rules m
 | High-Low | Two boards: best hand on High, worst hand on Low. Split pot |
 | Blackjack | The player who picks it is the bank. **Classic** (double, split, insurance, optional surrender) or **Free Bet** (free doubles on hard 9–11, free splits on every pair but 10s, bank 22 pushes). The bank sets decks, soft-17 rule and double-after-split, and can switch on side bets: **Perfect Pairs**, **21+3** and **Buster**. Blackjack pays 3:2 |
 | Baccarat | The player who picks it is the house, with **no commission**. **Classic**, **EZ Baccarat** (Banker 3-card 7 pushes; Dragon 7 and Panda 8), **Super 6** (Banker win on 6 pays half), **Chemin de Fer** (everyone bets Player; the biggest bettor decides on 5) and **Squeeze** (the biggest bettor on each side peels their cards). Optional side bets: Pairs, Perfect Pair, Dragon Bonus, Big/Small. A bead road shows recent results; Mini speeds it up |
+| Craps | The player who picks it is the house; the dice pass around the table and each shooter rolls until they seven out. The whole simple table: **Pass/Don't Pass**, **Come/Don't Come**, **odds** (3x-4x-5x), **Place** 4-10, **Field**, **Hard ways**, **Any 7**, **Any Craps**, **Yo** and **Horn**. No commission bets (no Buy or Lay). Shake your phone to roll |
 
 In the split-pot games you can rearrange your cards until showdown. Games are greyed out when there are more players than the deck can deal.
 

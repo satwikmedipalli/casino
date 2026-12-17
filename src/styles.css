@@ -832,3 +832,58 @@ input[type=range] { width: 100%; accent-color: var(--pink); height: 28px; }
 .bac-squeeze-cards { display: flex; gap: 12px; touch-action: none; user-select: none; }
 .peel { position: relative; border-radius: 10px; overflow: hidden; }
 .peel-cover { position: absolute; left: 0; top: 0; width: 100%; overflow: hidden; display: flex; align-items: flex-start; box-shadow: 0 6px 12px rgba(0,0,0,.5); transition: height .05s linear; }
+
+/* ---------- Craps ---------- */
+.craps-center { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 3; }
+.craps-pucks { display: flex; gap: 4px; align-items: center; }
+.puck-num { min-width: 22px; padding: 2px 4px; border-radius: 6px; text-align: center; font-weight: 800; font-size: 12px; color: rgba(255,255,255,.55); border: 1px solid rgba(255,255,255,.15); }
+.puck-num.on { color: #0b0b12; background: #fff; box-shadow: 0 0 12px rgba(255,255,255,.7); }
+.puck { margin-left: 4px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 9px; font-weight: 900; letter-spacing: .05em; }
+.puck.on { background: #fff; color: #111; box-shadow: 0 0 14px rgba(255,255,255,.8); }
+.puck.off { background: #111; color: #fff; border: 2px solid #fff; }
+.craps-dice { display: flex; gap: 12px; min-height: 40px; align-items: center; }
+.die { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 14%; gap: 6%; border-radius: 18%; background: linear-gradient(145deg, #fff, #e9e3f5); box-shadow: 0 6px 18px rgba(0,0,0,.5), inset 0 -3px 0 rgba(0,0,0,.12); box-sizing: border-box; }
+.die i.pip { border-radius: 50%; background: #c2185b; box-shadow: inset 0 1px 2px rgba(0,0,0,.4); }
+.die.rolling { animation: tumble .32s linear infinite; }
+.die.landed { animation: land .45s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes tumble { 0% { transform: rotate(0) translateY(0); } 50% { transform: rotate(180deg) translateY(-6px); } 100% { transform: rotate(360deg) translateY(0); } }
+@keyframes land { from { transform: scale(1.4) rotate(-40deg); opacity: .4; } to { transform: none; opacity: 1; } }
+.craps-note { font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.5); }
+.craps-note.good { color: #2bff9a; } .craps-note.bad { color: #ff4d6d; }
+.craps-history { display: flex; gap: 3px; }
+.craps-history span { min-width: 18px; padding: 1px 3px; text-align: center; border-radius: 5px; font-size: 11px; font-weight: 700; background: rgba(255,255,255,.08); }
+.craps-history span.seven { background: rgba(255,77,109,.35); }
+.bank-tag.shooter { background: #19e8ff; color: #04131a; }
+.craps-board { gap: 6px; max-height: 62vh; overflow-y: auto; }
+.craps-board .row.quick { flex-wrap: wrap; }
+.chip-btn.warn.on { background: #ff4d6d; border-color: #ff4d6d; color: #fff; }
+.craps-numbers { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.craps-num { display: flex; flex-direction: column; gap: 3px; }
+.craps-num.point .craps-spot.num { border-color: #fff; box-shadow: 0 0 12px rgba(255,255,255,.5); }
+.craps-come-chips { display: flex; flex-direction: column; gap: 2px; font-size: 10px; text-align: center; opacity: .85; }
+.craps-row { display: grid; gap: 6px; }
+.craps-row.two { grid-template-columns: 1fr 1fr; }
+.craps-row.four { grid-template-columns: repeat(4, 1fr); }
+.craps-spot { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 8px 4px; border-radius: 12px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.04); color: inherit; font: inherit; cursor: pointer; }
+.craps-spot:disabled { opacity: .35; cursor: default; }
+.craps-spot strong { font-size: 13px; }
+.craps-spot small { font-size: 10px; opacity: .65; text-align: center; }
+.craps-spot.num strong { font-size: 16px; }
+.craps-spot.mini { padding: 3px 2px; border-radius: 8px; } .craps-spot.mini strong { font-size: 10px; }
+.craps-spot.line { border-color: rgba(255,216,77,.6); } .craps-spot.line strong { color: #ffd84d; }
+.craps-spot.field { border-color: rgba(43,255,154,.5); } .craps-spot.field strong { color: #2bff9a; }
+.craps-spot.come strong, .craps-spot.dc strong { color: #4da3ff; }
+.craps-spot.prop strong { color: #ff8ad8; }
+.craps-spot.odds { border-color: rgba(25,232,255,.6); }
+.craps-spot.on { background: rgba(255,255,255,.12); }
+.craps-help { font-size: 12px; opacity: .85; max-height: 160px; overflow-y: auto; padding: 6px 8px; border-radius: 10px; background: rgba(0,0,0,.35); }
+.craps-help p { margin: 4px 0; }
+.roll-btn { font-size: 16px; padding: 14px; }
+.craps-mine { min-height: 0; gap: 4px; }
+.craps-board { max-width: 760px; margin: 0 auto; width: 100%; }
+.craps-spot { padding: 5px 4px; border-radius: 10px; }
+.craps-spot.num strong { font-size: 15px; }
+.craps-board .chip-btn { padding-top: 6px; padding-bottom: 6px; }
+.craps-pucks .puck-num { font-size: 11px; min-width: 18px; }
+.craps-pucks .puck { width: 26px; height: 26px; }
+.hand-area.slim { min-height: 0; padding-top: 4px; padding-bottom: 4px; }

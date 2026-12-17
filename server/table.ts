@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { CHAT_MAX, EMOTES, GAMES, SPLITS, fmt, isAK47Wild } from '../shared/types';
-import type { Action, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult, BacRoadCell, BacRules, BacSpot } from '../shared/types';
+import type { Action, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult, BacRoadCell, BacRules, BacSpot, CrapsKey } from '../shared/types';
 import { BaccaratRound, cleanBacRules } from './baccarat';
 import type { Host } from './baccarat';
+import { CrapsRound } from './craps';
 import { bankDraws, botMove, busterPay, cardValue, cleanRules, isBlackjack, perfectPairs, settleHand, shoe, total, twentyOnePlus3 } from './blackjack';
 import { newDeck, rankValue } from './cards';
 import { bestHand, bestUsing, bestWild, combinations, triple9Number, worstHand } from './evaluate';
@@ -134,7 +135,7 @@ export class Room {
   hand: Hand | null = null;
   bj: BJRound | null = null;
   /** Baccarat (and later Craps): a house game run by its own class. */
-  house: BaccaratRound | null = null;
+  house: BaccaratRound | CrapsRound | null = null;
   private bacRoad: BacRoadCell[] = [];
   private hostApi: Host = {
     player: id => this.player(id),
@@ -342,7 +343,8 @@ export class Room {
   }
 
   choose(by: string, game: GameId, target?: number, farthest?: boolean, limits?: { min: number; max: number; rules?: Partial<BJRules> },
-    bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean }) {
+    bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean },
+    craps?: { min: number; max: number; botHouse?: boolean }) {
     if (this.phase !== 'choosing') throw new GameError('Not choosing right now');
     if (by !== this.chooserId) throw new GameError('Only the dealer picks the game');
     const info = GAMES.find(g => g.id === game);
@@ -351,6 +353,7 @@ export class Room {
     if (seated > info.maxPlayers) throw new GameError(`${info.name} fits at most ${info.maxPlayers} players`);
     if (game === 'blackjack') return this.startBlackjack(by, limits);
     if (game === 'baccarat') return this.startBaccarat(by, bac);
+    if (game === 'craps') return this.startCraps(by, craps);
     let t: Target | null = null;
     if (game === 'triple9') t = { value: 999, farthest: false };
     if (game === 'triple9_custom') {
@@ -538,7 +541,8 @@ export class Room {
 
   // ---------- baccarat: the player who picked it is the house ----------
 
-  private startBaccarat(by: string, cfg?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean }) {
+  /** Who's the house, and who plays against it (from the house's left), for Baccarat and Craps. */
+  private houseSetup(by: string, cfg?: { min: number; max: number; botHouse?: boolean }) {
     const min = Math.floor(Number(cfg?.min));
     const max = Math.floor(Number(cfg?.max));
     if (!Number.isFinite(min) || !Number.isFinite(max) || min < 1 || max < min) {
@@ -561,13 +565,33 @@ export class Room {
     this.handNo++;
     this.phase = 'playing';
     this.hostApi.chipStep = this.sb;
+    return { house, min, max, order };
+  }
+
+  private startBaccarat(by: string, cfg?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean }) {
+    const { house, min, max, order } = this.houseSetup(by, cfg);
     this.house = new BaccaratRound(this.hostApi, house.id, min, max, cleanBacRules(cfg?.rules), order, this.bacRoad);
+  }
+
+  /** Craps: the shooter is the first player on the house's left; the next craps game passes the dice on. */
+  private crapsShooter = 0;
+  private startCraps(by: string, cfg?: { min: number; max: number; botHouse?: boolean }) {
+    const { house, min, max, order } = this.houseSetup(by, cfg);
+    const k = this.crapsShooter++ % order.length;
+    this.house = new CrapsRound(this.hostApi, house.id, min, max, [...order.slice(k), ...order.slice(0, k)]);
   }
 
   private bac() {
     if (!this.house || this.house.kind !== 'baccarat' || this.phase !== 'playing') throw new GameError('No baccarat round right now');
     return this.house;
   }
+  private craps() {
+    if (!this.house || this.house.kind !== 'craps' || this.phase !== 'playing') throw new GameError('No craps round right now');
+    return this.house;
+  }
+  crapsBet(id: string, key: CrapsKey, amount: number) { this.craps().bet(id, String(key), amount); }
+  crapsRemove(id: string, key: CrapsKey) { this.craps().remove(id, String(key)); }
+  crapsRoll(id: string) { this.craps().roll(id); }
   bacBet(id: string, bets: Partial<Record<BacSpot, number>>) { this.bac().bet(id, bets); }
   bacOpen(id: string) { this.bac().openHand(id); }
   bacDraw(id: string, draw: boolean) { this.bac().decide(id, !!draw); }
@@ -1437,7 +1461,7 @@ export class Room {
       split: split ?? null,
       target: h?.target ?? null,
       pot,
-      toAct: bj ? bj.active && bj.players[bj.active.i].id : h?.toAct ?? null,
+      toAct: house?.kind === 'craps' ? (house.step === 'bet' ? house.shooterId : null) : bj ? bj.active && bj.players[bj.active.i].id : h?.toAct ?? null,
       turnMsLeft: this.turnDeadline ? Math.max(0, this.turnDeadline - Date.now()) : null,
       turnMsTotal: this.turnTotal,
       currentBet,
@@ -1456,6 +1480,7 @@ export class Room {
       chat: this.chat,
       bj: bj ? this.bjView(forId) : null,
       bac: house?.kind === 'baccarat' ? house.view(forId) : null,
+      craps: house?.kind === 'craps' ? house.view() : null,
     };
   }
 }
