@@ -1,0 +1,34 @@
+/* Laptop layout shell. Phone (<900) is untouched: .l-phone adds nothing. */
+.l-sidebar, .l-talk { display: none; }
+.l-shell > .l-center { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.sidebar-block { display: flex; flex-direction: column; gap: 2px; }
+.sidebar-title { font-family: var(--font-pixel); font-size: 16px; color: var(--text); }
+.sidebar-players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sidebar-players li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid rgba(139,92,255,.35); border-radius: 10px; }
+.sidebar-players li.acting { border-color: var(--yellow); }
+
+@media (min-width: 900px) {
+  .screen.l-shell { display: grid; grid-template-columns: 240px minmax(0, 640px); justify-content: center; column-gap: 12px; padding-left: 16px; padding-right: 16px; grid-template-rows: minmax(0, 1fr); }
+  .l-shell > .l-sidebar { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; overflow-y: auto; min-height: 0; }
+  .l-shell > .l-center { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+}
+@media (min-width: 1280px) {
+  .screen.l-three { grid-template-columns: 240px minmax(0, 640px) 360px; }
+  .l-three > .l-talk { display: flex; flex-direction: column; min-height: 0; padding: 16px 0; }
+  .l-three > .l-talk .talk-docked { flex: 1; }
+}
+/* 900-1279: slide-over from the right with dimmed backdrop */
+.l-slideover { position: fixed; inset: 0; z-index: 30; }
+.l-slideover-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); }
+.l-slideover-panel {
+  position: absolute; top: 0; right: 0; bottom: 0; width: min(360px, 100%); padding: 16px 16px 16px 0; display: flex; flex-direction: column;
+  animation: slideIn .28s cubic-bezier(.2, .8, .3, 1) backwards;
+}
+.l-slideover-panel .talk-docked { flex: 1; }
+@media (prefers-reduced-motion: reduce) { .l-slideover-panel { animation: none; } }
+
+/* Home, Party room and Picker */
+.l-page480 { width: 100%; max-width: 480px; margin: 0 auto; }
+@media (min-width: 900px) {
+  .px-sheet { max-width: 480px; }
+}

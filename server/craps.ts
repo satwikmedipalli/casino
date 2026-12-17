@@ -1,7 +1,9 @@
 import { randomInt } from 'node:crypto';
-import type { CrapsKey, CrapsRoll, CrapsView, CrapsWin } from '../shared/types';
-import { CRAPS_POINTS, fmt } from '../shared/types';
+import type { CrapsKey, CrapsRoll, CrapsView, CrapsWin, RoundEvent } from '../shared/types';
+import { CRAPS_POINTS, crapsName, fmt } from '../shared/types';
 import type { Host } from './baccarat';
+import type { RoundFacts } from './session';
+import { shooterStreak } from './session';
 import { GameError } from './errors';
 
 // ---------- payouts ----------
@@ -108,12 +110,22 @@ export const CRAPS_KEYS: CrapsKey[] = [
   ...CRAPS_POINTS.flatMap(n => [`comeodds${n}`, `dcodds${n}`]),
 ];
 
+/** Keys a player can bet on, and keys a bet can sit on (come / don't come bets travel to their number). */
+const BET_KEYS = new Set<string>(CRAPS_KEYS);
+const HELD_KEYS = new Set<string>([...CRAPS_KEYS, ...CRAPS_POINTS.flatMap(n => [`come${n}`, `dc${n}`])]);
+/** Client-sent names are checked against these lists, never looked up on a plain object first. */
+const isKey = (set: Set<string>, key: unknown): key is CrapsKey => typeof key === 'string' && set.has(key);
+/** A seat's chips on a bet; own keys only, so "__proto__" / "toString" never read the prototype. */
+const held = (bets: Record<CrapsKey, number>, key: CrapsKey) => (Object.hasOwn(bets, key) ? bets[key] : 0);
+
+/** Bet / take-down messages per player: at most RATE_MAX in any RATE_MS window (bots are exempt). */
+const RATE_MAX = 8;
+const RATE_MS = 2_000;
+
 // ---------- the round: one shooter's turn with the dice ----------
 
 interface Seat { id: string; bets: Record<CrapsKey, number>; net: number }
 
-const BET_MS = 25_000;
-const BOT_SHOOTER_MS = 7_000;
 const ROLL_MS = 1_300;
 const DONE_MS = 7_000;
 const MAX_ROLLS = 60;
@@ -130,8 +142,17 @@ export class CrapsRound {
   bankNet = 0;
   ended: string | null = null;
   shooterId: string;
+  /** Every roll of this shooter's turn (history only keeps the last 20). */
+  rolls: CrapsRoll[] = [];
   /** Tests: the next rolls to use instead of random dice. */
   rig: [number, number][] = [];
+  /** The feed still shows the last roll; the next bet, takedown or roll starts a fresh one. */
+  private feedStale = false;
+  /** Recent bet / take-down times per player, for the rate limit. */
+  private recent = new Map<string, number[]>();
+
+  /** The shooter while bets are open (they can roll early); otherwise nobody. */
+  turn(): string | null { return this.step === 'bet' ? this.shooterId : null; }
 
   constructor(
     private host: Host,
@@ -162,7 +183,8 @@ export class CrapsRound {
   private openBetting() {
     this.step = 'bet';
     const shooter = this.host.player(this.shooterId);
-    const ms = shooter?.bot ? BOT_SHOOTER_MS : shooter?.connected && !shooter.leaving ? BET_MS : 8_000;
+    // A bot shooter waits out the whole window too, so everyone gets the full turn to bet.
+    const ms = shooter?.bot || (shooter?.connected && !shooter.leaving) ? this.host.turnMs : 8_000;
     this.host.timed(ms, () => { if (this.step === 'bet') this.roll(this.shooterId); });
     if (this.seats.some(y => this.host.player(y.id)?.bot)) this.host.bot(() => this.botsBet());
   }
@@ -170,12 +192,13 @@ export class CrapsRound {
   /** Add chips to a bet (or start one). */
   bet(id: string, key: CrapsKey, amount: number) {
     if (this.step !== 'bet') throw new GameError('Wait for the dice to land');
-    if (!CRAPS_KEYS.includes(key)) throw new GameError('Unknown bet');
+    if (!isKey(BET_KEYS, key)) throw new GameError('Unknown bet');
     const y = this.seat(id);
     const p = this.host.player(id)!;
+    this.limit(id);
     const a = Math.floor(Number(amount));
     if (!Number.isFinite(a) || a <= 0) throw new GameError('Bet something');
-    const now = y.bets[key] ?? 0;
+    const now = held(y.bets, key);
     const total = now + a;
     if (key === 'pass' || key === 'dontpass') {
       if (this.point !== null && !now) throw new GameError('Line bets go down on the come-out roll');
@@ -198,22 +221,42 @@ export class CrapsRound {
     if (a > p.chips) throw new GameError('Not enough chips');
     p.chips -= a;
     y.bets[key] = total;
+    this.feed({ who: id, kind: 'bet', amount: a, note: crapsName(key) });
+  }
+
+  /** Add a line to the "This round" feed. The feed holds the bets since the last roll, then the roll. */
+  private feed(e: RoundEvent) {
+    if (this.feedStale) { this.host.clearEvents(); this.feedStale = false; }
+    this.host.event(e);
+  }
+
+  /** Too many bets or take-downs in a short time: refuse, so nobody floods the feed. */
+  private limit(id: string) {
+    if (this.host.player(id)?.bot) return;
+    const now = Date.now();
+    const times = (this.recent.get(id) ?? []).filter(t => now - t < RATE_MS);
+    if (times.length >= RATE_MAX) throw new GameError('Easy, one chip at a time');
+    times.push(now);
+    this.recent.set(id, times);
   }
 
   /** Take a bet back down where the rules allow it. */
   remove(id: string, key: CrapsKey) {
     if (this.step !== 'bet') throw new GameError('Wait for the dice to land');
+    if (!isKey(HELD_KEYS, key)) throw new GameError('Unknown bet');
     const y = this.seat(id);
-    const amt = y.bets[key];
+    const amt = held(y.bets, key);
     if (!amt) throw new GameError("You don't have that bet");
+    this.limit(id);
     const contract = (key === 'pass' && this.point !== null) || /^come\d/.test(key);
     if (contract) throw new GameError('That bet has to stay up until it wins or loses');
     // Taking down a flat bet takes its odds with it.
     const odds = key === 'pass' ? 'passodds' : key === 'dontpass' ? 'dontodds' : key.startsWith('dc') && !key.startsWith('dcodds') ? `dcodds${key.slice(2)}` : null;
     let back = amt;
     delete y.bets[key];
-    if (odds && y.bets[odds]) { back += y.bets[odds]; delete y.bets[odds]; }
+    if (odds && held(y.bets, odds)) { back += y.bets[odds]; delete y.bets[odds]; }
     this.host.player(id)!.chips += back;
+    this.feed({ who: id, kind: 'takedown', amount: back, note: crapsName(key) });
   }
 
   roll(id: string) {
@@ -229,6 +272,9 @@ export class CrapsRound {
   /** The dice land: settle every bet on the table against them. */
   private land(d: [number, number]) {
     const t = d[0] + d[1];
+    // Fed when the dice land, so the feed never gives the roll away while they tumble. No amount: amounts are chips.
+    this.feed({ who: this.shooterId, kind: 'roll', note: `${d[0]}-${d[1]} · ${t}` });
+    this.feedStale = true;
     const point = this.point;
     const house = this.host.player(this.bankerId)!;
     const wins: CrapsWin[] = [];
@@ -279,10 +325,11 @@ export class CrapsRound {
     } else if (t === point) { this.point = null; note = `${t}: point made!`; }
     else if (t === 7) { this.point = null; note = 'Seven out'; sevenOut = true; }
     this.history.push({ d, t, point, note });
+    this.rolls.push({ d, t, point, note });
     if (this.history.length > 20) this.history.shift();
     this.host.say(`${this.name(this.shooterId)} rolls ${d[0]}-${d[1]}: ${note}`);
 
-    if (sevenOut) return this.end(`${this.name(this.shooterId)} sevens out`);
+    if (sevenOut) return this.end(`${this.name(this.shooterId)} sevens out`, true);
     if (house.chips <= 0) return this.end('The house is out of chips');
     if (this.rollNo >= MAX_ROLLS) return this.end('That was a long roll, time to pass the dice');
     const shooter = this.host.player(this.shooterId);
@@ -291,7 +338,7 @@ export class CrapsRound {
   }
 
   /** The shooter's turn is over. Anything still on the table comes back. */
-  private end(why: string) {
+  private end(why: string, sevenOut = false) {
     for (const y of this.seats) {
       const left = this.stakeOf(y);
       if (left) this.host.player(y.id)!.chips += left;
@@ -301,6 +348,16 @@ export class CrapsRound {
     this.step = 'done';
     const sign = (n: number) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `-${fmt(-n)}` : 'even');
     this.host.say(`${why}: ` + [...this.seats.filter(y => y.net).map(y => `${this.name(y.id)} ${sign(y.net)}`), `${this.name(this.bankerId)} ${sign(this.bankNet)}`].join(', '));
+    this.host.shooterStreak(this.shooterId, shooterStreak(this.rolls.length, sevenOut));
+    const nets: Record<string, number> = { [this.bankerId]: this.bankNet };
+    const facts: RoundFacts = { [this.bankerId]: { won: this.bankNet } };
+    for (const y of this.seats) { nets[y.id] = y.net; facts[y.id] = { won: y.net }; }
+    const shooter = facts[this.shooterId];
+    if (shooter) { shooter.shooterRolls = this.rolls.slice(); shooter.sevenOut = sevenOut; }
+    this.host.result({
+      game: 'craps', houseId: this.bankerId, min: this.min, nets, facts,
+      winners: Object.entries(nets).filter(([, n]) => n > 0).map(([id, amount]) => ({ id, amount })),
+    });
     this.host.finish(DONE_MS);
   }
 

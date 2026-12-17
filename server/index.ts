@@ -2,8 +2,9 @@ import express from 'express';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
-import type { ClientMsg, ServerMsg } from '../shared/types';
+import type { ClientMsg, ReactKind, ServerMsg } from '../shared/types';
 import { GameError, Room } from './table';
+import { isBlocked } from './safety';
 
 const PORT = Number(process.env.PORT ?? 3001);
 const rooms = new Map<string, Room>();
@@ -29,6 +30,11 @@ function broadcast(room: Room) {
   }
 }
 
+/** A reaction pops for everyone in the room, right away (the state follows). */
+function fanOutReaction(room: Room, r: { from: string; kind: ReactKind; at: number }) {
+  for (const [ws, s] of sockets) if (s.code === room.code) send(ws, { t: 'reaction', ...r });
+}
+
 function newCode(): string {
   const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
   let code: string;
@@ -48,13 +54,19 @@ function handle(ws: WebSocket, msg: ClientMsg) {
   if (msg.t === 'create') {
     const startingChips = Math.max(1, Math.min(1_000_000, Math.floor(msg.startingChips)));
     const bb = Math.max(2, Math.min(startingChips, Math.floor(msg.bb)));
+    if (isBlocked(String(msg.name ?? ''))) return send(ws, { t: 'error', message: 'That name is not allowed' });
     const code = newCode();
     const room: Room = new Room(code, startingChips, bb, () => broadcast(room));
+    room.onReaction = r => fanOutReaction(room, r);
+    room.onSecret = hit => { for (const [ws, s] of sockets) if (s.code === room.code) send(ws, { t: 'secret', hit }); };
     rooms.set(code, room);
+    room.confirmLimits = true;
     const p = room.addPlayer(msg.name);
+    room.nameRoom(msg.weekday);
     if (msg.bots) {
+      // Practice is always 4 bots.
       room.practice = true;
-      room.addBots(msg.bots);
+      room.addBots(4);
     }
     attach(ws, room, p.id);
     send(ws, { t: 'joined', code, token: p.token });
@@ -65,7 +77,7 @@ function handle(ws: WebSocket, msg: ClientMsg) {
   if (msg.t === 'join') {
     const room = rooms.get(String(msg.code).toUpperCase());
     if (!room) return send(ws, { t: 'error', message: 'Table not found', fatal: true });
-    if (room.practice && !msg.token) return send(ws, { t: 'error', message: "That's a practice table" });
+    room.checkJoin(msg.token);
     const existing = msg.token ? room.byToken(msg.token) : undefined;
     const p = existing ?? room.addPlayer(msg.name);
     attach(ws, room, p.id);
@@ -79,11 +91,18 @@ function handle(ws: WebSocket, msg: ClientMsg) {
   if (!s || !room) return send(ws, { t: 'error', message: 'Not at a table', fatal: true });
   switch (msg.t) {
     case 'start': room.start(s.playerId); break;
+    case 'rename': room.rename(s.playerId, msg.name); break;
+    case 'settings': room.settings(s.playerId, msg); break;
+    case 'limits': room.limits(s.playerId, msg.keep === true, msg.keep === true ? undefined : msg); break;
+    case 'extend': room.extend(s.playerId); break;
     case 'choose': room.choose(s.playerId, msg.game, msg.target, msg.farthest, msg.bj, msg.bac, msg.craps); break;
     case 'craps_bet': room.crapsBet(s.playerId, msg.key, msg.amount); break;
     case 'craps_remove': room.crapsRemove(s.playerId, msg.key); break;
     case 'craps_roll': room.crapsRoll(s.playerId); break;
     case 'bac_bet': room.bacBet(s.playerId, msg.bets); break;
+    case 'bac_add': room.bacAdd(s.playerId, msg.spot, msg.amount); break;
+    case 'bac_take': room.bacTake(s.playerId, msg.spot); break;
+    case 'bac_done': room.bacDone(s.playerId); break;
     case 'bac_open': room.bacOpen(s.playerId); break;
     case 'bac_draw': room.bacDraw(s.playerId, msg.draw); break;
     case 'act': room.act(s.playerId, msg.action, msg.amount); break;
@@ -93,12 +112,16 @@ function handle(ws: WebSocket, msg: ClientMsg) {
     case 'bj_bet': room.bjBet(s.playerId, msg.amount, msg.sides); break;
     case 'bj_insure': room.bjInsure(s.playerId, !!msg.take); break;
     case 'bj_act': room.bjAct(s.playerId, msg.action); break;
-    case 'chat': room.sendChat(s.playerId, msg.text, msg.emote); break;
+    case 'chat': room.sendChat(s.playerId, msg.text); break;
+    case 'react': fanOutReaction(room, room.react(s.playerId, msg.kind)); break;
+    case 'end_night': room.endNight(s.playerId, msg.tz); break;
+    case 'play_again': room.playAgain(s.playerId); break;
     case 'leave':
       room.leave(s.playerId);
       sockets.delete(ws);
       send(ws, { t: 'left' });
-      if (room.practice) { room.dispose(); rooms.delete(room.code); return; }
+      // Practice tables, and parties whose last player just left, are gone (and their chat with them).
+      if (room.practice || !room.players.some(p => !p.leaving && !p.bot)) { room.dispose(); rooms.delete(room.code); return; }
       break;
   }
   broadcast(room);

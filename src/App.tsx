@@ -1,8 +1,9 @@
-import { Lobby } from './Lobby';
+import { GameShell } from './GameShell';
 import { usePoker } from './net';
-import { Table } from './Table';
+import { Page480 } from './ui/layout';
+import { Home } from './screens/Home';
 
 export function App() {
   const poker = usePoker();
-  return poker.state ? <Table poker={poker} /> : <Lobby poker={poker} />;
+  return poker.state ? <GameShell poker={poker} /> : <Page480><Home poker={poker} /></Page480>;
 }
