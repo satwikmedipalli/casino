@@ -194,6 +194,7 @@ export function BaccaratScreen({ s, send, talk }: { s: TableView; send: (m: Clie
     const r = mySeat?.results?.find(x => x.spot === spot);
     if (r) return r.win > 0 ? 'hit' : r.win < 0 ? 'miss' : '';
     if (spot === bac.winner) return 'hit';
+    if (MAIN.includes(spot) && bac.winner && !(bac.winner === 'tie' && spot !== 'tie')) return 'miss';
     return '';
   };
   const mainSpots = MAIN.filter(x => open.includes(x));

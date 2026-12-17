@@ -111,7 +111,7 @@
 .bac-spot .px-chiptag { color: var(--text); }
 .bac-spot.banker { background: var(--red); }
 .bac-spot:active:not(:disabled) { transform: translateY(2px); box-shadow: var(--ring), var(--bevel-btn-pressed); }
-.bac-spot:disabled { cursor: default; }
+.bac-spot:disabled { cursor: default; opacity: 1; filter: none; }
 .bac-spot:focus-visible, .bac-side:focus-visible, .bac-chip-btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
 .bac-spot.winner { box-shadow: var(--ring), 0 0 0 6px var(--yellow); }
 .bac-spot.miss { opacity: 0.6; }
@@ -139,7 +139,7 @@
 }
 .bac-side.on { background: var(--purple); }
 .bac-side.hit { box-shadow: var(--ring), 0 0 0 4px var(--yellow); }
-.bac-side:disabled { cursor: default; }
+.bac-side:disabled { cursor: default; opacity: 1; filter: none; }
 .bac-side-name { font-family: var(--font-pixel); font-size: 10px; text-transform: uppercase; }
 .bac-side-pays { font-size: 18px; line-height: 1; color: var(--muted); }
 
