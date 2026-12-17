@@ -21,7 +21,8 @@
 .cx-roll-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .cx-roller { display: flex; align-items: center; gap: 8px; }
 .cx-roller .px-label { color: var(--text); }
-.cx-outcome { color: var(--yellow); font-size: 14px; }
+.cx-roll .cx-outcome { color: var(--yellow); font-size: 14px; }
+.cx-screen .px-header-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cx-ended { color: var(--text); }
 .cx-strip { display: flex; flex-wrap: wrap; gap: 4px; }
 .cx-strip span {

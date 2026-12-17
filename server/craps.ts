@@ -125,8 +125,6 @@ const RATE_MS = 2_000;
 
 interface Seat { id: string; bets: Record<CrapsKey, number>; net: number }
 
-/** The betting window. When it runs out the dice roll by themselves; every bet placed by then counts. */
-const BET_MS = 30_000;
 const ROLL_MS = 1_300;
 const DONE_MS = 7_000;
 const MAX_ROLLS = 60;
@@ -184,8 +182,8 @@ export class CrapsRound {
   private openBetting() {
     this.step = 'bet';
     const shooter = this.host.player(this.shooterId);
-    // A bot shooter waits out the window too, so everyone gets the full 30s to bet.
-    const ms = shooter?.bot || (shooter?.connected && !shooter.leaving) ? this.host.turnMs ?? BET_MS : 8_000;
+    // A bot shooter waits out the whole window too, so everyone gets the full turn to bet.
+    const ms = shooter?.bot || (shooter?.connected && !shooter.leaving) ? this.host.turnMs : 8_000;
     this.host.timed(ms, () => { if (this.step === 'bet') this.roll(this.shooterId); });
     if (this.seats.some(y => this.host.player(y.id)?.bot)) this.host.bot(() => this.botsBet());
   }
