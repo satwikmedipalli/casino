@@ -16,8 +16,8 @@ const BLOCKED = [
   'child trafficking ring',
   'trafficking of kids',
   'sex with a 12 year old',
-  'a 15yo and sex',
-  'cheese pizza',
+  'рedo', 'pеdophile', 'pædo', 'chi1d abuse', 'pedoo', 'pedobear', 'childs porn', 'kidz porn',
+  'kids for sale', 'selling kids', 'minors for sale', 'sex with a 15yo',
   'groom children online',
   'rape the minors',
   'underage sex',
@@ -37,6 +37,9 @@ const ALLOWED = [
   'sex',
   'the child seat is free',
   'baby got a full house',
+  'lol icon', 'nice pics, am I right', 'shot a con', 'cheese pizza', 'map agenda tonight', 'the kid sexy hand',
+  'kid you are exploiting my weakness', 'stop abusing the kid', 'this kid keeps abusing the button', 'minor abuse of the rules',
+  'gg kids, that was sex', 'that flop was porn kids', 'i am 6 yrs in this group lol, stop abusing',
   'that boy folded again',
 ];
 
@@ -96,4 +99,13 @@ test('react: 2s limit, own from text limit; reaction goes into the log', t => {
   clock += 1500;
   room.react(a.id, 'ggez');
   assert.equal(room.chat.filter(m => m.reaction).length, 2);
+});
+
+test('chat: a blocked retry is still rate limited; blocked names are refused', t => {
+  const room = new Room('NAME', 1000, 20, () => {});
+  t.after(() => room.dispose());
+  const a = room.addPlayer('Satwik');
+  assert.throws(() => room.addPlayer('pedophile'), /not allowed/);
+  assert.throws(() => room.sendChat(a.id, 'child porn'), /not allowed/);
+  assert.throws(() => room.sendChat(a.id, 'child porn'), /Slow down/);
 });
