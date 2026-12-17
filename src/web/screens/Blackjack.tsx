@@ -5,7 +5,7 @@ import { fmt } from '../../../shared/types';
 import type { BJHandView, BJSeatView, BJView, ClientMsg, TableView } from '../../../shared/types';
 import type { TableCore } from '../../common/useTableCore';
 import {
-  RESULT, STATUS_LABEL, bjAct, eventText, seatStake, sideLines, statusOf, totalLabel, useBetPick, useBlackjackView, variantLabel,
+  RESULT, SIDE_SHORT, STATUS_LABEL, bjAct, eventText, seatStake, sideLines, statusOf, totalLabel, useBetPick, useBlackjackView, variantLabel,
 } from '../../common/blackjack';
 import { FeedBubble, TableTalk } from '../../TableTalk';
 import type { Talk } from '../../TableTalk';
@@ -279,9 +279,9 @@ function Dock({ s, bj, v, send }: { s: TableView; bj: BJView; v: View; send: (m:
             {pick.onSides.map(x => {
               const on = !!pick.sideOn[x.id];
               return (
-                <button key={x.id} type="button" aria-pressed={on} className={`bjw-side-btn ${on ? 'on' : ''}`} title={`${x.blurb}. ${x.pays}`}
+                <button key={x.id} type="button" aria-pressed={on} className={`bjw-side-btn ${on ? 'on' : ''}`} title={`${x.name}: ${x.blurb}. ${x.pays}`} aria-label={`${x.name} side bet, ${on ? fmt(bj.min) : 'off'}`}
                   onClick={() => pick.setSide(x.id, on ? 0 : 1)}>
-                  <span className="bjw-side-name">{x.name}</span>
+                  <span className="bjw-side-name">{SIDE_SHORT[x.id]}</span>
                   <span className="px-num">{on ? fmt(bj.min) : 'off'}</span>
                 </button>
               );

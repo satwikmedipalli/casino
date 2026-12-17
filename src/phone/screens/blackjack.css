@@ -76,13 +76,15 @@
 .bjp-friends--scroll > * { scroll-snap-align: start; }
 .px-panel.bjp-friend { display: flex; flex-direction: column; gap: 4px; padding: 8px; min-width: 0; }
 .px-panel.bjp-friend--active { box-shadow: var(--ring), 0 0 0 6px var(--yellow), var(--bevel); }
-.bjp-friend-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* Avatar, then the name on its own line(s): names up to 12 characters show in full, wrapping to two lines. */
+.bjp-friend-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .bjp-friend-name {
+  max-width: 100%;
   font-family: var(--font-pixel);
   font-size: 14px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  word-break: break-all;
 }
 .bjp-friend-cards { display: flex; flex-wrap: wrap; gap: 4px; min-height: 28px; }
 .bjp-mini-hand { display: inline-flex; gap: 2px; }
