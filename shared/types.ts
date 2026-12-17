@@ -122,6 +122,8 @@ export interface BJView {
   freeSplit: boolean;
   insuranceCost: number;
   rules: BJRules;
+  /** Bank panel: chips the bank has at stake against the players this round (0 when empty). */
+  atStake?: number;
 }
 
 // ---------- Baccarat: the player who picks it is the house. No commission anywhere. ----------
@@ -176,6 +178,8 @@ export interface BacView {
   myCards: { player: Card[]; banker: Card[] }; // the hand you're squeezing, before it's open to everyone
   road: BacRoadCell[];
   bankNet?: number;
+  /** Coup number within this baccarat session (1-based). */
+  coupNo?: number;
 }
 
 // ---------- Craps: the player who picks it is the house; the dice pass to the left ----------
@@ -306,7 +310,7 @@ export type ClientMsg =
   | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number }
   | { t: 'join'; code: string; name: string; token?: string }
   | { t: 'start' }
-  | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number; rules?: Partial<BJRules> }; bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean }; craps?: { min: number; max: number; botHouse?: boolean } }
+  | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number; rules?: Partial<BJRules>; botHouse?: boolean }; bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean }; craps?: { min: number; max: number; botHouse?: boolean } }
   | { t: 'act'; action: Action; amount?: number }
   | { t: 'discard'; cards: Card[] }
   | { t: 'arrange'; cards: Card[] }
