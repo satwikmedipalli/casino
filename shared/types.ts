@@ -4,7 +4,7 @@ export type Card = string; // rank + suit, e.g. "As", "Td", "7c"
 export type PokerGameId =
   | 'holdem' | 'irish' | 'three_card' | 'ak47' | 'triple9' | 'triple9_custom'
   | 'omaha5' | 'omaha6' | 'double_board' | 'high_low';
-export type GameId = PokerGameId | 'blackjack' | 'baccarat';
+export type GameId = PokerGameId | 'blackjack' | 'baccarat' | 'craps';
 
 /** maxPlayers: how many players one 52-card deck can deal this game to. */
 export interface GameInfo { id: GameId; name: string; blurb: string; ready: boolean; maxPlayers: number }
@@ -22,6 +22,7 @@ export const GAMES: GameInfo[] = [
   { id: 'high_low', name: 'High-Low', blurb: 'Best hand on High, worst on Low', ready: true, maxPlayers: 9 },
   { id: 'blackjack', name: 'Blackjack', blurb: 'Everyone plays you: you are the bank', ready: true, maxPlayers: 9 },
   { id: 'baccarat', name: 'Baccarat', blurb: 'Bet Player, Banker or Tie: you are the house', ready: true, maxPlayers: 9 },
+  { id: 'craps', name: 'Craps', blurb: 'Everyone bets the dice: you are the house', ready: true, maxPlayers: 9 },
 ];
 
 export type Phase = 'lobby' | 'choosing' | 'playing' | 'showdown';
@@ -167,6 +168,43 @@ export interface BacView {
   bankNet?: number;
 }
 
+// ---------- Craps: the player who picks it is the house; the dice pass to the left ----------
+export type CrapsPoint = 4 | 5 | 6 | 8 | 9 | 10;
+export const CRAPS_POINTS: CrapsPoint[] = [4, 5, 6, 8, 9, 10];
+/**
+ * Bet keys: pass, dontpass, passodds, dontodds, come, dontcome, field, any7, anycraps, yo, horn,
+ * place4..place10, hard4/6/8/10, and where come / don't come bets travel: come4.., comeodds4.., dc4.., dcodds4..
+ */
+export type CrapsKey = string;
+export interface CrapsRoll { d: [number, number]; t: number; point: number | null; note: string }
+export interface CrapsSeatView { id: string; bets: Record<CrapsKey, number>; net: number }
+export interface CrapsWin { id: string; key: CrapsKey; win: number } // win > 0 paid, < 0 lost, 0 returned
+export interface CrapsView {
+  min: number;
+  max: number;
+  bankerId: string;
+  shooterId: string;
+  point: number | null;
+  step: 'bet' | 'rolling' | 'done';
+  dice: [number, number] | null;
+  rollNo: number;
+  history: CrapsRoll[];
+  seats: CrapsSeatView[];
+  lastWins: CrapsWin[];
+  bankNet: number;
+  ended: string | null;
+}
+export const CRAPS_HELP: { key: string; name: string; text: string }[] = [
+  { key: 'pass', name: 'Pass Line', text: 'Come-out: 7 or 11 wins, 2, 3 or 12 loses, anything else becomes the point. Then the point before a 7 wins. 1:1.' },
+  { key: 'dontpass', name: "Don't Pass", text: 'The opposite: come-out 2 or 3 wins, 12 pushes, 7 or 11 loses. Then a 7 before the point wins. 1:1.' },
+  { key: 'odds', name: 'Odds', text: 'Back your line or come bet once there is a point. True odds: 4/10 pay 2:1, 5/9 3:2, 6/8 6:5. Up to 3x, 4x, 5x.' },
+  { key: 'come', name: "Come / Don't Come", text: 'Like Pass and Don\'t Pass, but starting from the next roll. The number they land on is their own point.' },
+  { key: 'field', name: 'Field', text: 'One roll: 3, 4, 9, 10, 11 pay 1:1, 2 pays 2:1, 12 pays 3:1. 5, 6, 7, 8 lose.' },
+  { key: 'place', name: 'Place', text: 'The number before a 7. 4/10 pay 9:5, 5/9 7:5, 6/8 7:6. Stays up after a win. Off on the come-out.' },
+  { key: 'hard', name: 'Hardways', text: 'The number as a pair (2+2, 3+3, 4+4, 5+5) before a 7 or the easy way. Hard 4/10 7:1, hard 6/8 9:1.' },
+  { key: 'props', name: 'One-roll bets', text: 'Any 7 4:1. Any Craps (2, 3, 12) 7:1. Yo (11) 15:1. Horn (2, 3, 11, 12): 2 or 12 pays 27:4, 3 or 11 pays 3:1.' },
+];
+
 export interface TableView {
   code: string;
   you: string;
@@ -205,6 +243,7 @@ export interface TableView {
   chat: ChatMsg[];
   bj: BJView | null;
   bac: BacView | null;
+  craps: CrapsView | null;
 }
 
 export interface ChatMsg { id: number; from: string; name: string; text?: string; emote?: string }
@@ -231,7 +270,7 @@ export type ClientMsg =
   | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number }
   | { t: 'join'; code: string; name: string; token?: string }
   | { t: 'start' }
-  | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number; rules?: Partial<BJRules> }; bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean } }
+  | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number; rules?: Partial<BJRules> }; bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean }; craps?: { min: number; max: number; botHouse?: boolean } }
   | { t: 'act'; action: Action; amount?: number }
   | { t: 'discard'; cards: Card[] }
   | { t: 'arrange'; cards: Card[] }
@@ -242,6 +281,9 @@ export type ClientMsg =
   | { t: 'bac_bet'; bets: Partial<Record<BacSpot, number>> } // empty = sit this one out
   | { t: 'bac_open' }                  // squeeze: turn your hand face up for everyone
   | { t: 'bac_draw'; draw: boolean }   // Chemin de Fer: draw or stand on 5
+  | { t: 'craps_bet'; key: CrapsKey; amount: number }
+  | { t: 'craps_remove'; key: CrapsKey }
+  | { t: 'craps_roll' }
   | { t: 'chat'; text?: string; emote?: string }
   | { t: 'leave' };
 

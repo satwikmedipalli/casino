@@ -667,7 +667,7 @@ test('practice baccarat: every variant with every side bet, 200 coups each, neve
       const before = room.players.reduce((t, p) => t + p.chips, 0);
       room.choose(me.id, 'baccarat', undefined, undefined, undefined,
         { min: 20, max: 200, botHouse: coup % 2 === 1, rules: { variant: variant as any, sides: { pairs: true, dragon: true, bigsmall: true } } });
-      const bac = room.house!;
+      const bac = room.house as import('./baccarat').BaccaratRound;
       for (const y of bac.seats) {
         const k = coup % 4;
         const bets: any = variant === 'chemmy' ? { player: 40 } : k === 0 ? { banker: 60 } : k === 1 ? { player: 40, tie: 20 } : k === 2 ? { banker: 20, ppair: 20, dragonB: 20, big: 20 } : {};
@@ -690,4 +690,118 @@ test('practice baccarat: every variant with every side bet, 200 coups each, neve
     assert.equal(r.bacRoad.length, 72, 'the road keeps the last 72 coups');
     room.dispose();
   }
+});
+
+// ---------- Craps ----------
+import { layOdds, oddsCap, placePay, resolve, trueOdds } from './craps';
+import type { CrapsRound } from './craps';
+
+test('craps: line bets, come bets, field, place, hardways and props', () => {
+  const r = (key: string, d: [number, number], point: number | null, stake = 10) => resolve(key, stake, d, point);
+  assert.deepEqual(r('pass', [3, 4], null), { win: 10, back: true, stays: false }, 'come-out 7 wins');
+  assert.equal(r('pass', [1, 1], null).win, -10, 'come-out 2 loses');
+  assert.equal(r('pass', [2, 2], null).stays, true, 'a 4 becomes the point');
+  assert.equal(r('pass', [3, 1], 4).win, 10, 'point made');
+  assert.equal(r('pass', [3, 4], 4).win, -10, 'seven out');
+  assert.equal(r('dontpass', [6, 6], null).stays, true, 'bar 12');
+  assert.equal(r('dontpass', [1, 2], null).win, 10);
+  assert.equal(r('dontpass', [3, 4], 9).win, 10);
+  assert.equal(r('passodds', [5, 5], 10, 10).win, 20, '10 pays 2:1');
+  assert.equal(r('passodds', [3, 3], 6, 10).win, 12, '6 pays 6:5');
+  assert.equal(r('passodds', [4, 5], 9, 10).win, 15, '9 pays 3:2');
+  assert.equal(r('dontodds', [3, 4], 4, 20).win, 10, 'lay 4 pays 1:2');
+  assert.deepEqual(r('come', [4, 4], 5), { win: 0, back: false, stays: false, moveTo: 'come8' });
+  assert.deepEqual(r('dontcome', [2, 3], 8), { win: 0, back: false, stays: false, moveTo: 'dc5' });
+  assert.equal(r('come8', [5, 3], 5).win, 10);
+  assert.equal(r('dc5', [6, 1], 8).win, 10);
+  assert.deepEqual(r('comeodds8', [3, 4], null), { win: 0, back: true, stays: false }, 'come odds are off on the come-out');
+  assert.equal(r('field', [1, 1], 6).win, 20, 'field 2 pays double');
+  assert.equal(r('field', [6, 6], 6).win, 30, 'field 12 pays triple');
+  assert.equal(r('field', [4, 4], 6).win, -10);
+  assert.deepEqual(r('place6', [4, 2], 5, 12), { win: 14, back: false, stays: true }, 'place 6 pays 7:6 and stays up');
+  assert.equal(r('place6', [3, 4], null, 12).stays, true, 'place bets are off on the come-out');
+  assert.equal(r('hard8', [4, 4], 5).win, 90, 'hard 8 pays 9:1');
+  assert.equal(r('hard8', [5, 3], 5).win, -10, 'easy 8 loses the hardway');
+  assert.equal(r('horn', [1, 1], null, 4).win, 27);
+  assert.equal(r('horn', [5, 6], null, 4).win, 12);
+  assert.equal(r('yo', [5, 6], null).win, 150);
+  assert.equal(r('anycraps', [1, 2], null).win, 70);
+  assert.equal(r('any7', [1, 6], null).win, 40);
+  assert.deepEqual([trueOdds(5, 10), layOdds(9, 30), placePay(4, 5), oddsCap(6, 10, false), oddsCap(4, 10, true)], [15, 20, 9, 50, 60]);
+});
+
+test('practice craps: 100 shooters of random bets never create or lose chips', () => {
+  const room = new Room('CRP', 1000, 20, () => {});
+  const me = room.addPlayer('Me');
+  room.practice = true;
+  room.addBots(5);
+  room.start(me.id);
+  const r = room as any;
+  const keys = ['pass', 'dontpass', 'passodds', 'dontodds', 'come', 'dontcome', 'field', 'any7', 'anycraps', 'yo', 'horn',
+    'place4', 'place5', 'place6', 'place8', 'place9', 'place10', 'hard4', 'hard6', 'hard8', 'hard10',
+    'comeodds5', 'comeodds6', 'comeodds8', 'dcodds4', 'dcodds9'];
+  let rolls = 0;
+  for (let shooter = 0; shooter < 100; shooter++) {
+    for (const p of room.players) if (p.chips < 2000) p.chips = 5000;
+    const before = room.players.reduce((t, p) => t + p.chips, 0);
+    room.choose(me.id, 'craps', undefined, undefined, undefined, undefined, { min: 20, max: 400, botHouse: shooter % 2 === 1 });
+    const c = room.house as CrapsRound;
+    for (let i = 0; i < 200 && c.step !== 'done'; i++) {
+      for (const y of c.seats) {
+        for (let k = 0; k < 3; k++) {
+          const key = keys[Math.floor(Math.random() * keys.length)];
+          try { c.bet(y.id, key, 20 + Math.floor(Math.random() * 5) * 20); } catch { /* not allowed right now */ }
+        }
+        if (Math.random() < 0.1) { const key = Object.keys(c.seats[0].bets)[0]; if (key) try { c.remove(c.seats[0].id, key); } catch { /* contract bet */ } }
+      }
+      c.roll(c.shooterId);
+      rolls++;
+      room.runTimer();
+      const table = room.players.reduce((t, p) => t + p.chips, 0) + c.seats.reduce((t, y) => t + Object.values(y.bets).reduce((u, v) => u + v, 0), 0);
+      assert.equal(table, before, `shooter ${shooter} roll ${i}: chips on the table plus in stacks must stay the same`);
+    }
+    assert.equal(c.step, 'done', `shooter ${shooter} never finished`);
+    assert.equal(room.players.reduce((t, p) => t + p.chips, 0), before, `shooter ${shooter} changed the chip total`);
+    assert.equal(c.seats.reduce((t, y) => t + y.net, 0) + c.bankNet, 0, `shooter ${shooter}: nets must cancel`);
+    r.nextHand();
+  }
+  assert.ok(rolls > 300);
+  room.dispose();
+});
+
+test('craps: a pass line bet with odds through a point, and the dice pass on', () => {
+  const room = new Room('CR2', 1000, 20, () => {});
+  const house = room.addPlayer('House');
+  const a = room.addPlayer('A');
+  const b = room.addPlayer('B');
+  room.start(house.id);
+  const r = room as any;
+  r.chooserId = house.id;
+  room.choose(house.id, 'craps', undefined, undefined, undefined, undefined, { min: 10, max: 100 });
+  const c = room.house as CrapsRound;
+  assert.equal(c.shooterId, a.id, 'first shooter is on the house\'s left');
+  c.rig = [[3, 3], [4, 2], [2, 2], [5, 2]];
+  room.crapsBet(a.id, 'pass', 10);
+  assert.throws(() => room.crapsBet(a.id, 'passodds', 10), /point/);
+  room.crapsRoll(a.id); room.runTimer();
+  assert.equal(c.point, 6);
+  room.crapsBet(a.id, 'passodds', 50);
+  assert.throws(() => room.crapsBet(a.id, 'passodds', 10), /Max/, 'odds capped at 5x on 6');
+  assert.throws(() => room.crapsRemove(a.id, 'pass'), /stay up/);
+  room.crapsBet(b.id, 'place8', 12);
+  room.crapsRoll(a.id); room.runTimer();
+  assert.equal(a.chips, 1000 + 10 + 60, 'pass 1:1 plus odds 6:5 on 50');
+  assert.equal(c.point, null);
+  room.crapsBet(a.id, 'pass', 10);
+  room.crapsRoll(a.id); room.runTimer();
+  assert.equal(c.point, 4);
+  room.crapsRoll(a.id); room.runTimer();
+  assert.equal(c.step, 'done', 'seven out ends the turn');
+  assert.equal(b.chips, 1000 - 12, 'place 8 lost on the seven');
+  r.nextHand();
+  r.chooserId = house.id;
+  r.phase = 'choosing';
+  room.choose(house.id, 'craps', undefined, undefined, undefined, undefined, { min: 10, max: 100 });
+  assert.equal((room.house as CrapsRound).shooterId, b.id, 'the dice pass to the next player');
+  room.dispose();
 });
