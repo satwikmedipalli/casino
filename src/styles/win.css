@@ -15,7 +15,7 @@
 .win-eq .px-panel { padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; }
 .win-eq .px-num { font-size: 26px; }
 .win-eq-op { font-family: var(--font-pixel); font-size: 18px; color: var(--yellow); }
-.win-total { font-family: var(--font-num); font-size: 118px; line-height: 0.9; color: var(--yellow); text-shadow: 4px 4px 0 var(--ink); }
+.win-total { font-family: var(--font-num); font-size: min(118px, 22vw); line-height: 0.9; color: var(--yellow); text-shadow: 4px 4px 0 var(--ink); }
 .win-now { font-family: var(--font-num); font-size: 24px; color: var(--text); }
 .win-now b { color: var(--yellow); font-weight: normal; }
 .win-actions { width: min(100%, 360px); margin-top: 10px; }
