@@ -120,8 +120,8 @@ export function Picker({ s, send, error }: { s: TableView; send: (m: ClientMsg) 
     );
   }
 
-  const tag = (c: GameCategory) => c === 'poker' ? '10 ways to play'
-    : s.practice ? (bots[c as House] ? `${ROLE[c as House]}: a bot` : `${ROLE[c as House]}: you`) : `you are the ${ROLE[c as House]}`;
+  const tag = (c: GameCategory) => c === 'poker' ? '10 ways'
+    : s.practice && bots[c as House] ? `A bot is the ${ROLE[c as House]}` : `You're the ${ROLE[c as House]}`;
   return (
     <Page overlay label="Pick the game">
       <Panel className="pk-head">

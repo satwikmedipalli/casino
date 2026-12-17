@@ -7,7 +7,7 @@ export function SittingOutNote({ s }: { s: TableView }) {
   if (!me?.sittingOut) return null;
   return (
     <Panel className="m2-sitout" role="status">
-      <span className="px-label">Joining next round</span>
+      <span className="px-label">You join next round</span>
       <span className="px-num">You are in the party. You get dealt in when this round ends.</span>
     </Panel>
   );

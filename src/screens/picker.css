@@ -1,7 +1,7 @@
-.pk-head { background: var(--red); text-align: center; display: flex; flex-direction: column; gap: 4px; padding-bottom: 16px; }
+.px-panel.pk-head { background: var(--red); text-align: center; display: flex; flex-direction: column; gap: 4px; padding-bottom: 16px; }
 .pk-head .px-label { color: var(--text); opacity: 0.85; }
 .pk-head h1 { margin: 0; font-family: var(--font-pixel); font-weight: 700; font-size: 22px; }
-.pk-head--setup { background: var(--panel); text-align: left; }
+.px-panel.pk-head--setup { background: var(--panel); text-align: left; }
 .pk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .pk-tile {
   all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 8px; min-height: 150px;
@@ -18,10 +18,10 @@
   align-self: flex-start; font-family: var(--font-pixel); font-size: 9px; text-transform: uppercase; padding: 3px 5px; border-radius: 3px;
   background: var(--yellow); color: var(--ink); box-shadow: 0 0 0 2px var(--ink);
 }
-.pk-tile--poker .pk-art { background: #12301f; }
-.pk-tile--blackjack .pk-art { background: #173a2d; }
-.pk-tile--baccarat .pk-art { background: #2b2043; }
-.pk-tile--craps .pk-art { background: #3d2717; }
+.pk-tile--poker .pk-art { background: var(--blue); }
+.pk-tile--blackjack .pk-art { background: var(--green-win); }
+.pk-tile--baccarat .pk-art { background: var(--purple); }
+.pk-tile--craps .pk-art { background: var(--orange); }
 .pk-variants { display: flex; flex-direction: column; gap: 10px; }
 .pk-variant {
   all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-height: var(--touch);
@@ -38,3 +38,5 @@
 .pk-seg-row { display: flex; gap: 10px; }
 .pk-seg-row > * { flex: 1; }
 @media (max-width: 340px) { .pk-grid { grid-template-columns: 1fr; } }
+
+.pk-tile .pk-art .px-ic { filter: none; }

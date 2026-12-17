@@ -9,7 +9,8 @@ import { Fireworks, MyCards, PendingControls, PokerActions, SplitCards, pendingT
 import { PartyRoom } from './screens/PartyRoom';
 import { Picker } from './screens/Picker';
 import { SettingsSheet } from './screens/SettingsSheet';
-import { ChatButton, ChatPanel, SeatBubble, useChat } from './Chat';
+import { SittingOutNote } from './screens/SittingOutNote';
+import { ChatButton, FeedBubble, ReactButton, ReactionLayer, TableTalk, useTableTalk } from './TableTalk';
 import type { Poker } from './net';
 import { sfx } from './sound';
 import { hueOf, initials, shareTable } from './util';
@@ -40,9 +41,9 @@ export function GameShell({ poker }: { poker: Poker }) {
   const send = poker.send;
   const [toast, setToast] = useState<string | null>(null);
   const shownToast = poker.error ?? toast;
-  const [chatOpen, setChatOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const { fresh, unread } = useChat(s.chat, s.you, chatOpen);
+  const talk = useTableTalk(s, send, poker.onReaction);
+  const chatOpen = talk.open;
   useEffect(() => {
     if (!shownToast) return;
     const t = setTimeout(() => { poker.clearError(); setToast(null); }, 2500);
@@ -251,7 +252,8 @@ export function GameShell({ poker }: { poker: Poker }) {
           </small>
         </div>
         <div className="top-right">
-          <ChatButton unread={unread} onClick={() => setChatOpen(o => !o)} />
+          <ChatButton talk={talk} />
+          <ReactButton talk={talk} />
           {s.hostId === s.you && s.phase !== 'lobby' && <button className="pill" onClick={() => setSettingsOpen(true)}>Settings</button>}
           <button className="pill" onClick={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }}>Leave</button>
         </div>
@@ -342,7 +344,7 @@ export function GameShell({ poker }: { poker: Poker }) {
                 {s.craps?.shooterId === seat.id && s.craps.step !== 'done' && <div className="bank-tag shooter">🎲 SHOOTER</div>}
                 {!seat.connected && <div className="away-tag">away</div>}
                 {seat.waiting && !s.craps && <div className="away-tag">{s.bac?.step === 'squeeze' ? 'squeezing…' : s.bac?.step === 'draw' ? 'deciding…' : s.bj || s.bac ? 'betting…' : 'choosing…'}</div>}
-                {fresh[seat.id] && <SeatBubble key={fresh[seat.id].id} m={fresh[seat.id]} below={g.seat.y < size.h * 0.3} />}
+                <FeedBubble talk={talk} playerId={seat.id} below={g.seat.y < size.h * 0.3} />
               </div>
             );
           })}
@@ -393,7 +395,9 @@ export function GameShell({ poker }: { poker: Poker }) {
       {s.phase === 'lobby' && <PartyRoom s={s} send={send} toast={toastFn} />}
       {s.phase === 'choosing' && <Picker s={s} send={send} error={poker.error} />}
       {s.hostId === s.you && s.phase !== 'lobby' && <SettingsSheet s={s} send={send} open={settingsOpen} onClose={() => setSettingsOpen(false)} />}
-      {chatOpen && <ChatPanel s={s} send={send} wide={size.wide} onClose={() => setChatOpen(false)} />}
+      {chatOpen && <TableTalk talk={talk} as={size.wide ? 'docked' : 'sheet'} />}
+      <ReactionLayer talk={talk} />
+      <SittingOutNote s={s} />
       {shownToast && <div className="toast">{shownToast}</div>}
     </div>
   );
