@@ -8,6 +8,7 @@ import { bankDraws, botMove, busterPay, cardValue, cleanRules, isBlackjack, perf
 import { newDeck, rankValue } from './cards';
 import { FULL_HOUSE, best5Wild, bestHand, bestUsing, bestWild, categoryOf, combinations, triple9Number, worstHand } from './evaluate';
 import { SessionStats } from './session';
+import { isBlocked } from './safety';
 import type { PlayerFacts, RoundFacts, RoundResultInput, RoundWinnerInput } from './session';
 import type { HandScore } from './evaluate';
 
@@ -210,6 +211,7 @@ export class Room {
 
   addPlayer(name: string): Player {
     if (this.players.length >= MAX_PLAYERS) throw new GameError('Table is full');
+    if (isBlocked(name)) throw new GameError('That name is not allowed');
     const used = new Set(this.players.map(p => p.seat));
     let seat = 0;
     while (used.has(seat)) seat++;
@@ -311,8 +313,10 @@ export class Room {
     if (now - (this.lastChat.get(id) ?? -Infinity) < CHAT_GAP_MS) throw new GameError('Slow down');
     const clean = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
     if (!clean) return;
+    // Blocked text is dropped here: never stored, logged or broadcast.
+    this.lastChat.set(id, now); // set first so blocked retries are rate-limited too
+    if (isBlocked(clean)) throw new GameError('Message not allowed');
     this.postChat(p, { text: clean });
-    this.lastChat.set(id, now);
   }
 
   /** A reaction: checked, limited to one per 2s, logged in chat. index.ts broadcasts the returned event. */
