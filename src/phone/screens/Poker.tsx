@@ -441,14 +441,12 @@ export function PokerActions({ s, me, send, raising, setRaising, extra }: {
             <Button key={label} size="sm" color={amount === v ? 'yellow' : 'panel'} aria-pressed={amount === v} onClick={() => setAmount(v)}>{label}</Button>
           ))}
         </div>
-        <label className="pk-range-row">
-          <span className="pk-range-amt px-num">{fmt(amount)}</span>
+        {/* One compact row: Back | slider | Raise to (the amount is on the button). */}
+        <div className="pk-row pk-raise-row">
+          <Button color="panel" onClick={() => setRaising(false)}>Back</Button>
           <input className="pk-range" type="range" min={s.minRaiseTo} max={s.maxRaiseTo} step={s.blinds.sb}
             value={amount} aria-label={`${verb} amount`} onChange={e => setAmount(clamp(Number(e.target.value)))} />
-        </label>
-        <div className="pk-row">
-          <Button color="panel" onClick={() => setRaising(false)}>Back</Button>
-          <Button color="orange" className="pk-grow" onClick={() => send(raiseMsg(s, amount))}>
+          <Button color="orange" className="pk-raise-go" onClick={() => send(raiseMsg(s, amount))}>
             {allInAmount ? `All in ${fmt(amount)}` : `${verb} to ${fmt(amount)}`}
           </Button>
         </div>

@@ -172,6 +172,9 @@
 .pk-split-label { margin-top: 6px; color: var(--text); }
 .pk-row > .pk-swap { min-height: 52px; }
 .pk-raise .pk-row > .px-btn:first-child { flex: none; padding-left: 10px; padding-right: 10px; }
+.pk-raise-row { align-items: center; }
+.pk-raise .pk-raise-row > input.pk-range { flex: 1 1 0; min-width: 64px; width: auto; }
+.pk-raise-go { flex: none; padding-left: 10px; padding-right: 10px; white-space: nowrap; }
 .pk-row > .pk-status { display: flex; align-items: center; justify-content: center; }
 .pk-cards--group { flex-wrap: nowrap; padding-top: 10px; }
 
@@ -186,7 +189,7 @@
 .pk-quick .px-btn { padding: 0 4px 4px; font-size: 14px; min-height: 40px; }
 .pk-range-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; }
 .pk-range-amt { font-size: 28px; line-height: 1; color: var(--yellow); }
-.pk-range-row input.pk-range {
+.pk-raise input.pk-range {
   display: block;
   width: 100%;
   height: var(--touch);
