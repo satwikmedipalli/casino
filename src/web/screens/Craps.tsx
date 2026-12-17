@@ -49,6 +49,23 @@ function Tags({ c, k, who }: { c: CrapsView; k: CrapsKey; who: Who }) {
   );
 }
 
+/** One point's tags: the first chip tag plus a "+N" tag for the rest (everyone's names and amounts in its tooltip). */
+function PointTags({ c, keys, who }: { c: CrapsView; keys: CrapsKey[]; who: Who }) {
+  const all = keys.flatMap(k => c.seats.filter(y => y.bets[k]).map(y => ({ k, y })));
+  if (!all.length) return null;
+  const [first, ...rest] = all;
+  const line = (e: { k: CrapsKey; y: (typeof all)[number]['y'] }) => `${who.full(e.y.id)} ${crapsName(e.k)} ${fmt(e.y.bets[e.k])}`;
+  const tip = all.map(line).join(', ');
+  return (
+    <span className="wcx-tags">
+      <ChipTag name={who.full(first.y.id)} seat={who.seat(first.y.id)} amount={first.y.bets[first.k]} />
+      {rest.length > 0 && (
+        <span className="px-chiptag wcx-more" title={tip} aria-label={tip}><span className="px-num">+{rest.length}</span></span>
+      )}
+    </span>
+  );
+}
+
 export function WebCraps({ core, overlay, extras }: WebScreenProps) {
   const { s, send, talk, me } = core;
   const c = s.craps!;
@@ -148,7 +165,7 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
                 </div>
               )}
               <div className="wcx-point-tags">
-                {[`come${n}`, `dc${n}`, `comeodds${n}`, `dcodds${n}`].map(k => <Tags key={k} c={c} k={k} who={who} />)}
+                <PointTags c={c} keys={[`come${n}`, `dc${n}`, `comeodds${n}`, `dcodds${n}`]} who={who} />
               </div>
             </div>
           ))}
