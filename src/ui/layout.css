@@ -30,5 +30,5 @@
 /* Home, Party room and Picker */
 .l-page480 { width: 100%; max-width: 480px; margin: 0 auto; }
 @media (min-width: 900px) {
-  .l-shell .sheet, .l-shell .px-sheet { max-width: 480px; }
+  .px-sheet { max-width: 480px; }
 }
