@@ -730,7 +730,7 @@ test('craps: line bets, come bets, field, place, hardways and props', () => {
   assert.deepEqual([trueOdds(5, 10), layOdds(9, 30), placePay(4, 5), oddsCap(6, 10, false), oddsCap(4, 10, true)], [15, 20, 9, 50, 60]);
 });
 
-test('practice craps: 100 shooters of random bets never create or lose chips', () => {
+test('practice craps: 200 rounds of random bets never create or lose chips', () => {
   const room = new Room('CRP', 1000, 20, () => {});
   const me = room.addPlayer('Me');
   room.practice = true;
@@ -741,7 +741,7 @@ test('practice craps: 100 shooters of random bets never create or lose chips', (
     'place4', 'place5', 'place6', 'place8', 'place9', 'place10', 'hard4', 'hard6', 'hard8', 'hard10',
     'comeodds5', 'comeodds6', 'comeodds8', 'dcodds4', 'dcodds9'];
   let rolls = 0;
-  for (let shooter = 0; shooter < 100; shooter++) {
+  for (let shooter = 0; shooter < 200; shooter++) {
     for (const p of room.players) if (p.chips < 2000) p.chips = 5000;
     const before = room.players.reduce((t, p) => t + p.chips, 0);
     room.choose(me.id, 'craps', undefined, undefined, undefined, undefined, { min: 20, max: 400, botHouse: shooter % 2 === 1 });
