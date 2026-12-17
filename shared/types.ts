@@ -323,7 +323,7 @@ export type ClientMsg =
   | { t: 'craps_roll' }
   | { t: 'chat'; text: string }
   | { t: 'react'; kind: ReactKind }
-  | { t: 'end_night' }  // host only
+  | { t: 'end_night'; tz?: number }  // host only; tz = the host's Date.getTimezoneOffset(), for "Friday at …"
   | { t: 'play_again' } // host only
   | { t: 'leave' };
 

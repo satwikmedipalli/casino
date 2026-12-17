@@ -11,6 +11,7 @@ import { SessionStats } from './session';
 import type { PlayerFacts, RoundFacts, RoundResultInput, RoundWinnerInput } from './session';
 import type { HandScore } from './evaluate';
 import type { NightSummary } from '../shared/types';
+import { NightStats, buildSummary } from './night';
 
 const TURN_MS = 40_000;
 const AWAY_TURN_MS = 10_000;
@@ -166,7 +167,7 @@ export class Room {
   /** The previous round's result; survives into the next round. */
   lastResult: LastResult | null = null;
   /** Session stats for End of the night. */
-  stats = new SessionStats();
+  stats = new NightStats();
   /** index.ts fans reactions out to every socket in the room (bots react through this too). */
   onReaction: ((r: { from: string; kind: ReactKind; at: number }) => void) | null = null;
   private reactTimer: NodeJS.Timeout | null = null;
@@ -297,6 +298,7 @@ export class Room {
     if (this.phase === 'playing' && x && !x.folded) throw new GameError('Finish this hand first');
     if (this.phase === 'playing' && this.bj?.players.some(y => y.id === id && y.staked > 0)) throw new GameError('Finish this hand first');
     if (this.phase === 'playing' && this.house && this.house.staked(id) > 0) throw new GameError('Finish this round first');
+    if (this.phase === 'night_over') throw new GameError('The night is over');
     if (p.chips > 0) throw new GameError('You still have chips');
     p.chips = this.startingChips;
     this.stats.rebuy(id, this.startingChips);
@@ -435,14 +437,76 @@ export class Room {
     this.lastReact.clear();
   }
 
-  endNight(by: string) {
+  // ---------- End of the night (B5) ----------
+
+  /** The host asked to end the night mid-round: it ends as soon as this round settles. */
+  nightEnding = false;
+  private nightTz = 0;
+
+  /**
+   * Host only, party tables only. Between rounds the table freezes at once; mid-round the
+   * round finishes first (stakes are in play), then the table freezes instead of dealing on.
+   */
+  endNight(by: string, tz?: number) {
     if (by !== this.hostId) throw new GameError('Only the host can end the night');
-    throw new GameError('End of the night is coming soon');
+    if (this.practice) throw new GameError('Practice tables have no end of the night');
+    if (this.phase === 'night_over') throw new GameError('The night is already over');
+    if (this.stats.startedAt === null) throw new GameError('Play a round first');
+    this.nightTz = Number.isInteger(tz) && Math.abs(tz!) <= 14 * 60 ? tz! : 0;
+    if (this.phase === 'playing') {
+      if (this.nightEnding) throw new GameError('The night ends after this round');
+      this.nightEnding = true;
+      this.say('The night ends after this round');
+      return;
+    }
+    this.freezeNight();
   }
 
+  /** Stop everything and show the summary. Chips are all settled when this runs. */
+  private freezeNight() {
+    for (const p of this.players) if (p.leaving) this.stats.left(p.id, p.chips);
+    this.players = this.players.filter(p => !p.leaving);
+    if (!this.player(this.hostId)) this.hostId = this.players[0]?.id ?? '';
+    if (this.timer) clearTimeout(this.timer);
+    if (this.botTimer) clearTimeout(this.botTimer);
+    if (this.reactTimer) clearTimeout(this.reactTimer);
+    this.timer = null;
+    this.timerFn = null;
+    this.botTimer = null;
+    this.reactTimer = null;
+    this.turnDeadline = null;
+    this.nightEnding = false;
+    this.hand = null;
+    this.bj = null;
+    this.house = null;
+    this.dealerId = null;
+    this.chooserId = null;
+    this.events = [];
+    this.phase = 'night_over';
+    this.summary = buildSummary({
+      stats: this.stats,
+      chipsNow: new Map(this.players.map(p => [p.id, p.chips])),
+      hostName: this.player(this.hostId)?.name ?? 'the table',
+      endedAt: Date.now(),
+      tz: this.nightTz,
+    });
+    this.say("That's the night");
+  }
+
+  /** Host only, after the night ends: same code and players, everyone back to the starting chips. */
   playAgain(by: string) {
     if (by !== this.hostId) throw new GameError('Only the host can start a new night');
-    throw new GameError('Play again is coming soon');
+    if (this.phase !== 'night_over') throw new GameError('End the night first');
+    this.resetNight();
+    this.summary = null;
+    this.nightEnding = false;
+    this.bacRoad = [];
+    this.dealerSeat = -1;
+    this.dealerId = null;
+    this.chooserId = null;
+    this.turnDeadline = null;
+    this.phase = 'lobby';
+    this.say('New night: everyone is back to ' + fmt(this.startingChips));
   }
 
   // ---------- flow ----------
@@ -500,6 +564,7 @@ export class Room {
     for (const p of this.players) if (p.leaving) this.stats.left(p.id, p.chips);
     this.players = this.players.filter(p => !p.leaving);
     if (!this.player(this.hostId)) this.hostId = this.players[0]?.id ?? '';
+    if (this.nightEnding) { this.freezeNight(); return; }
     this.hand = null;
     this.bj = null;
     this.house = null;
