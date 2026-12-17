@@ -210,6 +210,22 @@ export interface CrapsView {
   bankNet: number;
   ended: string | null;
 }
+const CRAPS_NAMES: Record<string, string> = {
+  pass: 'Pass line', dontpass: "Don't pass", passodds: 'Pass odds', dontodds: "Don't pass odds", come: 'Come', dontcome: "Don't come",
+  field: 'Field', any7: 'Any 7', anycraps: 'Any craps', yo: 'Yo 11', horn: 'Horn',
+};
+/** A bet key as words, e.g. place6 -> "Place 6", dc9 -> "Don't come 9". */
+export function crapsName(key: CrapsKey): string {
+  if (CRAPS_NAMES[key]) return CRAPS_NAMES[key];
+  const n = key.replace(/\D/g, '');
+  if (key.startsWith('place')) return `Place ${n}`;
+  if (key.startsWith('hard')) return `Hard ${n}`;
+  if (key.startsWith('comeodds')) return `Come ${n} odds`;
+  if (key.startsWith('come')) return `Come ${n}`;
+  if (key.startsWith('dcodds')) return `Don't come ${n} odds`;
+  if (key.startsWith('dc')) return `Don't come ${n}`;
+  return key;
+}
 export const CRAPS_HELP: { key: string; name: string; text: string }[] = [
   { key: 'pass', name: 'Pass Line', text: 'Come-out: 7 or 11 wins, 2, 3 or 12 loses, anything else becomes the point. Then the point before a 7 wins. 1:1.' },
   { key: 'dontpass', name: "Don't Pass", text: 'The opposite: come-out 2 or 3 wins, 12 pushes, 7 or 11 loses. Then a 7 before the point wins. 1:1.' },

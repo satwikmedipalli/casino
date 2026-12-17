@@ -4,7 +4,7 @@ import type { Card, SeatView, TableView } from '../shared/types';
 import { CardView, ChipStack } from './Card';
 import { BJActions, BJBanner, BJDealer, BJMyHands, BJSeatHands, useBlackjackSounds } from './screens/Blackjack';
 import { BaccaratScreen, useBaccaratSounds } from './screens/Baccarat';
-import { CrapsActions, CrapsBanner, CrapsCenter, CrapsMine, useCrapsSounds } from './screens/Craps';
+import { CrapsScreen, useCrapsSounds } from './screens/Craps';
 import { Fireworks, MyCards, PendingControls, PokerActions, SplitCards, pendingTitle } from './screens/Poker';
 import { PartyRoom } from './screens/PartyRoom';
 import { Picker } from './screens/Picker';
@@ -258,8 +258,9 @@ export function GameShell({ poker }: { poker: Poker }) {
           </small>
         </div>
         <div className="top-right">
-          {layout !== 'three' && <ChatButton talk={talk} />}
-          <ReactButton talk={talk} />
+          {/* Craps has its own header with Chat and React; keep only one set in the DOM. */}
+          {!s.craps && layout !== 'three' && <ChatButton talk={talk} />}
+          {!s.craps && <ReactButton talk={talk} />}
           {s.hostId === s.you && s.phase !== 'lobby' && <button className="pill" onClick={() => setSettingsOpen(true)}>Settings</button>}
           <button className="pill" onClick={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }}>Leave</button>
         </div>
@@ -276,8 +277,7 @@ export function GameShell({ poker }: { poker: Poker }) {
           {s.bj && <BJDealer bj={s.bj} bankName={bankName} width={boardW} x={center.x} y={center.y} />}
 
 
-          {s.craps && <CrapsCenter c={s.craps} shooterName={s.craps.shooterId === s.you ? 'You' : s.seats.find(x => x.id === s.craps!.shooterId)?.name ?? ''}
-            x={center.x} y={center.y} size={Math.max(34, Math.min(54, Math.floor(size.w / 9)))} />}
+          {/* Craps draws its own full screen (CrapsScreen, below). */}
 
           {!s.bj && !s.bac && !s.craps && boards.map((b, bi) => (
           <div key={bi} className={`board ${stacked ? 'stacked' : ''}`} style={{ left: b.x, top: b.y }}>
@@ -346,7 +346,6 @@ export function GameShell({ poker }: { poker: Poker }) {
                 {seat.handName && !isMe && !s.split && <div className="hand-name">{seat.handName}</div>}
                 {s.bj?.bankerId === seat.id && <div className="bank-tag">BANK</div>}
                 {(s.bac ?? s.craps)?.bankerId === seat.id && <div className="bank-tag">HOUSE</div>}
-                {s.craps?.shooterId === seat.id && s.craps.step !== 'done' && <div className="bank-tag shooter">🎲 SHOOTER</div>}
                 {!seat.connected && <div className="away-tag">away</div>}
                 {seat.waiting && !s.craps && <div className="away-tag">{s.bac?.step === 'squeeze' ? 'squeezing…' : s.bac?.step === 'draw' ? 'deciding…' : s.bj || s.bac ? 'betting…' : 'choosing…'}</div>}
                 <FeedBubble talk={talk} playerId={seat.id} below={g.seat.y < size.h * 0.3} />
@@ -361,7 +360,6 @@ export function GameShell({ poker }: { poker: Poker }) {
             <div className="table-banner">{dealer?.name ?? 'Dealer'} is picking the game…</div>
           )}
           {s.bj?.step === 'done' && <BJBanner bj={s.bj} seats={s.seats} you={s.you} />}
-          {s.craps?.step === 'done' && <CrapsBanner c={s.craps} seats={s.seats} you={s.you} />}
           {showWinners && <Fireworks key={`fw-${s.handNo}`} seed={s.handNo} big={!!iWon} />}
           {showWinners && jackpot && <div key={`jp-${s.handNo}`} className="jackpot" style={{ fontSize: Math.min(44, Math.floor((size.w + 40) / (Math.min(jackpot.length, 16) * 0.78))) }}>{jackpot}</div>}
           {showWinners && (
@@ -376,7 +374,7 @@ export function GameShell({ poker }: { poker: Poker }) {
       </div>
 
       <div className={`hand-area ${s.craps ? 'slim' : ''}`}>
-        {s.bj ? <BJMyHands bj={s.bj} you={s.you} /> : s.bac ? null : s.craps ? <CrapsMine c={s.craps} you={s.you} /> : me && me.cards.length > 0
+        {s.bj ? <BJMyHands bj={s.bj} you={s.you} /> : s.bac ? null : me && me.cards.length > 0 && !s.craps
           ? s.split
             ? <SplitCards key={s.handNo} s={s} me={me} send={send} delay={dealDelay(me, 0)} />
             : <MyCards key={s.handNo} s={s} me={me} picked={picked} onTap={tapCard} delay={dealDelay(me, 0)} />
@@ -391,14 +389,16 @@ export function GameShell({ poker }: { poker: Poker }) {
         : s.bac
         ? null
         : s.craps
-        ? <CrapsActions s={s} c={s.craps} me={me} send={send} />
+        ? null
         : choosing && me
         ? <PendingControls s={s} me={me} picked={picked} setPicked={setPicked} send={send} />
         : <PokerActions s={s} me={me} send={send} />}
 
       {s.phase === 'lobby' && <PartyRoom s={s} send={send} toast={toastFn} />}
-      {s.phase === 'choosing' && s.chooserId === s.you && <Picker s={s} send={send} error={poker.error} />}
+      {s.phase === 'choosing' && <Picker s={s} send={send} error={poker.error} />}
       {s.hostId === s.you && s.phase !== 'lobby' && <SettingsSheet s={s} send={send} open={settingsOpen} onClose={() => setSettingsOpen(false)} />}
+      {s.craps && <CrapsScreen s={s} c={s.craps} me={me} send={send} talk={talk} docked={layout === 'three'}
+        onLeave={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }} />}
       {!s.bac && <ReactionLayer talk={talk} />}
       {s.bac && <BaccaratScreen s={s} send={send} talk={talk} />}
       <SittingOutNote s={s} />

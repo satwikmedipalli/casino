@@ -450,6 +450,10 @@ input.px-inset:focus-visible { box-shadow: var(--ring), 0 0 0 6px var(--yellow);
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.px-result-tag {
+  font-family: var(--font-pixel); font-size: 8px; line-height: 1; padding: 2px 4px;
+  border-radius: 3px; background: var(--yellow); color: var(--ink);
+}
 .px-result-net { font-size: 22px; line-height: 1; }
 
 /* ---------- Reaction tiles ---------- */
@@ -535,4 +539,3 @@ button.px-react:focus-visible { outline: 3px solid var(--yellow); outline-offset
   .px-pop, .px-tumble { animation: none; }
   .px-flip-inner, .px-count-fill, .px-btn { transition: none; }
 }
-.px-result-tag { font-family: var(--font-pixel); font-size: 8px; line-height: 1; padding: 2px 4px; color: var(--ink); background: var(--yellow); }
