@@ -535,3 +535,4 @@ button.px-react:focus-visible { outline: 3px solid var(--yellow); outline-offset
   .px-pop, .px-tumble { animation: none; }
   .px-flip-inner, .px-count-fill, .px-btn { transition: none; }
 }
+.px-result-tag { font-family: var(--font-pixel); font-size: 8px; line-height: 1; padding: 2px 4px; color: var(--ink); background: var(--yellow); }
