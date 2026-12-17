@@ -278,7 +278,12 @@ export interface LastResult {
   nets: Record<string, number>;
   big: string[];      // ids that get the full-screen Big win
   foldWin?: boolean;  // poker: everyone else folded (no hand name or cards)
+  /** B5, poker: per winner, the pots they won in order ("Pot", "Side pot", "Side pot 2"…). Refunds are left out. */
+  pots?: Record<string, ResultPot[]>;
+  /** B5: ids whose hand this round is now the best hand of the night (ties with an earlier hand don't count). */
+  bestTonight?: string[];
 }
+export interface ResultPot { label: string; amount: number }
 
 export type ReactKind = 'bluff' | 'lucky' | 'nit' | 'tilt' | 'fish' | 'cry' | 'shipit' | 'ggez';
 /** The 8 trash-talk reactions, in the order of the 4x2 grid. */

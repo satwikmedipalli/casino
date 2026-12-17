@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { settleUp } from './settle';
-import { NightStats, awards, ranking, roomName } from './night';
+import { NightStats, awards, bestTonight, ranking, roomName } from './night';
 import { Room } from './table';
 
 // ---------- settle up ----------
@@ -258,5 +258,55 @@ test('joining after the night ends: sees the summary, sits out, plays after Play
   room.start(ps[0].id);
   room.choose(room.chooserId!, 'holdem');
   assert.ok(room.hand!.hp.has(late.id), 'in the next night');
+  room.dispose();
+});
+
+// ---------- Big win extras: pots per winner, best hand tonight ----------
+
+test('lastResult.pots: main and side pots per winner, refunds left out; bestTonight', () => {
+  const room = new Room('POTS', 1000, 20, () => {});
+  const ps = [100, 300, 600].map((c, i) => { const p = room.addPlayer(`P${i}`); p.chips = c; return p; });
+  room.start(ps[0].id);
+  room.choose(room.chooserId!, 'holdem');
+  const h = room.hand!;
+  h.hp.get(ps[0].id)!.hole = ['As', 'Ad'];
+  h.hp.get(ps[1].id)!.hole = ['Ks', 'Kd'];
+  h.hp.get(ps[2].id)!.hole = ['7c', '2d'];
+  h.deck = ['4c', '2s', 'Jd', '2h', '9s', '8c', '3h', '2c'];
+  while (room.phase === 'playing' && h.toAct) room.act(h.toAct, 'allin');
+  while (room.phase === 'playing') (room as any).endStreet();
+  const lr = room.lastResult!;
+  assert.deepEqual(lr.pots, {
+    [ps[0].id]: [{ label: 'Pot', amount: 300 }],
+    [ps[1].id]: [{ label: 'Side pot', amount: 400 }],
+  });
+  for (const w of lr.winners) assert.equal(lr.pots![w.id].reduce((t, p) => t + p.amount, 0), w.amount);
+  assert.deepEqual(lr.bestTonight, [ps[0].id], 'aces are the best hand so far');
+  assert.equal(room.view(ps[2].id).lastResult!.pots![ps[1].id][0].label, 'Side pot');
+  room.dispose();
+});
+
+test('bestTonight: only when this hand beats every earlier hand of the night', () => {
+  const s = new NightStats();
+  for (const id of ['a', 'b', 'c']) s.join(id, id, 1000);
+  s.bestHand('a', { score: 500, name: 'Flush', cards: [], handNo: 1 });
+  assert.deepEqual(bestTonight(s, 1), ['a']);
+  s.bestHand('b', { score: 400, name: 'Straight', cards: [], handNo: 2 });
+  assert.deepEqual(bestTonight(s, 2), [], 'lower than the flush');
+  s.bestHand('c', { score: 500, name: 'Flush', cards: [], handNo: 3 });
+  assert.deepEqual(bestTonight(s, 3), [], 'a tie with an earlier hand does not count');
+  s.bestHand('b', { score: 900, name: 'Full House', cards: [], handNo: 4 });
+  s.bestHand('c', { score: 900, name: 'Full House', cards: [], handNo: 4 });
+  assert.deepEqual(bestTonight(s, 4), ['b', 'c'], 'tied in the same hand: both');
+});
+
+test('fold win: one pot, no best hand tonight', () => {
+  const { room, ps } = party(3);
+  room.start(ps[0].id);
+  foldHand(room);
+  const lr = room.lastResult!;
+  const w = lr.winners[0];
+  assert.deepEqual(lr.pots, { [w.id]: [{ label: 'Pot', amount: w.amount }] });
+  assert.equal(lr.bestTonight, undefined);
   room.dispose();
 });
