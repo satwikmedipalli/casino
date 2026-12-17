@@ -220,3 +220,51 @@ test('room: live baccarat coup sets lastResult with nets summing to zero', () =>
   assert.equal(a.chips + b.chips, 20_000);
   room.dispose();
 });
+
+test('prototype names are never spots: add, take and bet reject them and nothing changes', () => {
+  const t = rig();
+  t.round.add('a', 'player', 200);
+  for (const bad of ['__proto__', 'constructor', 'toString', 'hasOwnProperty', 'valueOf']) {
+    assert.throws(() => t.round.take('a', bad as any), /None of your chips/, `take ${bad}`);
+    assert.throws(() => t.round.add('a', bad as any, 100), /isn't open/, `add ${bad}`);
+  }
+  assert.throws(() => t.round.take('a', 7 as any), /None of your chips/);
+  assert.throws(() => t.round.bet('b', JSON.parse('{"__proto__": 100}')), /isn't open/);
+  assert.throws(() => t.round.bet('b', { constructor: 100 } as any), /isn't open/);
+  const a = t.round.seats.find(y => y.id === 'a')!;
+  assert.equal(a.staked, 200);
+  assert.deepEqual(a.bets, { player: 200 });
+  assert.equal(t.players.get('a')!.chips, 9_800);
+  assert.equal(typeof t.players.get('a')!.chips, 'number');
+  assert.equal(t.total() + t.staked(), t.start);
+});
+
+test('live taps are limited to 10 a second per player', () => {
+  const t = rig();
+  for (let i = 0; i < 10; i++) t.round.add('a', i % 2 ? 'player' : 'tie', 100);
+  assert.throws(() => t.round.add('a', 'banker', 100), /Slow down/);
+  assert.throws(() => t.round.take('a', 'player'), /Slow down/);
+  t.round.add('b', 'banker', 100); // others are not held up
+  assert.equal(t.total() + t.staked(), t.start);
+});
+
+test('room: leaving during betting with nothing down sits you out at once, no 30s wait', () => {
+  const room = new Room('BACL', 10_000, 20, () => {});
+  const a = room.addPlayer('Ann');
+  const b = room.addPlayer('Bo');
+  const c = room.addPlayer('Cy');
+  room.start(a.id);
+  const r = room as any;
+  room.choose(r.chooserId, 'baccarat', undefined, undefined, undefined, { min: 100, max: 1000 });
+  const bac = room.house as BaccaratRound;
+  const [first, second] = bac.seats.map(y => y.id);
+  room.bacAdd(first, 'player', 300);
+  room.bacDone(first);
+  assert.equal(bac.step, 'bet');
+  room.leave(second);
+  assert.notEqual(bac.step, 'bet', 'the coup deals as soon as the leaver is sat out');
+  for (let i = 0; i < 10 && (bac.step as string) !== 'done'; i++) room.runTimer();
+  assert.equal(bac.step as string, 'done');
+  assert.equal(a.chips + b.chips + c.chips, 30_000);
+  room.dispose();
+});
