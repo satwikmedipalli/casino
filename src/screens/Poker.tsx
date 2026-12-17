@@ -298,7 +298,7 @@ function LastHandStrip({ r, nameOf }: { r: LastResult | null; nameOf: (id: strin
 
 /** Hole card width that fits n cards across the main column, capped by the screen height. */
 function holeWidth(n: number, colW: number, max: number): number {
-  const byWidth = (colW - 16) / (n * 0.9 + 0.15);
+  const byWidth = (colW - 16) / (n * 0.95 + 0.3);
   const byHeight = window.innerHeight < 760 ? Math.max(48, window.innerHeight * 0.1) : Infinity;
   return Math.floor(Math.max(36, Math.min(max, byWidth, byHeight)));
 }
@@ -358,7 +358,7 @@ export function SplitCards({ s, me, send, width }: { s: TableView; me: SeatView;
   const n = cards.length;
   const canSwap = s.phase === 'playing' && !me.folded;
   const up = peek || swapping || !!me.handName;
-  const cw = holeWidth(n + 0.6, width, window.innerWidth > 700 ? 84 : 72);
+  const cw = holeWidth(n + 1.2, width, window.innerWidth > 700 ? 84 : 72);
   const groupOf = (i: number) => (i < split.sizes[0] ? 0 : 1);
   useEffect(() => { if (!canSwap) { setSwapping(false); setSel(null); } }, [canSwap]);
 

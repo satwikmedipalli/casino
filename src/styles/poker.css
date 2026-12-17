@@ -151,7 +151,7 @@
 
 /* Split games: two labelled hands side by side. */
 .pk-split { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.pk-split-hands { display: flex; justify-content: center; gap: 14px; }
+.pk-split-hands { display: flex; justify-content: center; gap: 22px; }
 .pk-split-group { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .pk-split-label { color: var(--text); }
 .pk-cards--group { padding-top: 10px; }
