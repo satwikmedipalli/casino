@@ -113,7 +113,7 @@ function handle(ws: WebSocket, msg: ClientMsg) {
     case 'bj_act': room.bjAct(s.playerId, msg.action); break;
     case 'chat': room.sendChat(s.playerId, msg.text); break;
     case 'react': fanOutReaction(room, room.react(s.playerId, msg.kind)); break;
-    case 'end_night': room.endNight(s.playerId); break;
+    case 'end_night': room.endNight(s.playerId, msg.tz); break;
     case 'play_again': room.playAgain(s.playerId); break;
     case 'leave':
       room.leave(s.playerId);

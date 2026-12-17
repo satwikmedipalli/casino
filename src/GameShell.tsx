@@ -8,6 +8,10 @@ import { CrapsScreen, useCrapsSounds } from './screens/Craps';
 import { Fireworks, MyCards, PendingControls, PokerActions, SplitCards, pendingTitle } from './screens/Poker';
 import { PartyRoom } from './screens/PartyRoom';
 import { Picker } from './screens/Picker';
+import { BigWin } from './screens/BigWin';
+import { WinToast } from './screens/Toast';
+import { EndNight } from './screens/EndNight';
+import { isNightOver } from './screens/nightApi';
 import { SettingsSheet } from './screens/SettingsSheet';
 import { SittingOutNote } from './screens/SittingOutNote';
 import { ChatButton, FeedBubble, ReactButton, ReactionLayer, TableTalk, useTableTalk } from './TableTalk';
@@ -258,6 +262,9 @@ export function GameShell({ poker }: { poker: Poker }) {
           </small>
         </div>
         <div className="top-right">
+          {s.hostId === s.you && !s.practice && s.phase !== 'lobby' && !isNightOver(s) && (
+            <button className="pill" onClick={() => { if (confirm('End the night for everyone?')) send({ t: 'end_night', tz: new Date().getTimezoneOffset() }); }}>End night</button>
+          )}
           {/* Craps has its own header with Chat and React; keep only one set in the DOM. */}
           {!s.craps && layout !== 'three' && <ChatButton talk={talk} />}
           {!s.craps && <ReactButton talk={talk} />}
@@ -399,8 +406,11 @@ export function GameShell({ poker }: { poker: Poker }) {
       {s.hostId === s.you && s.phase !== 'lobby' && <SettingsSheet s={s} send={send} open={settingsOpen} onClose={() => setSettingsOpen(false)} />}
       {s.craps && <CrapsScreen s={s} c={s.craps} me={me} send={send} talk={talk} docked={layout === 'three'}
         onLeave={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }} />}
-      {!s.bac && <ReactionLayer talk={talk} />}
       {s.bac && <BaccaratScreen s={s} send={send} talk={talk} />}
+      <WinToast s={s} />
+      {!isNightOver(s) && <BigWin s={s} send={send} />}
+      {isNightOver(s) && <EndNight s={s} send={send} toast={toastFn} />}
+      {!s.bac && <ReactionLayer talk={talk} />}
       <SittingOutNote s={s} />
       {shownToast && <div className="toast">{shownToast}</div>}
     </LayoutShell>
