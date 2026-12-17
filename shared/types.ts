@@ -116,6 +116,10 @@ export interface BJView {
   dealer: (Card | null)[];
   dealerTotal: number | null;
   bankNet?: number;
+  /** Everything the players have put in against the bank this round (bets, doubles, splits, sides, insurance). */
+  atStake: number;
+  /** Practice: a bot is the bank. */
+  botBank: boolean;
   active: { id: string; hand: number } | null;
   canDouble: boolean;
   canSplit: boolean;
@@ -178,6 +182,8 @@ export interface BacView {
   myCards: { player: Card[]; banker: Card[] }; // the hand you're squeezing, before it's open to everyone
   road: BacRoadCell[];
   bankNet?: number;
+  /** Coup number within this baccarat session (1-based). */
+  coupNo?: number;
 }
 
 // ---------- Craps: the player who picks it is the house; the dice pass to the left ----------
