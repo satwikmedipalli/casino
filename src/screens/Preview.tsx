@@ -50,7 +50,7 @@ export function Preview() {
   return (
     <Swirl game="lobby">
       <main className="pv">
-        <GameHeader title="Design system" subtitle={`Arcade kit · reduced motion ${reduced ? 'on' : 'off'}`}
+        <GameHeader title="Arcade kit" subtitle={`Design system · reduced motion ${reduced ? 'on' : 'off'}`}
           onBack={() => history.back()} onChat={() => setSheet(true)} unread={3} onReact={() => setPop((n) => n + 1)} />
 
         <Section title="Panel / Inset">
