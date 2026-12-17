@@ -3,7 +3,8 @@
 /* Inside A5's LayoutShell: the swirl is the backdrop, the shell's columns sit above it. */
 .screen.pk-shell { background: var(--bg); }
 .pk-bg.px-swirl--fixed { z-index: 0; }
-.pk-shell > .l-sidebar, .pk-shell > .l-center, .pk-shell > .l-talk { position: relative; z-index: 1; }
+/* The center column must not make its own stacking context, or the fixed backdrop inside it covers the sidebar. */
+.pk-shell > .l-sidebar, .pk-shell > .l-talk { position: relative; z-index: 1; }
 .pk-shell > .l-sidebar > .pk-side { position: static; flex: 1; max-height: none; }
 
 .pk-screen {
@@ -148,17 +149,10 @@
 /* Sits under the face-down cards, never over them. */
 .pk-peek {
   flex-basis: 100%;
-  width: max-content;
-  max-width: 100%;
-  margin: 8px auto 0;
+  margin-top: 8px;
   text-align: center;
-  padding: 4px 8px;
-  border-radius: 4px;
-  background: var(--inset);
-  box-shadow: var(--ring);
   color: var(--text);
   pointer-events: none;
-  white-space: nowrap;
 }
 
 /* Split games: two labelled hands side by side. */

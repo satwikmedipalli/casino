@@ -11,6 +11,8 @@ import { SessionStats } from './session';
 import { isBlocked } from './safety';
 import type { PlayerFacts, RoundFacts, RoundResultInput, RoundWinnerInput } from './session';
 import type { HandScore } from './evaluate';
+import type { NightSummary } from '../shared/types';
+import { NightStats, bestTonight, buildSummary } from './night';
 
 const DEFAULT_TURN_SECS: TurnSecs = 30;
 const AWAY_TURN_MS = 10_000;
@@ -172,7 +174,7 @@ export class Room {
   /** The previous round's result; survives into the next round. */
   lastResult: LastResult | null = null;
   /** Session stats for End of the night. */
-  stats = new SessionStats();
+  stats = new NightStats();
   /** index.ts fans reactions out to every socket in the room (bots react through this too). */
   onReaction: ((r: { from: string; kind: ReactKind; at: number }) => void) | null = null;
   private reactTimer: NodeJS.Timeout | null = null;
@@ -368,6 +370,8 @@ export class Room {
   /** Practice tables: bots fill the seats and the human picks every game. */
   practice = false;
   chooserId: string | null = null;
+  /** B5: End of the night summary; set while phase is 'night_over'. */
+  summary: NightSummary | null = null;
   private botTimer: NodeJS.Timeout | null = null;
 
   dispose() {
@@ -486,6 +490,7 @@ export class Room {
     if (this.phase === 'playing' && x && !x.folded) throw new GameError('Finish this hand first');
     if (this.phase === 'playing' && this.bj?.players.some(y => y.id === id && y.staked > 0)) throw new GameError('Finish this hand first');
     if (this.phase === 'playing' && this.house && this.house.staked(id) > 0) throw new GameError('Finish this round first');
+    if (this.phase === 'night_over') throw new GameError('The night is over');
     if (p.chips > 0) throw new GameError('You still have chips');
     p.chips = this.startingChips;
     this.stats.rebuy(id, this.startingChips);
@@ -590,6 +595,7 @@ export class Room {
       nets: { ...r.nets },
       big: [...big],
       ...(r.foldWin ? { foldWin: true } : {}),
+      ...(r.pots ? { pots: r.pots } : {}),
     };
     this.stats.roundPlayed(r.played ?? Object.keys(r.nets));
     for (const [id, f] of Object.entries(r.facts)) {
@@ -597,6 +603,8 @@ export class Room {
         this.stats.bestHand(id, { score: f.highScore, name: f.highName ?? '', cards: f.highCards ?? [], handNo: this.handNo });
       }
     }
+    const tonight = bestTonight(this.stats, this.handNo);
+    if (tonight.length) this.lastResult.bestTonight = tonight;
     this.postChat(null, { text: this.resultLine(r), system: true });
     this.checkSecrets(r);
   }
@@ -636,14 +644,80 @@ export class Room {
     this.lastReact.clear();
   }
 
-  endNight(by: string) {
+  // ---------- End of the night (B5) ----------
+
+  /** The host asked to end the night mid-round: it ends as soon as this round settles. */
+  nightEnding = false;
+  private nightTz = 0;
+
+  /**
+   * Host only, party tables only. Between rounds the table freezes at once; mid-round the
+   * round finishes first (stakes are in play), then the table freezes instead of dealing on.
+   */
+  endNight(by: string, tz?: number) {
     if (by !== this.hostId) throw new GameError('Only the host can end the night');
-    throw new GameError('End of the night is coming soon');
+    if (this.practice) throw new GameError('Practice tables have no end of the night');
+    if (this.phase === 'night_over') throw new GameError('The night is already over');
+    if (this.stats.startedAt === null) throw new GameError('Play a round first');
+    this.nightTz = Number.isInteger(tz) && Math.abs(tz!) <= 14 * 60 ? tz! : 0;
+    if (this.phase === 'playing') {
+      if (this.nightEnding) throw new GameError('The night ends after this round');
+      this.nightEnding = true;
+      this.say('The night ends after this round');
+      return;
+    }
+    this.freezeNight();
   }
 
+  /** Stop everything and show the summary. Chips are all settled when this runs. */
+  private freezeNight() {
+    for (const p of this.players) if (p.leaving) this.stats.left(p.id, p.chips);
+    this.players = this.players.filter(p => !p.leaving);
+    if (!this.player(this.hostId)) this.hostId = this.players[0]?.id ?? '';
+    if (this.timer) clearTimeout(this.timer);
+    if (this.botTimer) clearTimeout(this.botTimer);
+    if (this.reactTimer) clearTimeout(this.reactTimer);
+    this.timer = null;
+    this.timerFn = null;
+    this.botTimer = null;
+    this.reactTimer = null;
+    this.turnDeadline = null;
+    this.nightEnding = false;
+    this.hand = null;
+    this.bj = null;
+    this.house = null;
+    this.dealerId = null;
+    this.chooserId = null;
+    this.events = [];
+    this.phase = 'night_over';
+    this.summary = buildSummary({
+      stats: this.stats,
+      chipsNow: new Map(this.players.map(p => [p.id, p.chips])),
+      hostName: this.player(this.hostId)?.name ?? 'the table',
+      endedAt: Date.now(),
+      tz: this.nightTz,
+    });
+    this.say("That's the night");
+  }
+
+  /** Host only, after the night ends: same code and players, everyone back to the starting chips. */
   playAgain(by: string) {
     if (by !== this.hostId) throw new GameError('Only the host can start a new night');
-    throw new GameError('Play again is coming soon');
+    if (this.phase !== 'night_over') throw new GameError('End the night first');
+    this.resetNight();
+    this.summary = null;
+    this.nightEnding = false;
+    this.bacRoad = [];
+    this.houseLimits = {};
+    this.lastPick = null;
+    this.confirm = null;
+    for (const p of this.players) p.sittingOut = false;
+    this.dealerSeat = -1;
+    this.dealerId = null;
+    this.chooserId = null;
+    this.turnDeadline = null;
+    this.phase = 'lobby';
+    this.say('New night: everyone is back to ' + fmt(this.startingChips));
   }
 
   // ---------- flow ----------
@@ -754,6 +828,7 @@ export class Room {
     for (const p of this.players) if (p.leaving) this.stats.left(p.id, p.chips);
     this.players = this.players.filter(p => !p.leaving);
     if (!this.player(this.hostId)) this.hostId = this.players[0]?.id ?? '';
+    if (this.nightEnding) { this.freezeNight(); return; }
     this.hand = null;
     this.bj = null;
     this.house = null;
@@ -983,6 +1058,9 @@ export class Room {
   crapsRemove(id: string, key: CrapsKey) { this.craps().remove(id, String(key)); }
   crapsRoll(id: string) { this.craps().roll(id); }
   bacBet(id: string, bets: Partial<Record<BacSpot, number>>) { this.bac().bet(id, bets); }
+  bacAdd(id: string, spot: BacSpot, amount: number) { this.bac().add(id, spot, amount); }
+  bacTake(id: string, spot: BacSpot) { this.bac().take(id, spot); }
+  bacDone(id: string) { this.bac().lockIn(id); }
   bacOpen(id: string) { this.bac().openHand(id); }
   bacDraw(id: string, draw: boolean) { this.bac().decide(id, !!draw); }
 
@@ -1762,6 +1840,8 @@ export class Room {
     const winnings = new Map<string, number>();
     const byPart = new Map<string, number[]>(); // what each player won from each half
     const why = new Map<string, Set<string>>();
+    const potsWon = new Map<string, { label: string; amount: number }[]>(); // B5: per winner, per pot
+    let potNo = 0;
     let prev = 0;
     let dead = all.reduce((n, x) => n + x.fee, 0); // +30s fees: dead money in the main (first contested) pot
     for (const level of levels) {
@@ -1781,6 +1861,8 @@ export class Room {
       }
       amount += dead;
       dead = 0;
+      const potLabel = potNo === 0 ? 'Pot' : potNo === 1 ? 'Side pot' : `Side pot ${potNo}`;
+      potNo++;
       // Split games pay half to each hand; the odd cent goes to the first half.
       const shares = kind ? [Math.ceil(amount / 2), Math.floor(amount / 2)] : [amount];
       shares.forEach((share, part) => {
@@ -1796,6 +1878,11 @@ export class Room {
           winnings.set(id, (winnings.get(id) ?? 0) + add);
           if (!byPart.has(id)) byPart.set(id, [0, 0]);
           byPart.get(id)![part] += add;
+          if (add > 0) {
+            const mine = potsWon.get(id) ?? potsWon.set(id, []).get(id)!;
+            const row = mine.find(p => p.label === potLabel);
+            if (row) row.amount += add; else mine.push({ label: potLabel, amount: add });
+          }
           const x = h.hp.get(id)!;
           if (!why.has(id)) why.set(id, new Set());
           why.get(id)!.add(kind ? x.names![part] : x.handName!);
@@ -1836,7 +1923,7 @@ export class Room {
       facts[x.id] = f;
       nets[x.id] = x.won + (x.refund ?? 0) - x.total - x.fee;
     }
-    this.recordResult({ game: h.game, winners, nets, facts });
+    this.recordResult({ game: h.game, winners, nets, facts, pots: Object.fromEntries(potsWon) });
     this.botReact(false);
     this.schedule(SHOWDOWN_MS, () => this.nextHand());
   }
@@ -1864,7 +1951,7 @@ export class Room {
       facts[x.id] = { won: x.won, holeCards: [...x.hole], showdown: false };
       nets[x.id] = x.won + (x.refund ?? 0) - x.total - x.fee;
     }
-    this.recordResult({ game: h.game, winners: [{ id: w.id, amount: total }], nets, facts, foldWin: true });
+    this.recordResult({ game: h.game, winners: [{ id: w.id, amount: total }], nets, facts, foldWin: true, pots: { [w.id]: [{ label: 'Pot', amount: total }] } });
     this.botReact(true);
     this.schedule(FOLD_WIN_MS, () => this.nextHand());
   }
@@ -1972,6 +2059,7 @@ export class Room {
       bj: bj ? this.bjView(forId) : null,
       bac: house?.kind === 'baccarat' ? house.view(forId) : null,
       craps: house?.kind === 'craps' ? house.view() : null,
+      summary: this.summary,
     };
   }
 }

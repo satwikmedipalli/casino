@@ -36,6 +36,7 @@ export interface RoundResultInput {
   houseId?: string;   // house games: the house / bank
   min?: number;       // house games: table min (Big win = net >= 10x min)
   played?: string[];  // who counts as having played this round; default: every id in nets
+  pots?: Record<string, { label: string; amount: number }[]>; // B5, poker: what each winner won from each pot
 }
 
 // ---------- session stats for End of the night ----------
