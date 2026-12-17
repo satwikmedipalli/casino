@@ -59,7 +59,7 @@ export function BigWin({ s }: { s: TableView }) {
   const [hand, detail] = (w?.handName ?? '').split(' · ');
   const showCards = !house && !lr.foldWin && !!w?.cards?.length;
   const gameName = GAMES.find(g => g.id === lr.game)?.name ?? 'Casino';
-  const pots = lr.pots?.length ? lr.pots : [{ label: 'Pot', amount: total }];
+  const pots = lr.pots?.[s.you]?.length ? lr.pots[s.you] : [{ label: 'Pot', amount: total }];
   const best = lr.bestTonight?.includes(s.you);
 
   return (

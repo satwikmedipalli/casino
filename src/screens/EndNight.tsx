@@ -15,7 +15,7 @@ export const duration = (ms: number) => {
 
 export function shareText(sm: NightSummary): string {
   return [
-    `${sm.roomName} · ${sm.hands} hands · ${duration(sm.ms)}`,
+    `${sm.roomName} · ${sm.hands} {sm.hands === 1 ? 'hand' : 'hands'} · ${duration(sm.ms)}`,
     ...sm.ranking.map((r, i) => `${i + 1}. ${r.name} ${fmtNet(r.net).text}`),
     ...(sm.transfers.length ? ['Settle up:', ...sm.transfers.map(t => `${t.fromName} → ${t.toName} ${fmt(t.amount)}`)] : []),
   ].join('\n');
@@ -47,7 +47,7 @@ export function EndNight({ s, send, toast }: { s: TableView; send: (m: ClientMsg
     <Swirl game="win" className="night-screen" fixed>
       <div className="night-wrap" role="dialog" aria-modal="true" aria-label="End of the night">
         <div className="night-head">
-          <div className="px-label">{sm.roomName} · {sm.hands} hands · {duration(sm.ms)}</div>
+          <div className="px-label">{sm.roomName} · {sm.hands} {sm.hands === 1 ? 'hand' : 'hands'} · {duration(sm.ms)}</div>
           <h2 className="night-title">That's the night</h2>
         </div>
         <ol className="night-list" aria-label="Ranking">
@@ -76,7 +76,7 @@ export function EndNight({ s, send, toast }: { s: TableView; send: (m: ClientMsg
         <div className="night-awards">
           {award('Best hand', aw.best, aw.best?.handName ?? '')}
           {award('Hot dice', aw.hotDice, `${aw.hotDice?.rolls ?? 0} rolls`)}
-          {award('Most hands', aw.mostHands, `${aw.mostHands?.hands ?? 0} hands`)}
+          {award('Most hands', aw.mostHands, `${aw.mostHands?.hands ?? 0} ${aw.mostHands?.hands === 1 ? 'hand' : 'hands'}`)}
         </div>
         <div className="night-actions">
           <Button color="orange" block onClick={share}>Share results</Button>
