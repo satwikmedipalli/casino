@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
-import type { BacRoadCell, BacRules, BacSeatView, BacSideGroup, BacSpot, BacStep, BacView, Card } from '../shared/types';
+import type { BacRoadCell, BacRules, BacSeatView, BacSideGroup, BacSpot, BacStep, BacView, Card, RoundEvent } from '../shared/types';
+import type { RoundFacts, RoundResultInput } from './session';
 import { BAC_SPOTS, fmt } from '../shared/types';
 import { RANKS, SUITS } from './cards';
 import { GameError } from './errors';
@@ -132,6 +133,16 @@ export interface Host {
   /** The round is over: move on to the next game after ms. */
   finish(ms: number): void;
   chipStep: number;
+  /** The room's decision window in ms (30s by default). */
+  turnMs?: number;
+  /** Add a line to the "This round" feed. */
+  event(e: RoundEvent): void;
+  /** Start a fresh feed (each phase change; Craps: after each roll). */
+  clearEvents(): void;
+  /** The round settled: sets lastResult, Big win, stats, the chat system line. */
+  result(r: RoundResultInput): void;
+  /** Craps: a shooter's turn ended after `rolls` rolls. */
+  shooterStreak(id: string, rolls: number): void;
 }
 
 
@@ -175,6 +186,13 @@ export class BaccaratRound {
       this.deal();
     });
     this.botsBet();
+  }
+
+  /** Whose move it is right now, or null while bets are open or nothing waits on one person. */
+  turn(): string | null {
+    if (this.step === 'squeeze') return (!this.open.player && this.squeezer.player) || (!this.open.banker && this.squeezer.banker) || null;
+    if (this.step === 'draw') return this.decider;
+    return null;
   }
 
   private get done() { return this.step === 'done'; }
@@ -368,12 +386,24 @@ export class BaccaratRound {
     const p = points(this.player);
     const b = points(this.banker);
     const w = p > b ? 'P' : b > p ? 'B' : 'T';
+    const roadBefore = this.road.slice();
     this.road.push({ w, pp: this.player[0][0] === this.player[1][0], bp: this.banker[0][0] === this.banker[1][0], n: w === 'B' ? b : p });
     if (this.road.length > 72) this.road.splice(0, this.road.length - 72);
     const sign = (n: number) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `-${fmt(-n)}` : 'even');
     const name = (id: string) => this.host.player(id)!.name;
     this.host.say(`${w === 'P' ? `Player wins ${p} to ${b}` : w === 'B' ? `Banker wins ${b} to ${p}` : `Tie at ${p}`}: ` +
       [...owed.map(o => `${name(o.y.id)} ${sign(o.y.net!)}`), `${house.name} ${sign(bankNet)}`].join(', '));
+    const bacWinner = w === 'P' ? 'player' : w === 'B' ? 'banker' : 'tie';
+    const nets: Record<string, number> = { [this.bankerId]: bankNet };
+    const facts: RoundFacts = { [this.bankerId]: { won: bankNet } };
+    for (const { y } of owed) {
+      nets[y.id] = y.net!;
+      facts[y.id] = { won: y.net!, bacBets: { ...y.bets }, bacWinner, roadBefore };
+    }
+    this.host.result({
+      game: 'baccarat', houseId: this.bankerId, min: this.min, nets, facts,
+      winners: Object.entries(nets).filter(([, n]) => n > 0).map(([id, amount]) => ({ id, amount })),
+    });
     this.host.finish(this.rules.mini ? MINI_DONE_MS : DONE_MS);
   }
 

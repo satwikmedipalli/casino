@@ -34,6 +34,12 @@ export function LayoutShell({ mode, className = '', style, sidebar, talk, talkOp
   talkOpen: boolean; onTalkClose: () => void;
   children: ReactNode;
 }) {
+  useEffect(() => {
+    if (mode !== 'two' || !talkOpen) return;
+    const on = (e: KeyboardEvent) => { if (e.key === 'Escape') onTalkClose(); };
+    document.addEventListener('keydown', on);
+    return () => document.removeEventListener('keydown', on);
+  }, [mode, talkOpen, onTalkClose]);
   return (
     <div className={`screen l-shell l-${mode} ${className}`} style={style}>
       {mode !== 'phone' && <aside className="l-sidebar" aria-label="Table info">{sidebar}</aside>}

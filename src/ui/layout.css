@@ -11,16 +11,11 @@
   .screen.l-shell { display: grid; grid-template-columns: 240px minmax(0, 640px); justify-content: center; column-gap: 12px; padding-left: 16px; padding-right: 16px; grid-template-rows: minmax(0, 1fr); }
   .l-shell > .l-sidebar { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; overflow-y: auto; min-height: 0; }
   .l-shell > .l-center { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-  /* The existing topbar chat button is replaced by the docked panel on three columns. */
-  .l-three .chat-btn { display: none; }
 }
 @media (min-width: 1280px) {
   .screen.l-three { grid-template-columns: 240px minmax(0, 640px) 360px; }
   .l-three > .l-talk { display: flex; flex-direction: column; min-height: 0; padding: 16px 0; }
-  .l-three > .l-talk .chat-panel.side {
-    position: static; width: auto; flex: 1; min-height: 0; animation: none;
-  }
-  .l-three > .l-talk .chat-head .pill { display: none; } /* docked: nothing to close */
+  .l-three > .l-talk .talk-docked { flex: 1; }
 }
 /* 900-1279: slide-over from the right with dimmed backdrop */
 .l-slideover { position: fixed; inset: 0; z-index: 30; }
@@ -29,7 +24,7 @@
   position: absolute; top: 0; right: 0; bottom: 0; width: min(360px, 100%); padding: 16px 16px 16px 0; display: flex; flex-direction: column;
   animation: slideIn .28s cubic-bezier(.2, .8, .3, 1) backwards;
 }
-.l-slideover-panel .chat-panel.side { position: static; width: auto; flex: 1; min-height: 0; animation: none; }
+.l-slideover-panel .talk-docked { flex: 1; }
 @media (prefers-reduced-motion: reduce) { .l-slideover-panel { animation: none; } }
 
 /* Home, Party room and Picker */
