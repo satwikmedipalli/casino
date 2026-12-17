@@ -20,6 +20,13 @@ export interface PlayerFacts {
 }
 export type RoundFacts = Record<string, PlayerFacts>;
 
+/**
+ * A shooter's streak: rolls before the seven-out (the seven itself doesn't count; a turn that
+ * ends any other way counts every roll). The one definition used by Hot dice (End of the night)
+ * and the 10+ rolls secret bet.
+ */
+export const shooterStreak = (rolls: number, sevenOut: boolean): number => Math.max(0, rolls - (sevenOut ? 1 : 0));
+
 export interface RoundWinnerInput extends LastResultWinner {
   /** Poker: chips that count toward Big win (Triple 9 leaves out the number half). Default: amount. */
   counted?: number;
