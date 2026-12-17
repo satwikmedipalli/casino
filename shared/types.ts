@@ -33,6 +33,8 @@ export const CATEGORIES: { id: GameCategory; name: string; blurb: string }[] = [
   { id: 'baccarat', name: 'Baccarat', blurb: 'Bet Player, Banker or Tie. You are the house' },
   { id: 'craps', name: 'Craps', blurb: 'Everyone bets on the dice. You are the house' },
 ];
+/** Blackjack, Baccarat and Craps: one player is the bank/house and everyone plays against them. */
+export const isHouseGame = (g: GameId | null | undefined): boolean => g === 'blackjack' || g === 'baccarat' || g === 'craps';
 export const categoryOf = (g: GameId): GameCategory => (g === 'blackjack' || g === 'baccarat' || g === 'craps' ? g : 'poker');
 
 export type Phase = 'lobby' | 'choosing' | 'playing' | 'showdown' | 'night_over';

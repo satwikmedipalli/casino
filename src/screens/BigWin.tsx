@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fmt, GAMES } from '../../shared/types';
+import { fmt, GAMES, isHouseGame } from '../../shared/types';
 import type { ClientMsg, TableView } from '../../shared/types';
 import { Button } from '../ui/Button';
 import { CardView } from '../ui/Card';
@@ -49,8 +49,9 @@ export function BigWin({ s, send }: { s: TableView; send: (m: ClientMsg) => void
     // A new deal ends it by itself.
     && !(s.phase === 'playing' && s.handNo > lr.handNo);
   const w = lr?.winners.find(x => x.id === s.you);
-  const house = !!lr && !w;
-  const total = lr ? (w?.amount ?? lr.nets[s.you] ?? 0) : 0;
+  // House games: the server fills winners too, so tell them apart by game. Their total is the round net.
+  const house = !!lr && isHouseGame(lr.game);
+  const total = lr ? (house ? lr.nets[s.you] ?? 0 : w?.amount ?? lr.nets[s.you] ?? 0) : 0;
   const shown = useCountUp(active ? total : 0, reduced);
   if (!lr || !active) return null;
 
@@ -71,7 +72,7 @@ export function BigWin({ s, send }: { s: TableView; send: (m: ClientMsg) => void
       <Confetti />
       <div role="dialog" aria-modal="true" aria-label="Big win" style={{ display: 'contents' }}>
         <h2 className="win-title">{house ? `${name} beats the house` : `${name} takes the pot`}</h2>
-        {hand && !lr.foldWin && <div className="win-title win-title--hand">{hand.toUpperCase()}</div>}
+        {hand && !house && !lr.foldWin && <div className="win-title win-title--hand">{hand.toUpperCase()}</div>}
         <div className="win-sub">{house ? gameName : detail ?? (lr.foldWin ? 'Everyone folded' : '')}</div>
         {showCards && (
           <div className="win-cards">
