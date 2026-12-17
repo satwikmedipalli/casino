@@ -8,6 +8,7 @@ import { bankDraws, botMove, busterPay, cardValue, cleanRules, isBlackjack, perf
 import { newDeck, rankValue } from './cards';
 import { FULL_HOUSE, bestHand, bestUsing, bestWild, categoryOf, combinations, triple9Number, worstHand } from './evaluate';
 import { SessionStats } from './session';
+import { isBlocked } from './safety';
 import type { PlayerFacts, RoundFacts, RoundResultInput, RoundWinnerInput } from './session';
 import type { HandScore } from './evaluate';
 
@@ -309,6 +310,8 @@ export class Room {
     if (now - (this.lastChat.get(id) ?? -Infinity) < CHAT_GAP_MS) throw new GameError('Slow down');
     const clean = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
     if (!clean) return;
+    // Blocked text is dropped here: never stored, logged or broadcast.
+    if (isBlocked(clean)) throw new GameError('Message not allowed');
     this.postChat(p, { text: clean });
     this.lastChat.set(id, now);
   }
