@@ -108,7 +108,8 @@ function handle(ws: WebSocket, msg: ClientMsg) {
       room.leave(s.playerId);
       sockets.delete(ws);
       send(ws, { t: 'left' });
-      if (room.practice) { room.dispose(); rooms.delete(room.code); return; }
+      // Practice tables, and parties whose last player just left, are gone (and their chat with them).
+      if (room.practice || !room.players.some(p => !p.leaving && !p.bot)) { room.dispose(); rooms.delete(room.code); return; }
       break;
   }
   broadcast(room);
