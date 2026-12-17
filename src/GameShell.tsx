@@ -5,7 +5,7 @@ import { CardView, ChipStack } from './Card';
 import { BlackjackScreen, useBlackjackSounds } from './screens/Blackjack';
 import { BaccaratScreen, useBaccaratSounds } from './screens/Baccarat';
 import { CrapsScreen, useCrapsSounds } from './screens/Craps';
-import { Fireworks, MyCards, PendingControls, PokerActions, SplitCards, pendingTitle } from './screens/Poker';
+import { PendingControls, PokerActions, PokerSidebar, PokerTable, isPokerGame, pendingTitle } from './screens/Poker';
 import { PartyRoom } from './screens/PartyRoom';
 import { Picker } from './screens/Picker';
 import { BigWin } from './screens/BigWin';
@@ -50,6 +50,8 @@ export function GameShell({ poker }: { poker: Poker }) {
   const shownToast = poker.error ?? toast;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const talk = useTableTalk(s, send, poker.onReaction);
+  // Poker hands (and the dealer's pick after one) use the Arcade poker table screen.
+  const pokerView = !s.bj && !s.bac && !s.craps && s.phase !== 'lobby' && (s.phase !== 'choosing' || isPokerGame(s.game));
   const layout = useLayoutMode();
   useEffect(() => {
     if (!shownToast) return;
@@ -62,7 +64,7 @@ export function GameShell({ poker }: { poker: Poker }) {
   const [size, setSize] = useState({ w: 280, h: 280 / TALL, wide: false });
   useLayoutEffect(() => {
     const el = wrapRef.current;
-    if (!el) return; // Blackjack has its own full-screen layout (no oval table)
+    if (!el) return; // poker and the house games draw their own screens (no oval table)
     const measure = () => {
       const W = el.clientWidth - 90;
       const H = el.clientHeight - 120;
@@ -75,7 +77,7 @@ export function GameShell({ poker }: { poker: Poker }) {
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [!!s.bj]);
+  }, [pokerView, !!s.bj]);
 
   // ---- seat geometry: you are always at the bottom, others go clockwise ----
   const meIndex = Math.max(0, s.seats.findIndex(x => x.id === s.you));
@@ -277,10 +279,17 @@ export function GameShell({ poker }: { poker: Poker }) {
   return (
     <LayoutShell
       mode={layout}
+      className={pokerView ? 'pk-shell' : ''}
       talkOpen={talk.open && !s.bac} onTalkClose={() => talk.setOpen(false)}
-      sidebar={<TableSidebar s={s} />}
+      sidebar={pokerView ? <PokerSidebar s={s} send={send} talk={talk} onSettings={s.hostId === s.you ? () => setSettingsOpen(true) : undefined} /> : <TableSidebar s={s} />}
       talk={as => <TableTalk talk={talk} as={as} />}
     >
+      {pokerView && (
+        <PokerTable s={s} send={send} connected={poker.connected} talk={talk} layout={layout}
+          onSettings={s.hostId === s.you ? () => setSettingsOpen(true) : undefined}
+          picked={picked} setPicked={setPicked} onTapCard={tapCard} />
+      )}
+      {!pokerView && (<>
       <header className="topbar">
         {s.practice
           ? <span className="pill gold">Practice</span>
@@ -395,7 +404,6 @@ export function GameShell({ poker }: { poker: Poker }) {
           {s.phase === 'choosing' && s.chooserId !== s.you && (
             <div className="table-banner">{dealer?.name ?? 'Dealer'} is picking the game…</div>
           )}
-          {showWinners && <Fireworks key={`fw-${s.handNo}`} seed={s.handNo} big={!!iWon} />}
           {showWinners && jackpot && <div key={`jp-${s.handNo}`} className="jackpot" style={{ fontSize: Math.min(44, Math.floor((size.w + 40) / (Math.min(jackpot.length, 16) * 0.78))) }}>{jackpot}</div>}
           {showWinners && (
             <div className="table-banner win">
@@ -409,10 +417,8 @@ export function GameShell({ poker }: { poker: Poker }) {
       </div>
 
       <div className={`hand-area ${s.craps ? 'slim' : ''}`}>
-        {s.bac ? null : me && me.cards.length > 0 && !s.craps
-          ? s.split
-            ? <SplitCards key={s.handNo} s={s} me={me} send={send} delay={dealDelay(me, 0)} />
-            : <MyCards key={s.handNo} s={s} me={me} picked={picked} onTap={tapCard} delay={dealDelay(me, 0)} />
+        {s.bj || s.bac ? null : me && me.cards.length > 0 && !s.craps
+          ? null /* poker hands render in PokerTable */
           : <div className="my-cards-empty" />}
         <div className="my-hand-name">
           {me?.folded ? 'Folded' : (s.myHandName ?? '').split(' · ').map(line => <div key={line}>{line}</div>)}
@@ -426,6 +432,7 @@ export function GameShell({ poker }: { poker: Poker }) {
         : choosing && me
         ? <PendingControls s={s} me={me} picked={picked} setPicked={setPicked} send={send} />
         : <PokerActions s={s} me={me} send={send} />}
+      </>)}
 
       {s.phase === 'lobby' && <PartyRoom s={s} send={send} toast={toastFn} />}
       {s.phase === 'choosing' && <Picker s={s} send={send} error={poker.error} />}
@@ -437,7 +444,7 @@ export function GameShell({ poker }: { poker: Poker }) {
       <WinToast s={s} />
       {!isNightOver(s) && <BigWin s={s} send={send} />}
       {isNightOver(s) && <EndNight s={s} send={send} toast={toastFn} />}
-      {!s.bac && <ReactionLayer talk={talk} />}
+      {!s.bac && !pokerView && <ReactionLayer talk={talk} />}
       <SittingOutNote s={s} />
       {shownToast && <div className="toast">{shownToast}</div>}
     </LayoutShell>

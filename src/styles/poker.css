@@ -1,0 +1,213 @@
+/* Poker table (M3). Arcade tokens and px- blocks only; every rule here is prefixed pk-. */
+
+/* Inside A5's LayoutShell: the swirl is the backdrop, the shell's columns sit above it. */
+.screen.pk-shell { background: var(--bg); }
+.pk-bg.px-swirl--fixed { z-index: 0; }
+/* The center column must not make its own stacking context, or the fixed backdrop inside it covers the sidebar. */
+.pk-shell > .l-sidebar, .pk-shell > .l-talk { position: relative; z-index: 1; }
+.pk-shell > .l-sidebar > .pk-side { position: static; flex: 1; max-height: none; }
+
+.pk-screen {
+  box-sizing: border-box;
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  gap: 12px;
+  width: 100%;
+  padding: 12px max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
+}
+.pk-screen--wide { grid-template-columns: minmax(0, 1fr); padding: 16px 0; }
+.pk-screen *, .pk-screen *::before, .pk-screen *::after { box-sizing: border-box; }
+
+/* ---------- Sidebar ---------- */
+.pk-side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 8px 14px;
+  max-height: calc(100dvh - 48px);
+}
+.pk-stat { padding: 6px 7px 7px; min-width: 0; }
+.pk-stat-num { font-size: 22px; line-height: 1; margin-top: 2px; overflow-wrap: anywhere; }
+.pk-stat-sub { font-size: 16px; line-height: 1.05; margin-top: 3px; color: var(--text); overflow-wrap: anywhere; }
+.pk-stat--chips { background: color-mix(in srgb, var(--red) 34%, var(--inset)); }
+.pk-stat--pot { background: color-mix(in srgb, var(--blue) 38%, var(--inset)); }
+.pk-stat--chips .px-label,
+.pk-stat--pot .px-label { color: var(--text); }
+.pk-side-fill { flex: 1; min-height: 0; }
+.pk-side-btns { display: flex; flex-direction: column; gap: 10px; }
+.pk-side-btns .px-btn { width: 100%; }
+.pk-leave {
+  min-height: var(--touch);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.pk-leave:hover { color: var(--text); }
+.pk-leave:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+
+/* ---------- Main column ---------- */
+.pk-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pk-reconnect { text-align: center; color: var(--yellow); }
+
+/* ---------- Board ---------- */
+.pk-board-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 14px;
+}
+.pk-board { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pk-board-label { color: var(--text); }
+.pk-low { color: var(--yellow); }
+.pk-board-row { display: flex; justify-content: center; gap: 6px; }
+.pk-slot {
+  flex: none;
+  border-radius: 4px;
+  border: 2px dashed color-mix(in srgb, var(--muted) 45%, transparent);
+}
+/* Reactions pop over the board. */
+.pk-react-zone { position: absolute; inset: 0; pointer-events: none; }
+.pk-react-zone .talk-pops { position: absolute; top: 8px; }
+
+/* ---------- This round ---------- */
+.pk-feed { display: flex; flex-direction: column; flex: 1 1 0; min-height: 112px; padding: 8px 10px 6px; }
+.pk-feed-title { margin-bottom: 4px; }
+.pk-feed-list { flex: 1 1 0; min-height: 0; margin: 0; padding: 0 0 4px; list-style: none; overflow-y: auto; }
+.pk-feed-line { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 20px; line-height: 1.1; }
+.pk-feed-text { min-width: 0; }
+.pk-feed-text b { font-weight: 400; color: var(--text); }
+.pk-feed-line--folded,
+.pk-feed-line--folded .pk-feed-text,
+.pk-feed-line--folded .pk-feed-text b { color: var(--muted); text-decoration: line-through; }
+.pk-feed-line--folded .px-avatar { filter: grayscale(1); opacity: 0.55; }
+.pk-feed-up { color: var(--yellow); font-family: var(--font-pixel); font-weight: 700; font-size: 13px; text-transform: uppercase; }
+.pk-feed-empty { color: var(--muted); }
+.pk-feed-line .talk-feed-bubble { margin-left: 2px; padding: 2px 8px; font-size: 18px; }
+
+/* ---------- Last hand ---------- */
+.pk-last { padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.pk-last-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 20px; line-height: 1.1; }
+.pk-last-text b { font-weight: 400; }
+.pk-last-cards { display: inline-flex; gap: 3px; }
+
+/* ---------- Your cards ---------- */
+.pk-hand { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.pk-hand-empty { min-height: 60px; display: grid; place-items: center; }
+.pk-hand-name { font-size: 22px; line-height: 1.1; text-align: center; color: var(--yellow); }
+.pk-cards { position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; padding-top: 12px; }
+.pk-card {
+  position: relative;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  margin: 0 -3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  transition: transform 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.pk-card:focus-visible { outline: 3px solid var(--yellow); outline-offset: 4px; }
+.pk-card--pair-end { margin-right: 10px; }
+.pk-card--picked { transform: translateY(-12px); z-index: 2; }
+.pk-cards--group .pk-card { margin: 0 -2px; }
+.pk-cards--folded .pk-card { filter: grayscale(1); opacity: 0.45; }
+.pk-ctag {
+  position: absolute;
+  top: -8px;
+  right: -4px;
+  z-index: 1;
+  padding: 2px 5px 3px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px var(--ink);
+  font-family: var(--font-pixel);
+  font-weight: 700;
+  font-size: 10px;
+  color: var(--ink);
+}
+.pk-pair--1 { background: var(--player-0); }
+.pk-pair--2 { background: var(--player-3); }
+.pk-pair--3 { background: var(--player-2); }
+.pk-ctag--drop { right: auto; left: 50%; transform: translateX(-50%); background: var(--red); color: var(--text); }
+/* Sits under the face-down cards, never over them. */
+.pk-peek {
+  flex-basis: 100%;
+  margin-top: 8px;
+  text-align: center;
+  color: var(--text);
+  pointer-events: none;
+}
+
+/* Split games: two labelled hands side by side. */
+.pk-split { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pk-split-hands { display: flex; justify-content: center; align-items: flex-start; gap: 28px; }
+.pk-split-group { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pk-split-label { margin-top: 10px; color: var(--text); }
+.pk-cards--group { flex-wrap: nowrap; padding-top: 10px; }
+
+/* ---------- Actions ---------- */
+.pk-actions { display: flex; flex-direction: column; gap: 10px; }
+.pk-actions--idle { min-height: 52px; justify-content: center; align-items: center; }
+.pk-status { text-align: center; }
+.pk-row { display: flex; gap: 10px; }
+.pk-grow { flex: 1; min-width: 0; }
+.pk-raise { padding: 10px 10px 14px; }
+.pk-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.pk-quick .px-btn { padding: 0 4px 4px; font-size: 11px; }
+.pk-range-row { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 8px; }
+.pk-range-amt { font-size: 28px; line-height: 1; color: var(--yellow); }
+.pk-range-row input.pk-range {
+  grid-column: 1 / -1;
+  display: block;
+  width: 100%;
+  height: var(--touch);
+  min-height: var(--touch);
+  accent-color: var(--orange);
+  margin: 0;
+  background: none;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+.pk-range::-webkit-slider-runnable-track { height: 12px; border-radius: 3px; background: var(--inset); box-shadow: var(--ring); }
+.pk-range::-moz-range-track { height: 12px; border-radius: 3px; background: var(--inset); box-shadow: var(--ring); }
+.pk-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 26px;
+  height: 34px;
+  margin-top: -11px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--orange);
+  box-shadow: var(--ring), inset 0 -5px 0 rgba(0, 0, 0, 0.3);
+}
+.pk-range::-moz-range-thumb {
+  width: 26px;
+  height: 34px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--orange);
+  box-shadow: var(--ring), inset 0 -5px 0 rgba(0, 0, 0, 0.3);
+}
+.pk-range:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-card { transition: none; }
+}
