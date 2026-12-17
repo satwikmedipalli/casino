@@ -4,7 +4,7 @@ export type Card = string; // rank + suit, e.g. "As", "Td", "7c"
 export type PokerGameId =
   | 'holdem' | 'irish' | 'three_card' | 'ak47' | 'triple9' | 'triple9_custom'
   | 'omaha5' | 'omaha6' | 'double_board' | 'high_low';
-export type GameId = PokerGameId | 'blackjack';
+export type GameId = PokerGameId | 'blackjack' | 'baccarat';
 
 /** maxPlayers: how many players one 52-card deck can deal this game to. */
 export interface GameInfo { id: GameId; name: string; blurb: string; ready: boolean; maxPlayers: number }
@@ -21,6 +21,7 @@ export const GAMES: GameInfo[] = [
   { id: 'double_board', name: 'Double Board', blurb: '4 cards, two boards, split pot', ready: true, maxPlayers: 9 },
   { id: 'high_low', name: 'High-Low', blurb: 'Best hand on High, worst on Low', ready: true, maxPlayers: 9 },
   { id: 'blackjack', name: 'Blackjack', blurb: 'Everyone plays you: you are the bank', ready: true, maxPlayers: 9 },
+  { id: 'baccarat', name: 'Baccarat', blurb: 'Bet Player, Banker or Tie: you are the house', ready: true, maxPlayers: 9 },
 ];
 
 export type Phase = 'lobby' | 'choosing' | 'playing' | 'showdown';
@@ -112,6 +113,60 @@ export interface BJView {
   rules: BJRules;
 }
 
+// ---------- Baccarat: the player who picks it is the house. No commission anywhere. ----------
+export type BacVariant = 'classic' | 'ez' | 'super6' | 'chemmy' | 'squeeze';
+export const BAC_VARIANTS: { id: BacVariant; name: string; blurb: string }[] = [
+  { id: 'classic', name: 'Classic', blurb: 'Bet on Player, Banker or Tie. Closest to 9 wins. Player and Banker pay 1:1, Tie pays 8:1.' },
+  { id: 'ez', name: 'EZ Baccarat', blurb: 'Like Classic, but when Banker wins with three cards totalling 7, Banker bets push. Adds Dragon 7 (40:1) and Panda 8 (25:1).' },
+  { id: 'super6', name: 'Super 6', blurb: 'Like Classic, but a Banker win on a total of 6 pays half.' },
+  { id: 'chemmy', name: 'Chemin de Fer', blurb: 'Everyone bets on the Player hand against the house. The biggest bettor decides whether to draw on a 5.' },
+  { id: 'squeeze', name: 'Squeeze', blurb: 'Classic rules, but the biggest bettor on each side peels their cards open slowly.' },
+];
+export type BacSpot = 'player' | 'banker' | 'tie' | 'ppair' | 'bpair' | 'perfect' | 'dragonP' | 'dragonB' | 'big' | 'small' | 'dragon7' | 'panda8';
+export type BacSideGroup = 'pairs' | 'dragon' | 'bigsmall';
+export const BAC_SPOTS: { id: BacSpot; name: string; pays: string; group?: BacSideGroup; ez?: boolean }[] = [
+  { id: 'player', name: 'Player', pays: '1:1' },
+  { id: 'tie', name: 'Tie', pays: '8:1' },
+  { id: 'banker', name: 'Banker', pays: '1:1' },
+  { id: 'ppair', name: 'Player Pair', pays: '11:1', group: 'pairs' },
+  { id: 'bpair', name: 'Banker Pair', pays: '11:1', group: 'pairs' },
+  { id: 'perfect', name: 'Perfect Pair', pays: '25:1', group: 'pairs' },
+  { id: 'dragonP', name: 'Dragon Player', pays: 'up to 30:1', group: 'dragon' },
+  { id: 'dragonB', name: 'Dragon Banker', pays: 'up to 30:1', group: 'dragon' },
+  { id: 'big', name: 'Big', pays: '0.54:1', group: 'bigsmall' },
+  { id: 'small', name: 'Small', pays: '1.5:1', group: 'bigsmall' },
+  { id: 'dragon7', name: 'Dragon 7', pays: '40:1', ez: true },
+  { id: 'panda8', name: 'Panda 8', pays: '25:1', ez: true },
+];
+export const BAC_SIDE_GROUPS: { id: BacSideGroup; name: string; blurb: string }[] = [
+  { id: 'pairs', name: 'Pairs', blurb: 'Player Pair or Banker Pair 11:1 (first two cards). Perfect Pair 25:1 (same suit, either hand).' },
+  { id: 'dragon', name: 'Dragon Bonus', blurb: 'Pick a side. Win by 9: 30:1, by 8: 10:1, 7: 6:1, 6: 4:1, 5: 2:1, 4: 1:1, a natural win 1:1.' },
+  { id: 'bigsmall', name: 'Big / Small', blurb: 'Big: 5 or 6 cards dealt, pays 0.54:1. Small: only 4 cards, pays 1.5:1.' },
+];
+export interface BacRules { variant: BacVariant; sides: Record<BacSideGroup, boolean>; mini: boolean }
+export type BacStep = 'bet' | 'squeeze' | 'draw' | 'deal' | 'done';
+export interface BacRoadCell { w: 'P' | 'B' | 'T'; pp: boolean; bp: boolean; n: number }
+export interface BacSeatView { id: string; bets: Partial<Record<BacSpot, number>>; placed: boolean; results?: { spot: BacSpot; win: number }[]; net?: number }
+export interface BacView {
+  min: number;
+  max: number;
+  bankerId: string;
+  rules: BacRules;
+  step: BacStep;
+  player: (Card | null)[];
+  banker: (Card | null)[];
+  playerTotal: number | null;
+  bankerTotal: number | null;
+  winner: 'player' | 'banker' | 'tie' | null;
+  natural: boolean;
+  seats: BacSeatView[];
+  squeeze: { player: string | null; banker: string | null; playerOpen: boolean; bankerOpen: boolean };
+  decider: string | null; // Chemin de Fer: who decides to draw on 5
+  myCards: { player: Card[]; banker: Card[] }; // the hand you're squeezing, before it's open to everyone
+  road: BacRoadCell[];
+  bankNet?: number;
+}
+
 export interface TableView {
   code: string;
   you: string;
@@ -149,6 +204,7 @@ export interface TableView {
   log: string[];
   chat: ChatMsg[];
   bj: BJView | null;
+  bac: BacView | null;
 }
 
 export interface ChatMsg { id: number; from: string; name: string; text?: string; emote?: string }
@@ -175,7 +231,7 @@ export type ClientMsg =
   | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number }
   | { t: 'join'; code: string; name: string; token?: string }
   | { t: 'start' }
-  | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number; rules?: Partial<BJRules> } }
+  | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number; rules?: Partial<BJRules> }; bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean } }
   | { t: 'act'; action: Action; amount?: number }
   | { t: 'discard'; cards: Card[] }
   | { t: 'arrange'; cards: Card[] }
@@ -183,6 +239,9 @@ export type ClientMsg =
   | { t: 'bj_bet'; amount: number; sides?: Partial<Record<BJSide, number>> } // 0 = sit this round out
   | { t: 'bj_insure'; take: boolean }
   | { t: 'bj_act'; action: BJAction }
+  | { t: 'bac_bet'; bets: Partial<Record<BacSpot, number>> } // empty = sit this one out
+  | { t: 'bac_open' }                  // squeeze: turn your hand face up for everyone
+  | { t: 'bac_draw'; draw: boolean }   // Chemin de Fer: draw or stand on 5
   | { t: 'chat'; text?: string; emote?: string }
   | { t: 'leave' };
 
