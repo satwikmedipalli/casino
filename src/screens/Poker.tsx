@@ -4,6 +4,7 @@ import { GAMES, SPLITS, fmt, isAK47Wild } from '../../shared/types';
 import type { Card, ClientMsg, GameId, LastResult, RoundEvent, SeatView, Street, TableView } from '../../shared/types';
 import { AvatarTile } from '../ui/Avatar';
 import { Button } from '../ui/Button';
+import { HostControls } from './HostControls';
 import { CardView, FlipCard, MiniCard } from '../ui/Card';
 import { Inset, Panel } from '../ui/Panel';
 import { CrtOverlay, Swirl } from '../ui/Swirl';
@@ -160,7 +161,7 @@ export function PokerSidebar({ s, send, talk, onSettings }: {
       <div className="pk-side-btns">
         <ChatButton talk={talk} />
         <ReactButton talk={talk} />
-        {onSettings && <Button size="sm" color="panel" onClick={onSettings}>Settings</Button>}
+        <HostControls s={s} send={send} onSettings={onSettings} />
       </div>
       <button type="button" className="pk-leave" onClick={onLeave}>Leave table</button>
     </Panel>

@@ -18,6 +18,7 @@ import { SqueezeStage } from './BaccaratSqueeze';
 import { FeedBubble, ReactionLayer, TableTalk } from '../TableTalk';
 import type { Talk } from '../TableTalk';
 import { sfx } from '../sound';
+import { HostControls } from './HostControls';
 import './baccarat.css';
 
 const spotInfo = (id: BacSpot) => BAC_SPOTS.find(x => x.id === id)!;
@@ -77,7 +78,7 @@ function useDeadline(s: TableView) {
   return useMemo(() => (s.turnMsLeft != null ? Date.now() + s.turnMsLeft : null), [s]);
 }
 
-export function BaccaratScreen({ s, send, talk }: { s: TableView; send: (m: ClientMsg) => void; talk: Talk }) {
+export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; send: (m: ClientMsg) => void; talk: Talk; onSettings?: () => void }) {
   const bac = s.bac!;
   const wide = useWide();
   const reduced = useReducedMotion();
@@ -325,7 +326,9 @@ export function BaccaratScreen({ s, send, talk }: { s: TableView; send: (m: Clie
   const header = (
     <GameHeader title="Baccarat" subtitle={`${variant.name === 'Classic' ? '' : `${variant.name} · `}${amHouse ? "You're" : `${houseName} is`} the house · no commission`}
       onBack={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }}
-      onChat={talk.toggle} unread={talk.unread} onReact={() => talk.setOpen(true)} />
+      onChat={talk.toggle} unread={talk.unread} onReact={() => talk.setOpen(true)}>
+      <HostControls s={s} send={send} onSettings={onSettings} />
+    </GameHeader>
   );
   const table = (
     <>

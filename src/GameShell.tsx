@@ -436,10 +436,11 @@ export function GameShell({ poker }: { poker: Poker }) {
 
       {s.phase === 'lobby' && <PartyRoom s={s} send={send} toast={toastFn} />}
       {s.phase === 'choosing' && <Picker s={s} send={send} error={poker.error} />}
-      {s.hostId === s.you && s.phase !== 'lobby' && <SettingsSheet s={s} send={send} open={settingsOpen} onClose={() => setSettingsOpen(false)} />}
       {s.craps && <CrapsScreen s={s} c={s.craps} me={me} send={send} talk={talk} docked={layout === 'three'}
+        onSettings={s.hostId === s.you ? () => setSettingsOpen(true) : undefined}
         onLeave={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }} />}
-      {s.bac && <BaccaratScreen s={s} send={send} talk={talk} />}
+      {s.bac && <BaccaratScreen s={s} send={send} talk={talk} onSettings={s.hostId === s.you ? () => setSettingsOpen(true) : undefined} />}
+      {s.hostId === s.you && s.phase !== 'lobby' && <SettingsSheet s={s} send={send} open={settingsOpen} onClose={() => setSettingsOpen(false)} />}
       <SecretBanner poker={poker} me={s.you} />
       <WinToast s={s} />
       {!isNightOver(s) && <BigWin s={s} send={send} />}
