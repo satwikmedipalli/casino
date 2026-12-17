@@ -133,6 +133,9 @@ export class CrapsRound {
   /** Tests: the next rolls to use instead of random dice. */
   rig: [number, number][] = [];
 
+  /** The shooter while bets are open (they can roll early); otherwise nobody. */
+  turn(): string | null { return this.step === 'bet' ? this.shooterId : null; }
+
   constructor(
     private host: Host,
     readonly bankerId: string,

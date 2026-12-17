@@ -132,6 +132,10 @@ export interface Host {
   /** The round is over: move on to the next game after ms. */
   finish(ms: number): void;
   chipStep: number;
+  /** The room's decision window in ms (30s by default). */
+  turnMs?: number;
+  /** Add a line to the live feed (optional until the protocol lands). */
+  event?(e: { id?: string; text: string; kind?: string }): void;
 }
 
 
@@ -175,6 +179,13 @@ export class BaccaratRound {
       this.deal();
     });
     this.botsBet();
+  }
+
+  /** Whose move it is right now, or null while bets are open or nothing waits on one person. */
+  turn(): string | null {
+    if (this.step === 'squeeze') return (!this.open.player && this.squeezer.player) || (!this.open.banker && this.squeezer.banker) || null;
+    if (this.step === 'draw') return this.decider;
+    return null;
   }
 
   private get done() { return this.step === 'done'; }
