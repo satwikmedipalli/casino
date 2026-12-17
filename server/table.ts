@@ -1,10 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { CHAT_MAX, EMOTES, GAMES, SPLITS, fmt, isAK47Wild } from '../shared/types';
-import type {
-  Action, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street,
-  TableView, Target,
-} from '../shared/types';
-import { bankDraws, botMove, cardValue, isBlackjack, settleHand, shoe, total } from './blackjack';
+import type { Action, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult } from '../shared/types';
+import { bankDraws, botMove, busterPay, cardValue, cleanRules, isBlackjack, perfectPairs, settleHand, shoe, total, twentyOnePlus3 } from './blackjack';
 import { newDeck, rankValue } from './cards';
 import { bestHand, bestUsing, bestWild, combinations, triple9Number, worstHand } from './evaluate';
 import type { HandScore } from './evaluate';
@@ -99,18 +96,22 @@ interface Hand {
   winners: { id: string; amount: number; handName?: string }[];
 }
 
-interface BJHand { cards: Card[]; bet: number; doubled: boolean; done: boolean; natural: boolean; splitAces: boolean; result?: BJResult }
+/** bet = the player's own chips on this hand; free = chips the bank put up (Free Bet doubles and splits). */
+interface BJHand { cards: Card[]; bet: number; free: number; doubled: boolean; done: boolean; natural: boolean; splitAces: boolean; surrendered: boolean; result?: BJResult }
 interface BJPlayer {
   id: string;
   bet: number | null; // null = hasn't bet yet; 0 = sitting out
   hands: BJHand[];
   insurance: number | null;
+  sides: Partial<Record<BJSide, number>>;
+  sideResults: BJSideResult[];
   staked: number; // everything this player has put in this round
   net?: number;
 }
 interface BJRound {
   min: number;
   max: number;
+  rules: BJRules;
   bankerId: string;
   step: BJStep;
   deck: Card[];
@@ -315,7 +316,7 @@ export class Room {
     this.beginChoosing(first);
   }
 
-  choose(by: string, game: GameId, target?: number, farthest?: boolean, limits?: { min: number; max: number }) {
+  choose(by: string, game: GameId, target?: number, farthest?: boolean, limits?: { min: number; max: number; rules?: Partial<BJRules> }) {
     if (this.phase !== 'choosing') throw new GameError('Not choosing right now');
     if (by !== this.chooserId) throw new GameError('Only the dealer picks the game');
     const info = GAMES.find(g => g.id === game);
@@ -508,7 +509,7 @@ export class Room {
 
   // ---------- blackjack: the player who picked it is the bank ----------
 
-  private startBlackjack(bankerId: string, limits?: { min: number; max: number }) {
+  private startBlackjack(bankerId: string, limits?: { min: number; max: number; rules?: Partial<BJRules> }) {
     const banker = this.player(bankerId)!;
     const min = Math.floor(Number(limits?.min));
     const max = Math.floor(Number(limits?.max));
@@ -523,12 +524,14 @@ export class Room {
     this.hand = null;
     this.handNo++;
     this.phase = 'playing';
+    const rules = cleanRules(limits?.rules);
     const bj: BJRound = {
-      min, max, bankerId, step: 'bet', deck: shoe(), dealer: [], holeShown: false, active: null,
-      players: order.map(p => ({ id: p.id, bet: null, hands: [], insurance: null, staked: 0 })),
+      min, max, rules, bankerId, step: 'bet', deck: shoe(rules.decks), dealer: [], holeShown: false, active: null,
+      players: order.map(p => ({ id: p.id, bet: null, hands: [], insurance: null, sides: {}, sideResults: [], staked: 0 })),
     };
     this.bj = bj;
-    this.say(`Hand #${this.handNo}: Blackjack, ${banker.name} is the bank (bets ${fmt(min)} to ${fmt(max)})`);
+    const kind = rules.variant === 'freebet' ? 'Free Bet Blackjack' : 'Blackjack';
+    this.say(`Hand #${this.handNo}: ${kind}, ${banker.name} is the bank (bets ${fmt(min)} to ${fmt(max)})`);
     this.timed(BJ_STEP_MS, () => {
       if (this.bj !== bj || bj.step !== 'bet') return;
       for (const y of bj.players) if (y.bet === null) y.bet = 0;
@@ -541,8 +544,14 @@ export class Room {
         if (!p.bot || y.bet !== null) continue;
         const f = [0, 0, 0.25, 0.5, 1][Math.floor(Math.random() * 5)];
         const top = Math.min(bj.max, p.chips);
-        const want = bj.min + Math.round(((top - bj.min) * f) / this.sb) * this.sb;
-        this.bjBet(y.id, Math.max(bj.min, Math.min(top, want)));
+        const want = Math.max(bj.min, Math.min(top, bj.min + Math.round(((top - bj.min) * f) / this.sb) * this.sb));
+        // Bots sometimes throw the minimum on a side bet the bank allows.
+        const sides: Partial<Record<BJSide, number>> = {};
+        let spare = p.chips - want;
+        for (const k of ['pp', 't213', 'buster'] as BJSide[]) {
+          if (bj.rules.sides[k] && Math.random() < 0.3 && spare >= bj.min && bj.min <= want) { sides[k] = bj.min; spare -= bj.min; }
+        }
+        this.bjBet(y.id, want, sides);
       }
     });
   }
@@ -555,7 +564,7 @@ export class Room {
     return { bj, y, p: this.player(id)! };
   }
 
-  bjBet(id: string, amount: number) {
+  bjBet(id: string, amount: number, sides?: Partial<Record<BJSide, number>>) {
     const { bj, y, p } = this.bjSeat(id);
     if (bj.step !== 'bet') throw new GameError('Betting is closed');
     if (y.bet !== null) throw new GameError('You already bet');
@@ -565,12 +574,24 @@ export class Room {
       this.say(`${p.name} sits this one out`);
     } else {
       if (!Number.isFinite(a) || a < bj.min || a > bj.max) throw new GameError(`Bet from ${fmt(bj.min)} to ${fmt(bj.max)}`);
-      if (a > p.chips) throw new GameError('Not enough chips');
-      p.chips -= a;
+      // Side bets: only the ones the bank switched on, from the min bet up to your main bet.
+      const side: Partial<Record<BJSide, number>> = {};
+      let sideTotal = 0;
+      for (const [k, v] of Object.entries(sides ?? {}) as [BJSide, number][]) {
+        const n = Math.floor(Number(v));
+        if (!n) continue;
+        if (!bj.rules.sides[k]) throw new GameError('That side bet is off at this table');
+        if (!Number.isFinite(n) || n < bj.min || n > a) throw new GameError(`Side bets go from ${fmt(bj.min)} up to your bet`);
+        side[k] = n;
+        sideTotal += n;
+      }
+      if (a + sideTotal > p.chips) throw new GameError('Not enough chips');
+      p.chips -= a + sideTotal;
       y.bet = a;
-      y.staked = a;
-      y.hands = [{ cards: [], bet: a, doubled: false, done: false, natural: false, splitAces: false }];
-      this.say(`${p.name} bets ${fmt(a)}`);
+      y.sides = side;
+      y.staked = a + sideTotal;
+      y.hands = [{ cards: [], bet: a, free: 0, doubled: false, done: false, natural: false, splitAces: false, surrendered: false }];
+      this.say(`${p.name} bets ${fmt(a)}${sideTotal ? ` + ${fmt(sideTotal)} on side bets` : ''}`);
     }
     if (bj.players.every(z => z.bet !== null)) this.bjDeal();
   }
@@ -594,6 +615,10 @@ export class Room {
       const hand = y.hands[0];
       hand.natural = isBlackjack(hand.cards);
       hand.done = hand.natural;
+      // Perfect Pairs and 21+3 are decided by the deal; their chips move when the round settles.
+      const [a, b] = hand.cards;
+      if (y.sides.pp) { const r = perfectPairs(a, b); y.sideResults.push({ id: 'pp', stake: y.sides.pp, name: r?.name ?? null, win: r ? y.sides.pp * r.mult : -y.sides.pp }); }
+      if (y.sides.t213) { const r = twentyOnePlus3(a, b, bj.dealer[0]); y.sideResults.push({ id: 't213', stake: y.sides.t213, name: r?.name ?? null, win: r ? y.sides.t213 * r.mult : -y.sides.t213 }); }
     }
     if (bj.dealer[0][0] !== 'A') return this.bjAfterInsurance();
 
@@ -668,17 +693,29 @@ export class Room {
         if (this.bj !== bj || bj.active !== a) return;
         const hand = y.hands[a.hand];
         const can = this.bjCan(y, hand);
-        this.bjAct(y.id, botMove(hand.cards, bj.dealer[0], can.double, can.split));
+        this.bjAct(y.id, botMove(hand.cards, bj.dealer[0], can.double, can.split, { freeDouble: can.freeDouble, freeSplit: can.freeSplit, surrender: can.surrender }));
       });
     }
   }
 
   private bjCan(y: BJPlayer, hand: BJHand) {
+    const bj = this.bj!;
     const chips = this.player(y.id)!.chips;
+    const stake = hand.bet + hand.free;
     const two = hand.cards.length === 2 && !hand.splitAces && !hand.done;
+    const t = total(hand.cards);
+    const freebet = bj.rules.variant === 'freebet';
+    const afterSplit = y.hands.length > 1;
+    const mayDouble = two && (!afterSplit || bj.rules.das);
+    const pair = two && hand.cards[0][0] === hand.cards[1][0] && y.hands.length < 4;
+    const freeDouble = freebet && mayDouble && !t.soft && t.total >= 9 && t.total <= 11;
+    const freeSplit = freebet && pair && cardValue(hand.cards[0]) !== 10;
     return {
-      double: two && chips >= hand.bet,
-      split: two && hand.cards[0][0] === hand.cards[1][0] && y.hands.length < 4 && chips >= hand.bet,
+      double: freeDouble || (mayDouble && chips >= stake),
+      split: freeSplit || (pair && chips >= stake),
+      freeDouble,
+      freeSplit,
+      surrender: bj.rules.surrender && !afterSplit && hand.cards.length === 2 && !hand.done && !hand.natural,
     };
   }
 
@@ -699,29 +736,39 @@ export class Room {
         hand.done = true;
         this.say(`${p.name} stands on ${total(hand.cards).total}`);
         break;
-      case 'double':
+      case 'double': {
         if (!can.double) throw new GameError("You can't double now");
-        p.chips -= hand.bet;
-        y.staked += hand.bet;
-        hand.bet *= 2;
+        const stake = hand.bet + hand.free;
+        if (can.freeDouble) hand.free += stake;
+        else { p.chips -= stake; y.staked += stake; hand.bet += stake; }
         hand.doubled = true;
         hand.cards.push(bj.deck.pop()!);
         hand.done = true;
-        this.say(`${p.name} doubles: ${total(hand.cards).total}`);
+        this.say(`${p.name} ${can.freeDouble ? 'takes a free double' : 'doubles'}: ${total(hand.cards).total}`);
+        break;
+      }
+      case 'surrender':
+        if (!can.surrender) throw new GameError("You can't surrender now");
+        hand.surrendered = true;
+        hand.done = true;
+        this.say(`${p.name} surrenders`);
         break;
       case 'split': {
         if (!can.split) throw new GameError("You can't split now");
-        p.chips -= hand.bet;
-        y.staked += hand.bet;
+        const stake = hand.bet + hand.free;
+        if (!can.freeSplit) { p.chips -= stake; y.staked += stake; }
         const aces = hand.cards[0][0] === 'A';
-        const other: BJHand = { cards: [hand.cards.pop()!], bet: hand.bet, doubled: false, done: false, natural: false, splitAces: aces };
+        const other: BJHand = {
+          cards: [hand.cards.pop()!], bet: can.freeSplit ? 0 : stake, free: can.freeSplit ? stake : 0,
+          doubled: false, done: false, natural: false, splitAces: aces, surrendered: false,
+        };
         hand.splitAces = aces;
         hand.cards.push(bj.deck.pop()!);
         other.cards.push(bj.deck.pop()!);
         // Split Aces get one card each.
         if (aces) hand.done = other.done = true;
         y.hands.splice(bj.active.hand + 1, 0, other);
-        this.say(`${p.name} splits`);
+        this.say(`${p.name} ${can.freeSplit ? 'takes a free split' : 'splits'}`);
         break;
       }
       default:
@@ -743,9 +790,10 @@ export class Room {
   private bjBankStep() {
     const bj = this.bj;
     if (!bj || bj.step !== 'bank') return;
-    // Nothing left to beat if every hand busted or was a blackjack.
-    const needed = bj.players.some(y => y.hands.some(hand => !hand.natural && total(hand.cards).total <= 21));
-    if (needed && bankDraws(bj.dealer)) {
+    // Nothing left to beat if every hand busted, surrendered or was a blackjack,
+    // unless someone bet on the bank busting.
+    const needed = bj.players.some(y => y.sides.buster || y.hands.some(hand => !hand.natural && !hand.surrendered && total(hand.cards).total <= 21));
+    if (needed && bankDraws(bj.dealer, bj.rules.h17)) {
       bj.dealer.push(bj.deck.pop()!);
       this.schedule(BJ_DRAW_MS, () => this.bjBankStep());
     } else this.bjSettle();
@@ -766,15 +814,36 @@ export class Room {
     const bankBJ = isBlackjack(bj.dealer);
     let bankIn = 0;
     const owed: { y: BJPlayer; profit: number }[] = [];
+    const bankTotal = total(bj.dealer).total;
     for (const y of bj.players) {
       if (!y.bet) continue;
       let back = 0;
       let profit = 0;
       for (const hand of y.hands) {
-        const r = settleHand(hand.cards, hand.bet, hand.natural, bj.dealer);
+        if (hand.surrendered) {
+          // Half the bet comes back, the other half goes to the bank.
+          const half = Math.floor(hand.bet / 2);
+          hand.result = 'surrender';
+          back += half;
+          bankIn += hand.bet - half;
+          continue;
+        }
+        const r = settleHand(hand.cards, hand.bet, hand.natural, bj.dealer, bj.rules.variant === 'freebet');
         hand.result = r.result;
-        if (r.back === 0) bankIn += hand.bet;
-        else { back += hand.bet; profit += r.back - hand.bet; }
+        // Free chips are the bank's: they only ever pay out on a win, never come back as a stake.
+        if (r.result === 'blackjack') { back += hand.bet; profit += r.back - hand.bet; }
+        else if (r.result === 'win') { back += hand.bet; profit += hand.bet + hand.free; }
+        else if (r.result === 'push') back += hand.bet;
+        else bankIn += hand.bet;
+      }
+      if (y.sides.buster) {
+        const stake = y.sides.buster;
+        const bust = bankTotal > 21 && !bankBJ;
+        const mult = bust ? busterPay(bj.dealer.length) : 0;
+        y.sideResults.push({ id: 'buster', stake, name: bust ? `Bank busts with ${bj.dealer.length} cards` : null, win: bust ? stake * mult : -stake });
+      }
+      for (const r of y.sideResults) {
+        if (r.win > 0) { back += r.stake; profit += r.win; } else bankIn += r.stake;
       }
       if (y.insurance) {
         if (bankBJ) { back += y.insurance; profit += y.insurance * 2; } else bankIn += y.insurance;
@@ -830,7 +899,7 @@ export class Room {
     const a = bj.active;
     const activeId = a ? bj.players[a.i].id : null;
     const mine = bj.players.find(y => y.id === forId);
-    const can = a && activeId === forId ? this.bjCan(mine!, mine!.hands[a.hand]) : { double: false, split: false };
+    const can = a && activeId === forId ? this.bjCan(mine!, mine!.hands[a.hand]) : { double: false, split: false, freeDouble: false, freeSplit: false, surrender: false };
     const shown = bj.holeShown ? bj.dealer : bj.dealer.slice(0, 1);
     return {
       min: bj.min,
@@ -838,9 +907,11 @@ export class Room {
       bankerId: bj.bankerId,
       step: bj.step,
       players: bj.players.map(y => ({
-        id: y.id, bet: y.bet, insurance: y.insurance, net: y.net,
+        id: y.id, bet: y.bet, insurance: y.insurance, net: y.net, sides: y.sides,
+        // Side bet results show once the cards that decide them are out.
+        sideResults: bj.step === 'bet' ? [] : y.sideResults,
         hands: y.hands.map(hand => ({
-          cards: hand.cards, bet: hand.bet, ...total(hand.cards), doubled: hand.doubled, done: hand.done, result: hand.result,
+          cards: hand.cards, bet: hand.bet, free: hand.free, ...total(hand.cards), doubled: hand.doubled, done: hand.done, result: hand.result,
         })),
       })),
       dealer: bj.dealer.map((c, i) => (i === 1 && !bj.holeShown ? null : c)),
@@ -849,7 +920,11 @@ export class Room {
       active: a ? { id: activeId!, hand: a.hand } : null,
       canDouble: can.double,
       canSplit: can.split,
+      canSurrender: can.surrender,
+      freeDouble: can.freeDouble,
+      freeSplit: can.freeSplit,
       insuranceCost: Math.floor((mine?.bet ?? 0) / 2),
+      rules: bj.rules,
     };
   }
 

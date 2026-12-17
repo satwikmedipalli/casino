@@ -24,7 +24,7 @@ The dealer rotates every hand and chooses from 11 games, including house rules m
 | 6 Card Omaha | Lock in 3 pairs, then drop a pair after the flop and after the turn |
 | Double Board | 4 cards and two boards: one pair plays each board. Split pot |
 | High-Low | Two boards: best hand on High, worst hand on Low. Split pot |
-| Blackjack | The player who picks it is the bank. 2-deck shoe, double, split, insurance, blackjack pays 3:2 |
+| Blackjack | The player who picks it is the bank. **Classic** (double, split, insurance, optional surrender) or **Free Bet** (free doubles on hard 9–11, free splits on every pair but 10s, bank 22 pushes). The bank sets decks, soft-17 rule and double-after-split, and can switch on side bets: **Perfect Pairs**, **21+3** and **Buster**. Blackjack pays 3:2 |
 
 In the split-pot games you can rearrange your cards until showdown. Games are greyed out when there are more players than the deck can deal.
 
@@ -40,7 +40,7 @@ In the split-pot games you can rearrange your cards until showdown. Games are gr
 - **The server is the dealer.** It shuffles, deals and runs every hand. Each phone only ever receives its own cards; other players' cards are sent only when they're revealed at showdown (`server/table.ts`). Nobody can read anyone else's hand from the browser.
 - **Real-time over WebSockets.** One Node server serves the app and runs every table in memory. Phones reconnect to their seat with a token if they drop.
 - **One hand evaluator for every variant**: best 5 of any cards, a "use exactly N hole cards" rule for Omaha, wild cards for AK47, and lowest-hand ranking for High-Low.
-- **Tested**: 25 engine tests cover hand ranking, wild cards, side pots with multiple all-ins, every variant's rules, blackjack payouts and table chat. Two of them let bots play 200 hands of every game and 200 rounds of blackjack, and check that no chips are ever created or lost.
+- **Tested**: 25 engine tests cover hand ranking, wild cards, side pots with multiple all-ins, every variant's rules, blackjack payouts and table chat. Bots play 200 hands of every game and 200 rounds of each blackjack setup (Free Bet and Classic with every side bet), and check that no chips are ever created or lost.
 
 ## Stack
 

@@ -772,3 +772,25 @@ input[type=range] { width: 100%; accent-color: var(--pink); height: 28px; }
 .credits { text-align: center; color: var(--muted); font-size: 13px; padding: 18px 0 8px; }
 .credits a { color: var(--cyan-2); text-decoration: none; text-shadow: 0 0 8px rgba(25,232,255,.5); }
 .credits a:hover { color: var(--pink-2); text-shadow: 0 0 8px rgba(255,43,214,.6); }
+
+/* ---------- Blackjack: Free Bet, side bets, house rules ---------- */
+.bj-free { margin-left: 6px; padding: 1px 6px; border-radius: 6px; font-size: 10px; font-weight: 800; letter-spacing: .08em; color: #0b0b12; background: #2bff9a; box-shadow: 0 0 10px rgba(43,255,154,.6); }
+.btn.free { border-color: #2bff9a; box-shadow: 0 0 14px rgba(43,255,154,.45); }
+.bj-sides { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 6px; }
+.bj-side { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); }
+.bj-side.up { color: #2bff9a; border-color: rgba(43,255,154,.5); }
+.bj-side.down { opacity: .6; }
+.bj-side-picks { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.bj-side-pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bj-side-name { display: flex; flex-direction: column; font-size: 13px; font-weight: 700; }
+.bj-side-name small { font-weight: 400; opacity: .6; font-size: 11px; }
+.bj-side-pick .row.quick { flex: 0 0 auto; }
+.bj-opts { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.bj-opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.bj-opt.col { flex-direction: column; align-items: stretch; }
+.bj-opt > span { opacity: .8; }
+.bj-side-toggle { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; padding: 4px 0; }
+.bj-side-toggle small { display: block; opacity: .6; font-size: 11px; }
+.sheet .row > .field { min-width: 0; flex: 1 1 0; }
+.sheet .row > .field input { width: 100%; box-sizing: border-box; }
+.bj-opt .chip-btn { padding-left: 12px; padding-right: 12px; }
