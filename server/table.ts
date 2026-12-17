@@ -200,6 +200,8 @@ export class Room {
 
   roomName = 'Party';
   secretBets = { on: false, amount: 100 };
+  /** Host setting: null = dealer's choice; otherwise every dealer deals this one game. */
+  oneGame: GameId | null = null;
   private turnSecs: TurnSecs = DEFAULT_TURN_SECS;
   /** Every player decision lasts this long (the away timer stays 10s). */
   get turnMs() { return this.turnSecs * 1000; }
@@ -229,7 +231,7 @@ export class Room {
     this.roomName = clean;
   }
 
-  settings(by: string, s: { startingChips?: number; turnSecs?: number; bb?: number; secretBets?: { on: boolean; amount: number } }) {
+  settings(by: string, s: { startingChips?: number; turnSecs?: number; bb?: number; secretBets?: { on: boolean; amount: number }; oneGame?: GameId | null }) {
     if (by !== this.hostId) throw new GameError('Only the host can change settings');
     // Check everything first so a bad field changes nothing.
     let chips: number | undefined;
@@ -255,6 +257,15 @@ export class Room {
       const amount = Math.floor(Number(s.secretBets?.amount));
       secret = { on: !!s.secretBets?.on, amount: Math.max(1, Math.min(100_000, Number.isFinite(amount) ? amount : this.secretBets.amount)) };
     }
+    let one: GameId | null | undefined;
+    if (s.oneGame !== undefined) {
+      if (s.oneGame === null) one = null;
+      else {
+        const g = GAMES.find(x => x.id === s.oneGame && x.ready);
+        if (!g) throw new GameError('Pick a game for One game');
+        one = g.id;
+      }
+    }
     if (chips !== undefined && chips !== this.startingChips) {
       this.startingChips = chips;
       for (const p of this.players) p.chips = chips;
@@ -265,6 +276,10 @@ export class Room {
     if (bb !== undefined) this.bb = bb;
     else if (this.bb > this.startingChips) this.bb = this.startingChips; // never a big blind above the stack
     if (secret) this.secretBets = secret;
+    if (one !== undefined && one !== this.oneGame) {
+      this.oneGame = one;
+      this.say(one ? `Host set one game: ${GAMES.find(g => g.id === one)!.name}` : "Host set dealer's choice");
+    }
   }
 
   /** The dealer answers the limits step: Keep deals with the stored limits, Change sets new ones and deals. */
@@ -752,6 +767,7 @@ export class Room {
     if (this.confirm) throw new GameError('Keep or change the limits first');
     const info = GAMES.find(g => g.id === game);
     if (!info?.ready) throw new GameError('That game is coming soon');
+    if (this.oneGame && game !== this.oneGame) throw new GameError(`Host set one game: ${GAMES.find(g => g.id === this.oneGame)!.name}`);
     const seated = this.players.filter(p => p.chips > 0 && !p.leaving).length;
     if (seated > info.maxPlayers) throw new GameError(`${info.name} fits at most ${info.maxPlayers} players`);
     if (game === 'triple9_custom') {
@@ -832,7 +848,26 @@ export class Room {
     this.turnDeadline = Date.now() + ms;
     this.turnTotal = ms;
     this.say(`${dealer.name} is dealing`);
-    this.schedule(ms, () => { if (this.phase === 'choosing' && !this.confirm) this.deal('holdem'); });
+    this.schedule(ms, () => { if (this.phase === 'choosing' && !this.confirm) this.dealOnTimeout(); });
+  }
+
+  /** Nobody picked in time: Hold'em, or the host's one game (stored limits, else the blinds as min/max). */
+  private dealOnTimeout() {
+    const g = this.oneGame;
+    if (!g || g === 'holdem') return this.deal('holdem');
+    try {
+      if (g === 'triple9_custom') return this.deal(g, 999, false);
+      if (isHouseGame(g) && !this.houseLimits[g as HouseGameId]) {
+        const dealer = this.player(this.chooserId ?? '');
+        const min = Math.max(1, this.bb);
+        return this.deal(g, undefined, undefined, { min, max: Math.max(min, Math.min(min * 10, dealer?.chips ?? min)) });
+      }
+      this.deal(g);
+    } catch (e) {
+      if (!(e instanceof GameError)) throw e;
+      this.say(`Couldn't deal ${GAMES.find(x => x.id === g)!.name} (${e.message}), dealing Hold'em`);
+      this.deal('holdem');
+    }
   }
 
   private nextHand() {
@@ -2096,7 +2131,7 @@ export class Room {
       events: this.events,
       lastResult: this.lastResult,
       roomName: this.roomName,
-      settings: { startingChips: this.startingChips, turnSecs: this.turnSecs, secretBets: { ...this.secretBets } },
+      settings: { startingChips: this.startingChips, turnSecs: this.turnSecs, secretBets: { ...this.secretBets }, oneGame: this.oneGame },
       limits: { bb: this.bb, house: { ...this.houseLimits } },
       lastPick: this.lastPick,
       confirm: this.confirm && { game: this.confirm.game, deadlineMs: this.confirm.deadlineMs, bb: this.confirm.bb, min: this.confirm.min, max: this.confirm.max },

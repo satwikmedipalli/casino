@@ -36,7 +36,7 @@ test('craps: the betting window is 30s and the dice roll by themselves at the en
   assert.deepEqual(c.dice, [5, 6]);
   assert.equal(a.chips, 1000 + 10, 'pass wins on 11');
   assert.equal(b.chips, 1000 + 20, 'field wins on 11');
-  assert.equal(c.step, 'bet', 'betting opens again for the next roll');
+  assert.equal(c.step, 'done', 'a come-out 11 decides the pass line: the round is over');
   room.dispose();
 });
 
@@ -131,13 +131,9 @@ test('craps: the shooter streak is recorded at the seven-out and lastResult nets
 
 test('craps: Big win when a player\'s round net is at least 10x the table min', () => {
   const { room, a, b, c } = table('CT6');
-  c.rig = [[5, 6], [5, 6], [3, 4], [2, 2], [3, 4]];
+  c.rig = [[5, 6]];
   room.crapsBet(b.id, 'yo', 10); // 15:1 = +150
-  room.crapsRoll(a.id); room.runTimer();
-  room.crapsRoll(a.id); room.runTimer();
-  room.crapsRoll(a.id); room.runTimer();
-  room.crapsRoll(a.id); room.runTimer(); // point 4
-  room.crapsRoll(a.id); room.runTimer(); // seven out
+  room.crapsRoll(a.id); room.runTimer(); // 11 on the come-out: round over
   assert.equal(c.step, 'done');
   assert.ok(room.lastResult!.big.includes(b.id), 'a +1.50 night at a 0.10 table is a Big win');
   assert.ok(!room.lastResult!.big.includes(a.id));
@@ -219,5 +215,79 @@ test('craps: the house can stop craps too', () => {
   const { room, house, c } = table('CT10');
   room.crapsStop(house.id);
   assert.equal(c.step, 'done');
+  room.dispose();
+});
+
+/** Roll once with rigged dice and let them land. */
+function rollOnce(room: Room, c: CrapsRound, d: [number, number]) {
+  c.rig = [d];
+  room.crapsRoll(c.shooterId); room.runTimer();
+}
+
+for (const [d, label] of [[[3, 4], 'natural 7'], [[1, 1], 'craps 2'], [[1, 2], 'craps 3'], [[6, 6], 'craps 12']] as [[number, number], string][]) {
+  test(`craps: one round: a come-out ${label} ends it, leftover bets come back, chips conserved`, () => {
+    const { room, a, b, c } = table('CO' + label.replace(/\D/g, ''));
+    const before = total(room, c);
+    room.crapsBet(a.id, 'pass', 10);
+    room.crapsBet(b.id, 'dontpass', 10);
+    room.crapsBet(b.id, 'place6', 12); // off on the come-out: stays up, comes back at the end
+    rollOnce(room, c, d);
+    assert.equal(c.step, 'done');
+    assert.equal(c.rollNo, 1);
+    assert.ok(c.seats.every(y => !Object.keys(y.bets).length), 'nothing left on the table');
+    assert.equal(total(room, c), before, 'chips conserved');
+    assert.equal(room.lastResult!.game, 'craps');
+    assert.equal(Object.values(room.lastResult!.nets).reduce((t, n) => t + n, 0), 0);
+    room.dispose();
+  });
+}
+
+test('craps: one round: a point keeps it going, the point made ends it; come bets come back', () => {
+  const { room, a, b, c } = table('CO_PT');
+  const before = total(room, c);
+  room.crapsBet(a.id, 'pass', 10);
+  rollOnce(room, c, [2, 3]); // point 5
+  assert.equal(c.step, 'bet', 'a point was set: keep rolling');
+  assert.equal(c.point, 5);
+  room.crapsBet(b.id, 'come', 10);
+  rollOnce(room, c, [4, 4]); // 8: come bet moves, nothing decided
+  assert.equal(c.step, 'bet');
+  rollOnce(room, c, [1, 4]); // point made
+  assert.equal(c.step, 'done');
+  assert.equal(a.chips, 1010, 'pass paid even money');
+  assert.equal(b.chips, 1000, 'the come bet on 8 came back');
+  assert.equal(total(room, c), before);
+  room.runTimer(); // finish
+  const r = room as any;
+  assert.equal(r.phase, 'choosing', 'the deal moves to the next dealer, who picks');
+  room.dispose();
+});
+
+test('craps: one round: seven-out ends it and records the streak', () => {
+  const { room, a, c } = table('CO_7');
+  room.crapsBet(a.id, 'pass', 10);
+  rollOnce(room, c, [5, 5]); // point 10
+  rollOnce(room, c, [2, 3]);
+  rollOnce(room, c, [3, 4]); // seven out
+  assert.equal(c.step, 'done');
+  assert.equal(room.stats.players.get(a.id)!.streak, 2);
+  assert.equal(a.chips, 990);
+  room.dispose();
+});
+
+test('craps: the next craps game passes the dice to the next shooter', () => {
+  const room = new Room('CO_SH', 1000, 20, () => {});
+  const house = room.addPlayer('House');
+  room.addPlayer('A'); room.addPlayer('B');
+  room.start(house.id);
+  const r = room as any;
+  r.chooserId = house.id;
+  room.choose(house.id, 'craps', undefined, undefined, undefined, undefined, { min: 10, max: 100 });
+  const first = (room.house as CrapsRound).shooterId;
+  (room.house as CrapsRound).stop(house.id);
+  room.runTimer();
+  r.chooserId = house.id; r.phase = 'choosing';
+  room.choose(house.id, 'craps', undefined, undefined, undefined, undefined, { min: 10, max: 100 });
+  assert.notEqual((room.house as CrapsRound).shooterId, first);
   room.dispose();
 });

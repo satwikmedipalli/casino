@@ -1,3 +1,4 @@
+import { gameName } from '../../common/lobby';
 import { useEffect, useRef, useState } from 'react';
 import { fmt } from '../../../shared/types';
 import type { ClientMsg, TableView } from '../../../shared/types';
@@ -33,6 +34,7 @@ export function PartyRoom({ s, send, toast }: { s: TableView; send: (m: ClientMs
     <>
       <span>{fmt(s.settings.startingChips)} chips · blinds {fmt(s.limits.bb / 2)}/{fmt(s.limits.bb)} · {timer}</span>
       {s.settings.secretBets.on && <span className="px-label">Secret bets on</span>}
+      {s.settings.oneGame && <span className="px-label">One game: {gameName(s.settings.oneGame)}</span>}
       {isHost && <span className="pr-edit">TAP TO CHANGE</span>}
     </>
   );

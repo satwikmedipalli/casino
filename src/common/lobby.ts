@@ -56,14 +56,21 @@ export function usePicker(s: TableView, send: (m: ClientMsg) => void) {
     send({ t: 'choose', game: id });
   };
   const openCategory = (c: GameCategory) => (c === 'poker' ? setView('poker') : pick(c));
-  const again = s.lastPick;
+  // Host's "One game" setting: only that game can be dealt; the deal still rotates.
+  const one = s.settings.oneGame ?? null;
+  const oneNote = one ? `Host set one game: ${gameName(one)}` : null;
+  const catLocked = (c: GameCategory) => !!one && categoryOf(one) !== c;
+  const gameLocked = (id: GameId) => !!one && id !== one;
+  /** What deals by itself if nobody picks in time. */
+  const autoName = gameName(one ?? 'holdem');
+  const again = s.lastPick && !gameLocked(s.lastPick.game) ? s.lastPick : null;
   const againLabel = again ? `${gameName(again.game)}${again.target != null ? ` · ${again.farthest ? 'farthest from' : 'closest to'} ${again.target}` : ''}` : '';
   const doAgain = () => again && send({ t: 'choose', game: again.game, ...(again.target != null ? { target: again.target, farthest: !!again.farthest } : {}) });
   const tag = (c: GameCategory) => c === 'poker' ? '10 ways'
     : s.practice && bots[c as House] ? `A bot is the ${HOUSE_ROLE[c as House]}` : `You're the ${HOUSE_ROLE[c as House]}`;
   const setBot = (h: House) => (v: boolean) => setBots(b => ({ ...b, [h]: v }));
   const tooMany = (maxPlayers: number) => seated > maxPlayers;
-  return { view, setView, bots, setBot, seated, myChips, mine, chooser, deadline, auto, pick, openCategory, again, againLabel, doAgain, tag, tooMany };
+  return { view, setView, bots, setBot, seated, myChips, mine, chooser, deadline, auto, pick, openCategory, again, againLabel, doAgain, tag, tooMany, one, oneNote, catLocked, gameLocked, autoName };
 }
 
 /** Triple 9 Custom: target number and closest/farthest. */
@@ -131,7 +138,7 @@ export function useBaccaratSetup(s: TableView, send: (m: ClientMsg) => void, myC
 
 export function useCrapsSetup(s: TableView, send: (m: ClientMsg) => void, myChips: number, botHouse: boolean) {
   const f = useLimitsFields(s, 'craps', myChips, botHouse);
-  const intro = `${botHouse ? 'A bot is the house: you bet against it.' : "You're the house: everyone else bets against your chips."} The player on the house's left shoots until they seven out.`;
+  const intro = `${botHouse ? 'A bot is the house: you bet against it.' : "You're the house: everyone else bets against your chips."} The player on the house's left shoots one round: a come-out decision, or the point made or a seven.`;
   const note = 'Odds go behind line and come bets: 3x on 4 and 10, 4x on 5 and 9, 5x on 6 and 8 (6x laying). No commission bets.';
   const deal = () => send({ t: 'choose', game: 'craps', craps: { min: toCents(f.min), max: toCents(f.max), botHouse } });
   return { ...f, intro, note, deal };

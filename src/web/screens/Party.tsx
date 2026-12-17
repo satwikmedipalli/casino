@@ -1,6 +1,6 @@
 // Web party room: code + invite (left), the 3x3 table of seats (centre), table settings + Deal (right).
 import { useEffect, useRef, useState } from 'react';
-import { fmt } from '../../../shared/types';
+import { fmt, GAMES } from '../../../shared/types';
 import { MAX_PLAYERS } from '../../common/lobby';
 import { shareTable } from '../../util';
 import { AvatarTile } from '../../ui/Avatar';
@@ -37,6 +37,7 @@ export function WebParty({ core, overlay, extras }: WebScreenProps) {
     ['Blinds', `${fmt(s.limits.bb / 2)} / ${fmt(s.limits.bb)}`],
     ['Turn timer', `${s.settings.turnSecs}s`],
     ['Secret bets', s.settings.secretBets.on ? 'On' : 'Off'],
+    ['Game', s.settings.oneGame ? GAMES.find(g => g.id === s.settings.oneGame)?.name ?? 'One game' : "Dealer's choice"],
   ];
 
   const top = (

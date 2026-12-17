@@ -51,9 +51,10 @@ export function WebPicker({ core, poker, overlay, extras }: WebScreenProps) {
           <span className="wk-line">{c.blurb}</span>
           <span className="wk-tag">{pk.tag(c.id)}</span>
         </>;
+        const locked = pk.catLocked(c.id);
         return mine
-          ? <button key={c.id} className={`wk-tile wk-tile--${c.id}`} onClick={() => pk.openCategory(c.id)}>{body}</button>
-          : <div key={c.id} className={`wk-tile wk-tile--${c.id} wk-tile--static`}>{body}</div>;
+          ? <button key={c.id} className={`wk-tile wk-tile--${c.id}${locked ? ' wk-tile--locked' : ''}`} disabled={locked} onClick={() => pk.openCategory(c.id)}>{body}</button>
+          : <div key={c.id} className={`wk-tile wk-tile--${c.id} wk-tile--static${locked ? ' wk-tile--locked' : ''}`}>{body}</div>;
       })}
     </div>
   );
@@ -63,7 +64,8 @@ export function WebPicker({ core, poker, overlay, extras }: WebScreenProps) {
     <>
       {mine && !s.confirm && pk.again && <Button color="purple" onClick={pk.doAgain}>Same again: {pk.againLabel}</Button>}
       <span className="wk-foot-note">
-        {pk.auto ? <>Hold'em starts by itself in <Timer deadline={pk.deadline} /></> : mine ? 'Click a game to deal it' : 'The game starts as soon as it is picked'}
+        {pk.oneNote && <>{pk.oneNote} · </>}
+        {pk.auto ? <>{pk.autoName} starts by itself in <Timer deadline={pk.deadline} /></> : mine ? 'Click a game to deal it' : 'The game starts as soon as it is picked'}
       </span>
     </>
   );
@@ -72,22 +74,23 @@ export function WebPicker({ core, poker, overlay, extras }: WebScreenProps) {
       <div className="wk-variants">
         {POKER_VARIANTS.map((g, i) => {
           const tooMany = pk.tooMany(g.maxPlayers);
+          const locked = pk.gameLocked(g.id);
           const deal = VARIANT_DEAL[g.id];
           return (
             <button key={g.id} className="wk-variant pk-variant" style={{ '--accent': `var(--player-${i % 9})` } as CSSProperties}
-              disabled={!g.ready || tooMany} onClick={() => pk.pick(g.id)}>
+              disabled={!g.ready || tooMany || locked} onClick={() => pk.pick(g.id)}>
               {deal && <span className="wk-v-cards" aria-hidden="true">
                 {Array.from({ length: deal.hole }, (_, k) => <CardBack key={k} width={backW} />)}
               </span>}
               <strong>{g.name}</strong>
-              <span className="wk-v-blurb">{!g.ready ? 'Coming soon' : tooMany ? `Needs ${g.maxPlayers} players or fewer` : g.blurb}</span>
+              <span className="wk-v-blurb">{!g.ready ? 'Coming soon' : locked ? pk.oneNote : tooMany ? `Needs ${g.maxPlayers} players or fewer` : g.blurb}</span>
               {deal && <span className="wk-v-meta">{deal.hole} cards{deal.boards > 1 ? ` · ${deal.boards} boards` : ''} · up to {g.maxPlayers} players</span>}
             </button>
           );
         })}
       </div>
     );
-    foot = <><Button color="panel" onClick={() => setView('tiles')}>Back</Button>{pk.auto && <span className="wk-foot-note">Hold'em starts by itself in <Timer deadline={pk.deadline} /></span>}</>;
+    foot = <><Button color="panel" onClick={() => setView('tiles')}>Back</Button>{pk.auto && <span className="wk-foot-note">{pk.autoName} starts by itself in <Timer deadline={pk.deadline} /></span>}</>;
   }
   if (mine && !s.confirm && view === 'custom') {
     const t9 = POKER_VARIANTS.find(g => g.id === 'triple9');

@@ -302,3 +302,6 @@ button.wk-tile:focus-visible { outline: 3px solid var(--yellow); outline-offset:
   .wk-variant.pk-variant .wk-v-meta { line-height: 1.15; padding: 2px 5px; }
   .wk-v-cards { flex: none; }
 }
+
+/* Host set one game: the other games are locked. */
+.wk-tile--locked { opacity: 0.35; filter: grayscale(0.8); cursor: not-allowed; }

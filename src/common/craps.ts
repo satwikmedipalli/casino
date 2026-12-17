@@ -136,12 +136,12 @@ export function useCrapsTable(s: TableView, c: CrapsView, me: SeatView | undefin
     ? `${shooterName} ${amShooter ? 'are' : 'is'} rolling…`
     : last && c.rollNo > 0 ? `${shooterName} rolled ${last.t}` : `${shooterName} ${amShooter ? 'have' : 'has'} the dice`;
   const outcomeLine = c.step !== 'rolling' && last && c.rollNo > 0 ? outcome(last) : null;
-  const statusLine = done ? `${c.ended ?? 'The dice pass on'} · next game soon`
+  const statusLine = done ? `${c.ended ?? 'Round over'} · next game soon`
     : amShooter ? (betting ? 'Your roll' : 'Rolling…')
-    : `${shooterName} ${c.step === 'rolling' ? 'is rolling' : 'keeps the dice'}`;
+    : `${shooterName} ${c.step === 'rolling' ? 'is rolling' : 'has the dice'}`;
 
   // "This roll": what each seat won or lost on the last roll, the house last. After the
-  // shooter's turn ends it shows the whole turn instead.
+  // round ends it shows the whole round instead.
   const rows: ResultRow[] = [];
   if (done || (c.rollNo > 0 && c.step !== 'rolling')) {
     for (const z of c.seats) {

@@ -769,7 +769,7 @@ test('practice craps: 100 shooters of random bets never create or lose chips', (
   room.dispose();
 });
 
-test('craps: a pass line bet with odds through a point, and the dice pass on', () => {
+test('craps: a pass line bet with odds through a point, the point made ends the round, and the dice pass on', () => {
   const room = new Room('CR2', 1000, 20, () => {});
   const house = room.addPlayer('House');
   const a = room.addPlayer('A');
@@ -792,12 +792,8 @@ test('craps: a pass line bet with odds through a point, and the dice pass on', (
   room.crapsRoll(a.id); room.runTimer();
   assert.equal(a.chips, 1000 + 10 + 60, 'pass 1:1 plus odds 6:5 on 50');
   assert.equal(c.point, null);
-  room.crapsBet(a.id, 'pass', 10);
-  room.crapsRoll(a.id); room.runTimer();
-  assert.equal(c.point, 4);
-  room.crapsRoll(a.id); room.runTimer();
-  assert.equal(c.step, 'done', 'seven out ends the turn');
-  assert.equal(b.chips, 1000 - 12, 'place 8 lost on the seven');
+  assert.equal(c.step, 'done', 'the point made ends the round');
+  assert.equal(b.chips, 1000, 'the place 8 still up comes back');
   r.nextHand();
   r.chooserId = house.id;
   r.phase = 'choosing';

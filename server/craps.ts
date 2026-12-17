@@ -122,7 +122,7 @@ const held = (bets: Record<CrapsKey, number>, key: CrapsKey) => (Object.hasOwn(b
 const RATE_MAX = 8;
 const RATE_MS = 2_000;
 
-// ---------- the round: one shooter's turn with the dice ----------
+// ---------- the round: one pass-line decision (come-out natural / craps, or point made / seven-out) ----------
 
 interface Seat { id: string; bets: Record<CrapsKey, number>; net: number }
 
@@ -326,12 +326,14 @@ export class CrapsRound {
 
     let note = `${t}`;
     let sevenOut = false;
+    /** The pass line was decided on this roll: that is the end of the round. */
+    let decided = false;
     if (point === null) {
-      if (t === 7 || t === 11) note = `${t}: front line winner`;
-      else if (t === 2 || t === 3 || t === 12) note = `${t}: craps`;
+      if (t === 7 || t === 11) { note = `${t}: front line winner`; decided = true; }
+      else if (t === 2 || t === 3 || t === 12) { note = `${t}: craps`; decided = true; }
       else { this.point = t; note = `Point is ${t}`; }
-    } else if (t === point) { this.point = null; note = `${t}: point made!`; }
-    else if (t === 7) { this.point = null; note = 'Seven out'; sevenOut = true; }
+    } else if (t === point) { this.point = null; note = `${t}: point made!`; decided = true; }
+    else if (t === 7) { this.point = null; note = 'Seven out'; sevenOut = true; decided = true; }
     this.history.push({ d, t, point, note });
     this.rolls.push({ d, t, point, note });
     if (this.history.length > 20) this.history.shift();
@@ -339,13 +341,14 @@ export class CrapsRound {
 
     if (sevenOut) return this.end(`${this.name(this.shooterId)} sevens out`, true);
     if (house.chips <= 0) return this.end('The house is out of chips');
+    if (decided) return this.end(`${note}, round over`);
     if (this.rollNo >= MAX_ROLLS) return this.end('That was a long roll, time to pass the dice');
     const shooter = this.host.player(this.shooterId);
     if (!shooter || shooter.leaving) return this.end(`${shooter?.name ?? 'The shooter'} left`);
     this.openBetting();
   }
 
-  /** The shooter's turn is over. Anything still on the table comes back. */
+  /** The round is over. Anything still on the table comes back. */
   private end(why: string, sevenOut = false) {
     for (const y of this.seats) {
       const left = this.stakeOf(y);
@@ -389,7 +392,7 @@ export class CrapsRound {
     }
   }
 
-  /** Someone left: the round goes on; the shooter's turn ends after their next roll (auto-rolled). */
+  /** Someone left: the round goes on; a leaving shooter's next roll is auto-rolled and ends the round. */
   leave(id: string) {
     if (id === this.shooterId && this.step === 'bet') this.host.timed(3_000, () => { if (this.step === 'bet') this.roll(this.shooterId); });
   }

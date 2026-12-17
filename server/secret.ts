@@ -28,7 +28,7 @@ export const SECRET_POOL: SecretBet[] = [
   { id: 'bj_777', game: 'blackjack', name: 'Triple Seven', text: 'First three cards all 7s' },
   { id: 'bac_tie', game: 'baccarat', name: 'Tied Up', text: 'Had a chip on Tie and it tied' },
   { id: 'bac_streak', game: 'baccarat', name: 'Streak Breaker', text: 'Backed Player and broke a 5-Banker run' },
-  { id: 'cr_hot', game: 'craps', name: 'Hot Shooter', text: 'Rolled 10 or more times in one turn' },
+  { id: 'cr_hot', game: 'craps', name: 'Hot Shooter', text: 'Rolled 10 or more times in one round' },
   { id: 'cr_hard', game: 'craps', name: 'Hard Way Home', text: 'Made the point the hard way' },
   { id: 'cr_yo_yo', game: 'craps', name: 'Yo-Yo', text: 'Rolled 11 twice in a row' },
 ];

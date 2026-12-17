@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { fmt, GAMES, isHouseGame } from '../../../shared/types';
-import type { ClientMsg, TableView } from '../../../shared/types';
+import type { ClientMsg, GameId, TableView } from '../../../shared/types';
 import type { Poker } from '../../net';
 import type { TableCore } from '../../common/useTableCore';
 import { isNightOver, lastResultOf } from '../../common/nightApi';
@@ -257,6 +257,7 @@ export function WebSettings({ s, send, open, onClose }: { s: TableView; send: (m
   const [name, setName] = useState(s.roomName);
   const [secret, setSecret] = useState(s.settings.secretBets.on);
   const [secretAmt, setSecretAmt] = useState(cur(s.settings.secretBets.amount));
+  const [oneGame, setOneGame] = useState<GameId | null>(s.settings.oneGame ?? null);
   const boxRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -265,6 +266,7 @@ export function WebSettings({ s, send, open, onClose }: { s: TableView; send: (m
     if (!open) return;
     setChips(cur(s.settings.startingChips)); setSecs(s.settings.turnSecs); setBb(cur(s.limits.bb));
     setName(s.roomName); setSecret(s.settings.secretBets.on); setSecretAmt(cur(s.settings.secretBets.amount));
+    setOneGame(s.settings.oneGame ?? null);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -296,6 +298,7 @@ export function WebSettings({ s, send, open, onClose }: { s: TableView; send: (m
     send({
       t: 'settings', startingChips: toCents(chips), turnSecs: secs,
       secretBets: { on: secret, amount: secret ? toCents(secretAmt) : s.settings.secretBets.amount },
+      oneGame,
       ...(lobby ? { bb: toCents(bb) } : {}),
     });
     if (name.trim() !== s.roomName) send({ t: 'rename', name: name.trim().slice(0, 24) });
@@ -325,6 +328,19 @@ export function WebSettings({ s, send, open, onClose }: { s: TableView; send: (m
             : <p className="wset-muted">Blinds are set by the dealer each round.</p>}
           <div className="wset-field"><Switch label="Secret bets" checked={secret} onChange={setSecret} /></div>
           {secret ? <MoneyField label="Secret bet amount" value={secretAmt} onChange={setSecretAmt} /> : <p className="wset-muted">Turn on secret bets to set an amount.</p>}
+          <div className="wset-field">
+            <span className="px-label">Game</span>
+            <Segmented label="Game" value={oneGame ? 'one' : 'choice'} onChange={v => setOneGame(v === 'one' ? (oneGame ?? 'holdem') : null)}
+              options={[{ value: 'choice', label: "Dealer's choice" }, { value: 'one', label: 'One game' }]} />
+          </div>
+          {oneGame
+            ? <label className="wset-field">
+              <span className="px-label">Every dealer deals</span>
+              <select className="px-inset" value={oneGame} onChange={e => setOneGame(e.target.value as GameId)}>
+                {GAMES.filter(g => g.ready).map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </select>
+            </label>
+            : <p className="wset-muted">Each dealer picks the game on their deal.</p>}
         </div>
         <div className="wset-foot">
           {problem ? <p className="wset-problem" role="alert">{problem}</p> : <span />}

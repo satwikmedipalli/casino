@@ -425,3 +425,18 @@ test('craps: the streak is recorded however the turn ends (house out of chips he
   assert.match(c.ended!, /out of chips/);
   assert.equal(room.stats.players.get(a.id)!.streak, 2);
 });
+
+test('one game: the settings message sets it for everyone and choose refuses any other game', () => {
+  const { room, ps, r } = table([1000, 1000, 1000]);
+  const host = ps[0];
+  room.settings(host.id, { t: 'settings', startingChips: 1000, turnSecs: 30, oneGame: 'blackjack' } as any);
+  for (const p of ps) assert.equal(room.view(p.id).settings.oneGame, 'blackjack');
+  room.start(host.id);
+  const chooser = room.chooserId!;
+  assert.throws(() => room.choose(chooser, 'holdem'), /Host set one game: Blackjack/);
+  assert.throws(() => room.choose(chooser, 'craps', undefined, undefined, undefined, undefined, { min: 10, max: 100 }), /Blackjack/);
+  room.choose(chooser, 'blackjack', undefined, undefined, { min: 10, max: 100 });
+  assert.equal(r.phase, 'playing');
+  assert.ok(room.bj, 'blackjack dealt');
+  room.dispose();
+});

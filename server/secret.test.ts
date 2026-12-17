@@ -331,7 +331,7 @@ test('baccarat flow: Streak Breaker after five Banker wins', () => {
   room.dispose();
 });
 
-test('craps flow: Yo-Yo and Hard Way Home in one shooter turn, checked at the seven-out', () => {
+test('craps flow: Yo-Yo and Hard Way Home in one round (11s while a point is up), checked when the point is made', () => {
   const { room, ps, r, hits } = partyRoom(3, 100, ['cr_yo_yo', 'cr_hard']);
   const [house, a] = ps;
   room.start(house.id);
@@ -339,8 +339,7 @@ test('craps flow: Yo-Yo and Hard Way Home in one shooter turn, checked at the se
   room.choose(house.id, 'craps', undefined, undefined, undefined, undefined, { min: 10, max: 100 });
   const c = room.house as CrapsRound;
   assert.equal(c.shooterId, a.id);
-  c.rig = [[5, 6], [6, 5], [4, 4], [4, 4], [3, 4]]; // yo, yo, point 8, hard 8 made, then 7 on the come-out...
-  c.rig.push([3, 3], [3, 4]); // point 6, seven-out
+  c.rig = [[4, 4], [5, 6], [6, 5], [4, 4]]; // point 8, yo, yo, hard 8 made: round over
   for (let i = 0; i < 20 && c.step !== 'done'; i++) { if (c.step === 'bet') room.crapsRoll(a.id); room.runTimer(); }
   assert.equal(c.step, 'done');
   assert.deepEqual(hits.map(h => h.id).sort(), ['cr_hard', 'cr_yo_yo']);
