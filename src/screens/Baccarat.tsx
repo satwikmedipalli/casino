@@ -119,6 +119,8 @@ export function BaccaratScreen({ s, send, talk }: { s: TableView; send: (m: Clie
     .filter(side => bac.myCards[side].length)
     .map(side => ({ side, cards: bac.myCards[side] }));
   const total = s.turnMsTotal || 30_000;
+  /** +30s on your own decision (bets, squeeze, draw call); the server says when it's allowed. */
+  const ext = { onExtend: s.canExtend ? () => send({ t: 'extend' }) : undefined, extensionsLeft: me?.extensionsLeft ?? 0 };
   let banner: JSX.Element;
   if (bac.step === 'done' && bac.winner) {
     const p = bac.playerTotal ?? 0;
@@ -139,18 +141,18 @@ export function BaccaratScreen({ s, send, talk }: { s: TableView; send: (m: Clie
     const waiting = bac.seats.filter(y => !y.placed).map(y => youOr(y.id));
     banner = betting
       ? <TurnBanner mine title={`Coup ${bac.coupNo} · place your bets`} detail={`${fmt(bac.min)} to ${fmt(bac.max)} a spot · tap a spot, then Done`}
-          deadline={deadline ?? undefined} total={total} />
+          deadline={deadline ?? undefined} total={total} {...ext} />
       : <TurnBanner mine={false} title={`Coup ${bac.coupNo} · bets open`}
           detail={waiting.length ? `Waiting for ${waiting.join(', ')}` : 'Dealing…'} deadline={deadline ?? undefined} total={total} />;
   } else if (bac.step === 'squeeze') {
     const others = sqSides.filter(side => bac.squeeze[side] !== s.you)
       .map(side => `${nameOf(bac.squeeze[side]!)} is squeezing the ${side === 'player' ? 'Player' : 'Banker'} cards…`);
     banner = mySqueeze.length
-      ? <TurnBanner mine title="Your squeeze" detail={others.length ? others.join(' ') : 'Peel the corners, then show the table'} deadline={deadline ?? undefined} total={total} />
+      ? <TurnBanner mine title="Your squeeze" detail={others.length ? others.join(' ') : 'Peel the corners, then show the table'} deadline={deadline ?? undefined} total={total} {...ext} />
       : <TurnBanner mine={false} title={`Coup ${bac.coupNo} · squeeze`} detail={others.join(' ') || 'Turning the cards…'} deadline={deadline ?? undefined} total={total} />;
   } else if (bac.step === 'draw' && bac.decider) {
     banner = bac.decider === s.you
-      ? <TurnBanner mine title="Player has 5 · your call" detail="Draw a third card, or stand?" deadline={deadline ?? undefined} total={total} />
+      ? <TurnBanner mine title="Player has 5 · your call" detail="Draw a third card, or stand?" deadline={deadline ?? undefined} total={total} {...ext} />
       : <TurnBanner mine={false} title={`${nameOf(bac.decider)} is deciding…`} detail="Player has 5: draw or stand" deadline={deadline ?? undefined} total={total} />;
   } else {
     banner = <TurnBanner mine={false} title={`Coup ${bac.coupNo}`} detail="Dealing…" />;

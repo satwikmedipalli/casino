@@ -163,7 +163,7 @@ test('extend: fees stay in the main pot through a showdown with side pots', (t) 
   room.dispose();
 });
 
-test('extend: house games pay the table min to the bank, Craps refuses, choosing refuses', (t) => {
+test('extend: house games pay the table min to the bank, Craps only for the shooter, choosing refuses', (t) => {
   frozen(t);
   const { room, ps, host } = party(3);
   startAs(room, host.id);
@@ -191,8 +191,10 @@ test('extend: house games pay the table min to the bank, Craps refuses, choosing
   (room as any).beginChoosing(host);
   room.choose(host.id, 'craps', undefined, undefined, undefined, undefined, { min: 20, max: 100 });
   const shooter = (room.house as any).shooterId as string;
-  assert.throws(() => room.extend(shooter), /Craps/);
-  assert.equal(room.view(shooter).canExtend, false);
+  const other = ps.find(p => p.id !== shooter && p.id !== room.house!.bankerId)!;
+  assert.throws(() => room.extend(other.id), /own turn/, 'only the shooter holds the dice');
+  assert.equal(room.view(other.id).canExtend, false);
+  assert.equal(room.view(shooter).canExtend, true);
   room.dispose();
 });
 

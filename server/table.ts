@@ -301,7 +301,7 @@ export class Room {
     }
   }
 
-  /** Buy +30s on your own decision (not in Craps): costs the small blind (into the pot) or the table min (to the house). */
+  /** Buy +30s on your own decision (Craps: the shooter's betting window): costs the small blind (into the pot) or the table min (to the house). */
   extend(id: string) {
     const p = this.player(id);
     const why = this.extendBlock(id);
@@ -326,7 +326,6 @@ export class Room {
     const p = this.player(id);
     if (!p || p.bot) return 'Not at this table';
     if (this.phase !== 'playing' || !this.turnDeadline || !this.timerFn) return 'No clock to extend right now';
-    if (this.house?.kind === 'craps') return 'Craps rolls on time: no extensions';
     if (!this.waitingOn(id)) return "You can only extend your own turn";
     if (p.extUsed >= EXTENSIONS_PER_NIGHT) return 'No extensions left tonight';
     if (p.chips <= this.extendCost()!) return 'Not enough chips';
@@ -358,8 +357,7 @@ export class Room {
       if (bj.step === 'play') return !!bj.active && bj.players[bj.active.i] === y;
       return false;
     }
-    if (this.house?.kind === 'baccarat') return this.house.waiting(id);
-    return false;
+    return this.house?.waiting(id) ?? false;
   }
 
   /** Push the running step timer back: whatever was left, plus ms. */

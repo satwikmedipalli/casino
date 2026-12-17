@@ -15,6 +15,7 @@ import { ResultsGrid, type ResultRow } from '../ui/ResultsGrid';
 import { BottomSheet } from '../ui/Sheet';
 import { Switch } from '../ui/Switch';
 import { Swirl } from '../ui/Swirl';
+import { ExtendButton } from '../ui/TurnBanner';
 import { chipSizes } from './house/chips';
 import './craps.css';
 
@@ -331,6 +332,9 @@ export function CrapsScreen({ s, c, me, send, talk, docked, onLeave }: {
                 : amShooter ? (betting ? 'Your roll' : 'Rolling…')
                 : `${shooterName} ${c.step === 'rolling' ? 'is rolling' : 'keeps the dice'}`}
               {betting && left != null && <> · bets open <span className={`px-num cx-clock ${left <= 5000 ? 'warn' : ''}`}>{mss(left)}</span></>}
+              {canRoll && s.canExtend && (
+                <ExtendButton className="cx-extend" onExtend={() => send({ t: 'extend' })} extensionsLeft={me?.extensionsLeft ?? 0} />
+              )}
             </div>
             {!done && y && sizes.length > 0 && (
               <div className="cx-chips" role="group" aria-label="Chip size">
