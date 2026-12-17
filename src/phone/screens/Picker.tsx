@@ -29,6 +29,7 @@ export function Picker({ s, send, error }: { s: TableView; send: (m: ClientMsg) 
         <Panel className="pk-head">
           <span className="px-label">Next up</span>
           <h1>{chooser} is picking the game</h1>
+          {pk.oneNote && <p className="m2-muted">{pk.oneNote}</p>}
         </Panel>
         {s.confirm ? <LimitsPrompt s={s} send={send} error={error} /> : countdown}
       </Page>
@@ -78,10 +79,11 @@ export function Picker({ s, send, error }: { s: TableView; send: (m: ClientMsg) 
         <div className="pk-variants">
           {POKER_VARIANTS.map(g => {
             const tooMany = pk.tooMany(g.maxPlayers);
+            const locked = pk.gameLocked(g.id);
             return (
-              <button key={g.id} className="pk-variant" disabled={!g.ready || tooMany} onClick={() => pick(g.id)}>
+              <button key={g.id} className="pk-variant" disabled={!g.ready || tooMany || locked} onClick={() => pick(g.id)}>
                 <strong>{g.name}</strong>
-                <span>{!g.ready ? 'Coming soon' : tooMany ? `Needs ${g.maxPlayers} players or fewer` : g.blurb}</span>
+                <span>{!g.ready ? 'Coming soon' : locked ? pk.oneNote : tooMany ? `Needs ${g.maxPlayers} players or fewer` : g.blurb}</span>
               </button>
             );
           })}
@@ -96,10 +98,11 @@ export function Picker({ s, send, error }: { s: TableView; send: (m: ClientMsg) 
       <Panel className="pk-head">
         <span className="px-label">{s.practice ? 'Practice' : "It's your deal"}</span>
         <h1>Pick the game</h1>
+        {pk.oneNote && <p className="m2-muted">{pk.oneNote}</p>}
       </Panel>
       <div className="pk-grid">
         {CATEGORIES.map(c => (
-          <button key={c.id} className={`pk-tile pk-tile--${c.id}`} onClick={() => pk.openCategory(c.id)}>
+          <button key={c.id} className={`pk-tile pk-tile--${c.id}${pk.catLocked(c.id) ? ' pk-tile--locked' : ''}`} disabled={pk.catLocked(c.id)} onClick={() => pk.openCategory(c.id)}>
             <span className="pk-art" aria-hidden="true"><Icon name={CATEGORY_ICON[c.id]} scale={3} /></span>
             <strong>{c.name}</strong>
             <span className="pk-line">{c.blurb}</span>
@@ -111,7 +114,7 @@ export function Picker({ s, send, error }: { s: TableView; send: (m: ClientMsg) 
       {countdown && (
         <div className="pk-auto">
           {countdown}
-          <p>Hold'em starts by itself in <Timer deadline={deadline} /></p>
+          <p>{pk.autoName} starts by itself in <Timer deadline={deadline} /></p>
         </div>
       )}
     </Page>

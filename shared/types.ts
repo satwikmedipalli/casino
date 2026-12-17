@@ -248,7 +248,8 @@ export const TURN_SECS = [20, 30, 45, 60] as const;
 export type TurnSecs = typeof TURN_SECS[number];
 export const EXTENSIONS_PER_NIGHT = 5;
 export const ROOM_NAME_MAX = 24;
-export interface RoomSettings { startingChips: number; turnSecs: TurnSecs; secretBets: { on: boolean; amount: number } }
+/** oneGame: null = dealer's choice; a game id = every dealer deals that game (the deal still rotates). */
+export interface RoomSettings { startingChips: number; turnSecs: TurnSecs; secretBets: { on: boolean; amount: number }; oneGame: GameId | null }
 /** rules: BJRules | BacRules | {} per game. botHouse: practice only, a bot is the bank/house. */
 export interface HouseLimits { min: number; max: number; rules?: unknown; botHouse?: boolean }
 export type HouseGameId = 'blackjack' | 'baccarat' | 'craps';
@@ -365,7 +366,7 @@ export interface SecretHit {
 export type ClientMsg =
   | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number; weekday?: string } // any bots = practice with 4
   | { t: 'rename'; name: string }   // host only
-  | { t: 'settings'; startingChips?: number; turnSecs?: number; bb?: number; secretBets?: { on: boolean; amount: number } } // host only
+  | { t: 'settings'; startingChips?: number; turnSecs?: number; bb?: number; secretBets?: { on: boolean; amount: number }; oneGame?: GameId | null } // host only
   | { t: 'limits'; keep: true } | { t: 'limits'; keep: false; bb?: number; min?: number; max?: number } // the dealer, during confirm
   | { t: 'extend' }
   | { t: 'join'; code: string; name: string; token?: string }

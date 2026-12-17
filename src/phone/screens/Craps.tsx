@@ -194,7 +194,7 @@ export function CrapsScreen({ s, c, me, send, talk, docked, onLeave, onSettings 
 
             {rows.length > 0 && (
               <Panel className="cx-results">
-                <h2 className="px-label cx-h">{done ? 'This shooter' : 'This roll'}</h2>
+                <h2 className="px-label cx-h">{done ? 'This round' : 'This roll'}</h2>
                 <ResultsGrid rows={rows} />
               </Panel>
             )}

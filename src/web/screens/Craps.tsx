@@ -118,7 +118,7 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
       )}
       {t.rows.length > 0 && (
         <Panel className="wcx-results">
-          <h2 className="px-label">{t.done ? 'This shooter' : 'This roll'}</h2>
+          <h2 className="px-label">{t.done ? 'This round' : 'This roll'}</h2>
           <ResultsGrid rows={t.rows} />
         </Panel>
       )}

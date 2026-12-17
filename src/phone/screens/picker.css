@@ -40,3 +40,6 @@
 @media (max-width: 340px) { .pk-grid { grid-template-columns: 1fr; } }
 
 .pk-tile .pk-art .px-ic { filter: none; }
+
+/* Host set one game: the other games are locked. */
+.pk-tile--locked { opacity: 0.35; filter: grayscale(0.8); }

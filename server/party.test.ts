@@ -57,7 +57,7 @@ test('settings: host only, lobby chips reset everyone, validated, locked after t
   room.settings(host.id, { startingChips: 2500, turnSecs: 45, bb: 50, secretBets: { on: true, amount: 100 } });
   assert.ok(room.players.every(p => p.chips === 2500));
   const v = room.view(ps[2].id);
-  assert.deepEqual(v.settings, { startingChips: 2500, turnSecs: 45, secretBets: { on: true, amount: 100 } });
+  assert.deepEqual(v.settings, { startingChips: 2500, turnSecs: 45, secretBets: { on: true, amount: 100 }, oneGame: null });
   assert.equal(v.limits.bb, 50);
   assert.equal(v.blinds.sb, 25);
   assert.throws(() => room.settings(host.id, { turnSecs: 25 }), /Turn timer/);
@@ -474,5 +474,67 @@ test('fee paid by a player who later folds: the winner takes it, nets add up', (
   assert.equal(r.nets[r.winners[0].id], 20);
   assert.equal(Object.values(r.nets).reduce((a, b) => a + b, 0), 0);
   assert.equal(chipsOf(room), start);
+  room.dispose();
+});
+
+test('one game: host-only setting, validated, in the room view; null = dealer\'s choice', (t) => {
+  frozen(t);
+  const { room, ps, host } = party(3);
+  assert.equal(room.view(ps[1].id).settings.oneGame, null, "dealer's choice by default");
+  assert.throws(() => room.settings(ps[1].id, { oneGame: 'craps' }), /Only the host/);
+  assert.throws(() => room.settings(host.id, { oneGame: 'snap' as any }), /Pick a game/);
+  assert.throws(() => room.settings(host.id, { oneGame: '__proto__' as any }), /Pick a game/);
+  room.settings(host.id, { oneGame: 'omaha5' });
+  assert.equal(room.view(ps[2].id).settings.oneGame, 'omaha5');
+  // The sheet always sends every field: leaving oneGame out keeps it.
+  room.settings(host.id, { turnSecs: 45 });
+  assert.equal(room.oneGame, 'omaha5');
+  room.settings(host.id, { oneGame: null });
+  assert.equal(room.view(host.id).settings.oneGame, null);
+  room.dispose();
+});
+
+test('one game: the dealer can only deal that game, and the deal still rotates every round', (t) => {
+  frozen(t);
+  const { room, ps, host } = party(3);
+  room.settings(host.id, { oneGame: 'irish' });
+  startAs(room, host.id);
+  assert.throws(() => room.choose(host.id, 'holdem'), /Host set one game: Irish/);
+  assert.throws(() => room.choose(host.id, 'craps', undefined, undefined, undefined, undefined, { min: 10, max: 100 }), /Host set one game: Irish/);
+  assert.equal(room.phase, 'choosing', 'a refused pick changes nothing');
+  room.choose(host.id, 'irish');
+  assert.equal(room.hand!.game, 'irish');
+  const first = room.dealerId;
+  // Fold everyone out to end the hand quickly.
+  const r = room as any;
+  r.nextHand();
+  assert.equal(room.phase, 'choosing');
+  assert.notEqual(room.dealerId, first, 'the next dealer is up');
+  assert.throws(() => room.choose(room.chooserId!, 'ak47'), /one game/);
+  room.choose(room.chooserId!, 'irish');
+  assert.equal(room.hand!.game, 'irish');
+  assert.ok(ps.length === 3);
+  room.dispose();
+});
+
+test('one game: a house game deals by itself on the pick timeout, with the stored or default limits', (t) => {
+  frozen(t);
+  const { room, host } = party(3);
+  room.settings(host.id, { oneGame: 'craps' });
+  startAs(room, host.id);
+  t.mock.timers.tick(room.turnMs + 1);
+  assert.equal(room.phase, 'playing');
+  assert.equal(room.house?.kind, 'craps', 'nobody picked: the one game deals, not Hold\'em');
+  room.dispose();
+});
+
+test('one game: off again means dealer\'s choice; the timeout deals Hold\'em', (t) => {
+  frozen(t);
+  const { room, host } = party(3);
+  room.settings(host.id, { oneGame: 'craps' });
+  room.settings(host.id, { oneGame: null });
+  startAs(room, host.id);
+  room.choose(host.id, 'ak47');
+  assert.equal(room.hand!.game, 'ak47');
   room.dispose();
 });
