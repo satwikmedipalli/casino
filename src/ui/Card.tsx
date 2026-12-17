@@ -58,7 +58,7 @@ export function CardView({ card, width, className = '', style, wild, ring, tilt 
       role="img"
       aria-label={`${rank} of ${suitName}${wild ? ', wild' : ''}`}
     >
-      <span className="px-card-rank" style={{ fontSize: `${Math.round(g.w * 0.56)}px` }}>{rank}</span>
+      <span className="px-card-rank" style={{ fontSize: `${Math.max(14, Math.round(g.w * 0.56))}px` }}>{rank}</span>
       <Icon name={SUIT_ICON[card[1]]} outline={false} scale={g.suitScale} className="px-card-suit" />
       {wild && <Icon name="star" scale={Math.max(1, g.suitScale - 1)} className="px-card-wild" />}
     </div>

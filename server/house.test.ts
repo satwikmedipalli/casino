@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { BaccaratRound } from './baccarat';
 import type { Host } from './baccarat';
 import { CrapsRound } from './craps';
-import { chipSizes } from '../src/screens/house/chips';
+import { chipSizes } from '../src/common/chips';
 
 const names = new Map([['h', 'House'], ['a', 'Ann'], ['b', 'Bo'], ['c', 'Cy']]);
 function host(): Host {

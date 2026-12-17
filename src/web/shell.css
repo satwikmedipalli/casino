@@ -1,0 +1,114 @@
+/* Web game frame (WebShell) and lobby frame (WebPage). Both fill the window exactly:
+   position fixed, overflow hidden, grid rows/cols from web/type.css tokens. The document never scrolls. */
+.w-root.px-swirl--fixed > .px-swirl-content { overflow: hidden; }
+
+/* ---------- Game frame ---------- */
+.w-shell {
+  position: absolute; inset: 0; overflow: hidden;
+  display: grid;
+  grid-template-columns: var(--w-rail) minmax(0, 1fr) var(--w-talk);
+  grid-template-rows: var(--h-head) minmax(0, 1fr) auto;
+  grid-template-areas: "head head head" "rail stage talk" "rail dock talk";
+  gap: var(--gap); padding: var(--gap);
+}
+.w-head {
+  grid-area: head; min-width: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; align-items: center; gap: var(--gap);
+  padding: 0 var(--gap);
+}
+.w-head-title { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.w-head-title .px-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w-head-sub { font-family: var(--font-pixel); font-size: var(--fs-label); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w-head-banner { min-width: 0; display: flex; justify-content: center; }
+.w-head-banner > * { width: 100%; }
+/* TurnBanner in the header: one horizontal line (title · detail · clock · +30s), clock bar under it. */
+.w-head-banner .px-banner { padding: 4px 12px 6px; gap: 4px; max-height: calc(var(--h-head) - 4px); }
+.w-head-banner .px-banner-text { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; overflow: hidden; }
+.w-head-banner .px-banner-detail { overflow: hidden; text-overflow: ellipsis; }
+.w-head-banner .px-extend { min-height: 0; flex-direction: row; gap: 6px; }
+.w-head-banner .px-extend-chip { width: calc(var(--h-head) * 0.55); height: calc(var(--h-head) * 0.55); min-width: 44px; min-height: 44px; }
+.w-head-tools { display: flex; justify-content: flex-end; align-items: center; gap: var(--gap); min-width: 0; white-space: nowrap; }
+
+.w-rail {
+  grid-area: rail; min-height: 0; min-width: 0;
+  display: flex; flex-direction: column; gap: var(--gap); overflow: hidden;
+}
+.w-stage {
+  grid-area: stage; min-width: 0; min-height: 0; position: relative; overflow: hidden;
+  /* Felt: the game colour one shade lighter, ink ring, inner bevel and a thin inner line. */
+  --felt: color-mix(in srgb, var(--felt-bg) 86%, white);
+  background: var(--felt);
+  border-radius: var(--radius);
+  box-shadow: var(--ring), var(--bevel), inset 0 0 0 calc(var(--gap) * 0.6) var(--felt), inset 0 0 0 calc(var(--gap) * 0.6 + 2px) rgba(255, 255, 255, 0.12);
+  display: flex; flex-direction: column;
+}
+.w-stage > .w-stage-inner { position: relative; flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.w-dock {
+  grid-area: dock; min-width: 0;
+  display: flex; align-items: center; gap: var(--gap);
+  min-height: calc(var(--h-btn) + 2 * var(--gap)); padding: var(--gap);
+  background: var(--inset); border-radius: var(--radius); box-shadow: var(--ring);
+}
+.w-dock:empty { display: none; }
+.w-dock-status { flex: 1; font-size: var(--fs-body); color: var(--muted); text-align: center; }
+.w-talk { grid-area: talk; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.w-talk > * { flex: 1; min-height: 0; }
+.w-overlay {
+  grid-row: 2 / 4; grid-column: 1 / 3; position: relative; z-index: 50; min-height: 0; min-width: 0;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.w-overlay:empty { display: none; }
+.w-shell--bj { --felt-bg: var(--bg-bj); }
+.w-shell--bac { --felt-bg: var(--bg-bac); }
+.w-shell--craps { --felt-bg: var(--bg-craps); }
+.w-shell--poker { --felt-bg: #1f5a46; }
+
+/* 900-1279: no talk column; Table talk is a slide-over opened from a Chat button in tools. */
+@media (max-width: 1279.98px) {
+  .w-shell { grid-template-columns: var(--w-rail) minmax(0, 1fr) 0; column-gap: 0; }
+  .w-shell > .w-stage, .w-shell > .w-dock { margin-left: var(--gap); }
+  .w-shell > .w-overlay { margin-left: 0; }
+  .w-talk { display: none; }
+  .w-shell--talk-open > .w-talk {
+    display: flex; position: fixed; z-index: 120; top: 0; right: 0; bottom: 0; width: min(var(--w-talk), 100%);
+    padding: var(--gap); animation: slideIn .28s cubic-bezier(.2, .8, .3, 1) backwards;
+  }
+  .w-talk-backdrop { position: fixed; inset: 0; z-index: 110; background: rgba(0, 0, 0, .55); }
+}
+@media (min-width: 1280px) { .w-talk-backdrop { display: none; } }
+@media (prefers-reduced-motion: reduce) { .w-shell--talk-open > .w-talk { animation: none; } }
+
+/* Toasts / Reconnecting on web: top-centre of the stage area, never under 14px. */
+.w-root .toast, .w-root .reconnecting { top: calc(var(--h-head) + 2 * var(--gap)); font-size: var(--fs-label); }
+
+/* ---------- Lobby frame ---------- */
+.w-page {
+  position: absolute; inset: 0; overflow: hidden;
+  display: grid; grid-template-rows: var(--h-head) minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "top" "main" "foot";
+  gap: var(--gap); padding: var(--gap) calc(var(--gap) * 2);
+}
+.w-page-top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: var(--gap); min-width: 0; }
+.w-wordmark {
+  font-family: var(--font-pixel); font-weight: 700; font-size: var(--fs-title); letter-spacing: .04em; color: var(--yellow);
+  text-shadow: 2px 2px 0 var(--red), 4px 4px 0 var(--ink);
+}
+.w-page-top-right { display: flex; align-items: center; gap: var(--gap); min-width: 0; }
+.w-page-main { grid-area: main; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; }
+.w-page-foot {
+  grid-area: foot; display: flex; justify-content: space-between; align-items: center; gap: var(--gap); flex-wrap: wrap;
+  font-family: var(--font-pixel); font-size: var(--fs-label); color: var(--muted);
+}
+.w-page-foot a { color: var(--yellow); display: inline-flex; align-items: center; min-height: 44px; }
+.w-page-foot nav { display: flex; gap: calc(var(--gap) * 2); }
+
+/* ---------- F stubs: a phone screen shown inside a web frame until W1-W6 replace it ---------- */
+.w-stub { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+.w-stub .screen, .w-stub .m2-page, .w-stub .cx-screen, .w-stub .bac-screen { height: 100%; min-height: 0; }
+.w-stub .px-swirl--fixed { position: absolute; }
+.w-stub-col { width: 100%; max-width: 720px; margin: 0 auto; }
+.w-rail-block { padding: var(--gap); }
+.w-rail-players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--gap) * 0.6); overflow: auto; min-height: 0; }
+.w-rail-players li { display: flex; align-items: center; gap: calc(var(--gap) * 0.8); padding: calc(var(--gap) * 0.6) var(--gap); }
+.w-rail-players li > .px-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-rail-players li.acting { box-shadow: var(--ring), 0 0 0 6px var(--yellow); }

@@ -30,7 +30,7 @@ input[type=range] { width: 100%; accent-color: var(--yellow); height: 28px; }
   position: fixed; left: 50%; transform: translateX(-50%);
   max-width: calc(100% - 32px); padding: 8px 14px; border-radius: var(--radius);
   background: var(--red); color: var(--text); box-shadow: var(--ring);
-  font-family: var(--font-pixel); font-size: 12px;
+  font-family: var(--font-pixel); font-size: var(--fs-min);
 }
 .reconnecting { top: calc(env(safe-area-inset-top) + 56px); z-index: 30; }
 .toast { top: calc(env(safe-area-inset-top) + 64px); z-index: 40; }
