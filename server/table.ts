@@ -25,6 +25,7 @@ const CHAT_GAP_MS = 500;
 const REACT_MS = 1_200;     // bots react this long after a round
 const REACT_GAP_MS = 2_000; // one reaction per player every 2s (text has its own 0.5s)
 const BIG_WIN_X = 10;       // Big win: 10x the big blind (poker) or 10x the table min (house games)
+const BJ_SIDE_IDS: BJSide[] = ['pp', 't213', 'buster'];
 const BJ_STEP_MS = 30_000; // every blackjack wait: betting, insurance and each player's turn
 const BJ_DRAW_MS = 900;    // the bank turns its cards over one at a time
 const BJ_DONE_MS = 7_000;
@@ -751,7 +752,11 @@ export class Room {
     if (this.practice && limits?.botHouse) {
       const bot = this.players.find(p => p.bot && !p.leaving);
       if (!bot) throw new GameError('No bot to be the bank');
-      if (bot.chips < max) bot.chips = Math.max(this.startingChips, max * 10);
+      if (bot.chips < max) {
+        const add = Math.max(this.startingChips, max * 10) - bot.chips;
+        bot.chips += add;
+        this.stats.rebuy(bot.id, add); // the bot bank tops up like a rebuy, so nets stay right
+      }
       banker = bot;
     }
     const bankerId = banker.id;
@@ -817,12 +822,15 @@ export class Room {
       // Side bets: only the ones the bank switched on, from the min bet up to your main bet.
       const side: Partial<Record<BJSide, number>> = {};
       let sideTotal = 0;
-      for (const [k, v] of Object.entries(sides ?? {}) as [BJSide, number][]) {
+      if (sides != null && (typeof sides !== 'object' || Array.isArray(sides))) throw new GameError('Unknown side bet');
+      for (const [k, v] of Object.entries(sides ?? {}) as [string, number][]) {
+        // Keys come from the client: only the three real side bets, never inherited names like "constructor".
+        if (!BJ_SIDE_IDS.includes(k as BJSide)) throw new GameError('Unknown side bet');
         const n = Math.floor(Number(v));
         if (!n) continue;
-        if (!bj.rules.sides[k]) throw new GameError('That side bet is off at this table');
+        if (!Object.hasOwn(bj.rules.sides, k) || bj.rules.sides[k as BJSide] !== true) throw new GameError('That side bet is off at this table');
         if (!Number.isFinite(n) || n < bj.min || n > a) throw new GameError(`Side bets go from ${fmt(bj.min)} up to your bet`);
-        side[k] = n;
+        side[k as BJSide] = n;
         sideTotal += n;
       }
       if (a + sideTotal > p.chips) throw new GameError('Not enough chips');
@@ -902,6 +910,7 @@ export class Room {
     const up = cardValue(bj.dealer[0]);
     if ((up === 1 || up === 10) && isBlackjack(bj.dealer)) {
       this.say(`${this.player(bj.bankerId)!.name}'s bank has Blackjack`);
+      this.event({ who: bj.bankerId, kind: 'blackjack' });
       return this.bjSettle();
     }
     bj.step = 'play';
