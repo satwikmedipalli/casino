@@ -8,6 +8,7 @@ import { bankDraws, botMove, busterPay, cardValue, cleanRules, isBlackjack, perf
 import { newDeck, rankValue } from './cards';
 import { bestHand, bestUsing, bestWild, combinations, triple9Number, worstHand } from './evaluate';
 import type { HandScore } from './evaluate';
+import type { NightSummary } from '../shared/types';
 
 const TURN_MS = 40_000;
 const AWAY_TURN_MS = 10_000;
@@ -168,6 +169,8 @@ export class Room {
   /** Practice tables: bots fill the seats and the human picks every game. */
   practice = false;
   chooserId: string | null = null;
+  /** B5: End of the night summary; set while phase is 'night_over'. */
+  summary: NightSummary | null = null;
   private botTimer: NodeJS.Timeout | null = null;
 
   dispose() {
@@ -1481,6 +1484,7 @@ export class Room {
       bj: bj ? this.bjView(forId) : null,
       bac: house?.kind === 'baccarat' ? house.view(forId) : null,
       craps: house?.kind === 'craps' ? house.view() : null,
+      summary: this.summary,
     };
   }
 }
