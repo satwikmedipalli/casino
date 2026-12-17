@@ -41,6 +41,7 @@ test('room name: default from the weekday, host-only rename, 1 to 24 characters'
   assert.throws(() => room.rename(ps[1].id, 'Mine now'), /Only the host/);
   assert.throws(() => room.rename(host.id, '   '), /1 to 24/);
   assert.throws(() => room.rename(host.id, 'x'.repeat(25)), /1 to 24/);
+  assert.throws(() => room.rename(host.id, 'pedo night'), /not allowed/);
   room.rename(host.id, '  Poker   night  ');
   assert.equal(room.roomName, 'Poker night');
   room.rename(host.id, 'y'.repeat(24));

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { ClientMsg, ReactKind, ServerMsg } from '../shared/types';
 import { GameError, Room } from './table';
+import { isBlocked } from './safety';
 
 const PORT = Number(process.env.PORT ?? 3001);
 const rooms = new Map<string, Room>();
@@ -53,6 +54,7 @@ function handle(ws: WebSocket, msg: ClientMsg) {
   if (msg.t === 'create') {
     const startingChips = Math.max(1, Math.min(1_000_000, Math.floor(msg.startingChips)));
     const bb = Math.max(2, Math.min(startingChips, Math.floor(msg.bb)));
+    if (isBlocked(String(msg.name ?? ''))) return send(ws, { t: 'error', message: 'That name is not allowed' });
     const code = newCode();
     const room: Room = new Room(code, startingChips, bb, () => broadcast(room));
     room.onReaction = r => fanOutReaction(room, r);
