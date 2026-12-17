@@ -281,3 +281,4 @@
   .bac-hand-cards.squeezing .px-card, .bac-peel-hint, .bac-deal, .bac-spot .px-chiptag, .bac-side .px-chiptag { animation: none; }
   .bac-hand { transition: none; }
 }
+.bac-head .px-header-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

@@ -182,7 +182,7 @@ export class CrapsRound {
   private openBetting() {
     this.step = 'bet';
     const shooter = this.host.player(this.shooterId);
-    // A bot shooter waits out the window too, so everyone gets the full 30s to bet.
+    // A bot shooter waits out the whole window too, so everyone gets the full turn to bet.
     const ms = shooter?.bot || (shooter?.connected && !shooter.leaving) ? this.host.turnMs : 8_000;
     this.host.timed(ms, () => { if (this.step === 'bet') this.roll(this.shooterId); });
     if (this.seats.some(y => this.host.player(y.id)?.bot)) this.host.bot(() => this.botsBet());

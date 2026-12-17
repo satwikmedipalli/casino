@@ -8,8 +8,16 @@ import { CrapsScreen, useCrapsSounds } from './screens/Craps';
 import { Fireworks, MyCards, PendingControls, PokerActions, SplitCards, pendingTitle } from './screens/Poker';
 import { PartyRoom } from './screens/PartyRoom';
 import { Picker } from './screens/Picker';
-import { ChatButton, FeedBubble, ReactButton, ReactionLayer, TableTalk, useTableTalk } from './TableTalk';
+import { BigWin } from './screens/BigWin';
+import { WinToast } from './screens/Toast';
+import { EndNight } from './screens/EndNight';
 import { SecretBanner } from './components/SecretBanner';
+import { isNightOver } from './screens/nightApi';
+import { SettingsSheet } from './screens/SettingsSheet';
+import { SittingOutNote } from './screens/SittingOutNote';
+import { ChatButton, FeedBubble, ReactButton, ReactionLayer, TableTalk, useTableTalk } from './TableTalk';
+import { LayoutShell, useLayoutMode } from './ui/layout';
+import { Swirl } from './ui/Swirl';
 import type { Poker } from './net';
 import { sfx } from './sound';
 import { hueOf, initials, shareTable } from './util';
@@ -40,8 +48,9 @@ export function GameShell({ poker }: { poker: Poker }) {
   const send = poker.send;
   const [toast, setToast] = useState<string | null>(null);
   const shownToast = poker.error ?? toast;
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const talk = useTableTalk(s, send, poker.onReaction);
-  const chatOpen = talk.open;
+  const layout = useLayoutMode();
   useEffect(() => {
     if (!shownToast) return;
     const t = setTimeout(() => { poker.clearError(); setToast(null); }, 2500);
@@ -240,21 +249,38 @@ export function GameShell({ poker }: { poker: Poker }) {
   // Blackjack: its own party layout (SPEC 4.6) instead of the oval table.
   if (s.bj) {
     // receivedAt is performance.now(); the shared Timer counts in Date.now().
-    const deadline = s.turnMsLeft != null ? Date.now() - (performance.now() - poker.receivedAt) + s.turnMsLeft : undefined;
+    const deadline = s.turnMsLeft != null ? Date.now() - (performance.now() - poker.receivedAt) + Math.min(s.turnMsLeft, s.turnMsTotal) - 1 : undefined;
     return (
-      <>
-        <BlackjackScreen s={s} bj={s.bj} send={send} talk={talk} deadline={deadline}
-          onLeave={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }} />
-        {!poker.connected && <div className="reconnecting">Reconnecting…</div>}
-        <SecretBanner poker={poker} me={s.you} />
-        {chatOpen && <TableTalk talk={talk} as={window.innerWidth >= 900 ? 'slideover' : 'sheet'} />}
-        {shownToast && <div className="toast">{shownToast}</div>}
-      </>
+      <Swirl game="bj">
+        <LayoutShell
+          mode={layout} className="bjp-shell"
+          talkOpen={talk.open} onTalkClose={() => talk.setOpen(false)}
+          sidebar={<TableSidebar s={s} />}
+          talk={as => <TableTalk talk={talk} as={as} />}
+        >
+          <BlackjackScreen s={s} bj={s.bj} send={send} talk={talk} deadline={deadline} docked={layout === 'three'}
+            onSettings={s.hostId === s.you ? () => setSettingsOpen(true) : undefined}
+            onLeave={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }} />
+          {!poker.connected && <div className="reconnecting">Reconnecting…</div>}
+          <SecretBanner poker={poker} me={s.you} />
+          {s.hostId === s.you && <SettingsSheet s={s} send={send} open={settingsOpen} onClose={() => setSettingsOpen(false)} />}
+          <WinToast s={s} />
+          {!isNightOver(s) && <BigWin s={s} send={send} />}
+          {isNightOver(s) && <EndNight s={s} send={send} toast={toastFn} />}
+          <SittingOutNote s={s} />
+          {shownToast && <div className="toast">{shownToast}</div>}
+        </LayoutShell>
+      </Swirl>
     );
   }
 
   return (
-    <div className={`screen ${chatOpen && size.wide ? 'chat-side' : ''}`}>
+    <LayoutShell
+      mode={layout}
+      talkOpen={talk.open && !s.bac} onTalkClose={() => talk.setOpen(false)}
+      sidebar={<TableSidebar s={s} />}
+      talk={as => <TableTalk talk={talk} as={as} />}
+    >
       <header className="topbar">
         {s.practice
           ? <span className="pill gold">Practice</span>
@@ -267,14 +293,18 @@ export function GameShell({ poker }: { poker: Poker }) {
           </small>
         </div>
         <div className="top-right">
-          <ChatButton talk={talk} />
-          <ReactButton talk={talk} />
+          {s.hostId === s.you && !s.practice && s.phase !== 'lobby' && !isNightOver(s) && (
+            <button className="pill" onClick={() => { if (confirm('End the night for everyone?')) send({ t: 'end_night', tz: new Date().getTimezoneOffset() }); }}>End night</button>
+          )}
+          {/* Craps has its own header with Chat and React; keep only one set in the DOM. */}
+          {!s.craps && layout !== 'three' && <ChatButton talk={talk} />}
+          {!s.craps && <ReactButton talk={talk} />}
+          {s.hostId === s.you && s.phase !== 'lobby' && <button className="pill" onClick={() => setSettingsOpen(true)}>Settings</button>}
           <button className="pill" onClick={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }}>Leave</button>
         </div>
       </header>
 
       {!poker.connected && <div className="reconnecting">Reconnecting…</div>}
-      <SecretBanner poker={poker} me={s.you} />
 
       <div className="table-wrap" ref={wrapRef}>
         <div className={`table ${size.wide ? 'wide' : ''} ${turnCls}`} style={{ width: size.w, height: size.h, '--turn-hue': turnHue } as Vars}>
@@ -354,7 +384,7 @@ export function GameShell({ poker }: { poker: Poker }) {
                 {(s.bac ?? s.craps)?.bankerId === seat.id && <div className="bank-tag">HOUSE</div>}
                 {!seat.connected && <div className="away-tag">away</div>}
                 {seat.waiting && !s.craps && <div className="away-tag">{s.bac?.step === 'squeeze' ? 'squeezing…' : s.bac?.step === 'draw' ? 'deciding…' : s.bj || s.bac ? 'betting…' : 'choosing…'}</div>}
-                <FeedBubble talk={talk} playerId={seat.id} />
+                <FeedBubble talk={talk} playerId={seat.id} below={g.seat.y < size.h * 0.3} />
               </div>
             );
           })}
@@ -379,7 +409,7 @@ export function GameShell({ poker }: { poker: Poker }) {
       </div>
 
       <div className={`hand-area ${s.craps ? 'slim' : ''}`}>
-        {s.bj || s.bac ? null : me && me.cards.length > 0 && !s.craps
+        {s.bac ? null : me && me.cards.length > 0 && !s.craps
           ? s.split
             ? <SplitCards key={s.handNo} s={s} me={me} send={send} delay={dealDelay(me, 0)} />
             : <MyCards key={s.handNo} s={s} me={me} picked={picked} onTap={tapCard} delay={dealDelay(me, 0)} />
@@ -398,13 +428,37 @@ export function GameShell({ poker }: { poker: Poker }) {
         : <PokerActions s={s} me={me} send={send} />}
 
       {s.phase === 'lobby' && <PartyRoom s={s} send={send} toast={toastFn} />}
-      {s.phase === 'choosing' && s.chooserId === s.you && <Picker s={s} send={send} />}
-      {s.craps && <CrapsScreen s={s} c={s.craps} me={me} send={send} talk={talk} docked={chatOpen && size.wide}
+      {s.phase === 'choosing' && <Picker s={s} send={send} error={poker.error} />}
+      {s.hostId === s.you && s.phase !== 'lobby' && <SettingsSheet s={s} send={send} open={settingsOpen} onClose={() => setSettingsOpen(false)} />}
+      {s.craps && <CrapsScreen s={s} c={s.craps} me={me} send={send} talk={talk} docked={layout === 'three'}
         onLeave={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }} />}
-      {chatOpen && !s.bac && <TableTalk talk={talk} as={size.wide ? 'docked' : 'sheet'} />}
-      {!s.bac && <ReactionLayer talk={talk} />}
       {s.bac && <BaccaratScreen s={s} send={send} talk={talk} />}
+      <SecretBanner poker={poker} me={s.you} />
+      <WinToast s={s} />
+      {!isNightOver(s) && <BigWin s={s} send={send} />}
+      {isNightOver(s) && <EndNight s={s} send={send} toast={toastFn} />}
+      {!s.bac && <ReactionLayer talk={talk} />}
+      <SittingOutNote s={s} />
       {shownToast && <div className="toast">{shownToast}</div>}
-    </div>
+    </LayoutShell>
+  );
+}
+
+/** Placeholder sidebar slot content (laptop only): game, code and players. Game screens replace it with their own. */
+function TableSidebar({ s }: { s: TableView }) {
+  return (
+    <>
+      <div className="sidebar-block">
+        <div className="sidebar-title">{gameName(s.game)}</div>
+        {!s.practice && <small>Table {s.code}</small>}
+      </div>
+      <ul className="sidebar-players">
+        {s.seats.map(x => (
+          <li key={x.id} className={x.id === s.toAct ? 'acting' : ''}>
+            <span>{x.id === s.you ? 'You' : x.name}</span><b>{fmt(x.chips)}</b>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

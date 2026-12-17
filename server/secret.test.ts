@@ -412,3 +412,17 @@ test('one payer: chat and banner name them instead of "everyone"', () => {
   assert.ok(room.chat.some(m => m.system && m.text === 'SECRET BET · Tied Up · P1 hit it · P0 pays 1.00'));
   room.dispose();
 });
+
+test('Play again (resetNight) starts poker win runs over', () => {
+  const { room, ps, hits } = partyRoom(2, 50, ['p_hat_trick']);
+  const win0: RoundResultInput = { game: 'holdem', nets: {}, winners: [], facts: { [ps[0].id]: { won: 40 }, [ps[1].id]: { won: 0 } } };
+  room.recordResult(win0);
+  room.recordResult(win0);
+  room.resetNight();
+  room.recordResult(win0);
+  assert.equal(hits.length, 0);
+  room.recordResult(win0);
+  room.recordResult(win0);
+  assert.equal(hits.length, 1);
+  room.dispose();
+});

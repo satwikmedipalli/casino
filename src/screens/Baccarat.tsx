@@ -176,7 +176,7 @@ export function BaccaratScreen({ s, send, talk }: { s: TableView; send: (m: Clie
             ? [0, 1].map(i => <div key={i} className="bac-slot" style={{ width: cardW, height: Math.round(cardW * 1.4) }} />)
             : cards.map((c, i) => (
               <CardView key={`${s.handNo}-${side}-${i}-${c ?? 'x'}`} card={c} width={cardW} seed={`${s.handNo}${side}${i}`}
-                className={reduced ? '' : 'bac-deal'} style={cards.length > 2 && i > 0 ? { marginLeft: -cardW * 0.38 } : undefined} />
+                className={reduced ? '' : 'bac-deal'} style={cards.length > 2 && i > 0 ? { marginLeft: -cardW * 0.2 } : undefined} />
             ))}
         </div>
         {beingSqueezed && squeezer && squeezer !== s.you && <div className="bac-hand-note">{nameOf(squeezer)} is squeezing…</div>}

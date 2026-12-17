@@ -29,15 +29,20 @@ test('blackjack: practice with a bot bank deals, settles and conserves chips', (
     if (me.chips < 200) me.chips = 1000;
     room.chooserId = me.id;
     const before = chipTotal(room);
+    const chipsBefore = new Map(room.players.map(p => [p.id, p.chips]));
+    const buyInBefore = new Map(room.players.map(p => [p.id, room.stats.players.get(p.id)!.buyIn]));
     room.choose(me.id, 'blackjack', undefined, undefined, { min: 20, max: 200, botHouse: true });
     const bj = room.bj!;
     const bank = room.player(bj.bankerId)!;
     assert.equal(bank.bot, true, 'a bot is the bank');
     assert.ok(bj.players.some(y => y.id === me.id), 'you play against the bot bank');
     assert.equal(room.view(me.id).bj!.botBank, true);
-    // The top-up for a short bot bank happens before the round: measure from here.
+    // A short bot bank tops up before the round, recorded as a rebuy so End of the night nets stay right.
     const start = chipTotal(room);
     assert.ok(start >= before);
+    for (const p of room.players) {
+      assert.equal(room.stats.players.get(p.id)!.buyIn - buyInBefore.get(p.id)!, p.chips - chipsBefore.get(p.id)!, `round ${round}: top-up is a buy-in`);
+    }
     for (const y of bj.players) room.bjBet(y.id, Math.min(room.player(y.id)!.chips, 20 + (round % 4) * 30));
     for (const y of bj.players) if ((bj.step as string) === 'insurance' && y.insurance === null) room.bjInsure(y.id, false);
     for (let step = 0; step < 100 && bj.step === 'play'; step++) {
@@ -143,5 +148,50 @@ test('blackjack: Big win at 10x the table min, natural named in the result', () 
   assert.deepEqual(lr.winners.find(w => w.id === b.id), { id: b.id, amount: 300, handName: 'Blackjack' });
   assert.equal(Object.values(lr.nets).reduce((t, n) => t + n, 0), 0);
   assert.equal(lr.nets[bank.id], -320);
+  room.dispose();
+});
+
+test('blackjack: a bot bank short of the max tops up and records it as a buy-in', () => {
+  const room = new Room('BJT2', 1000, 20, () => {});
+  const me = room.addPlayer('Me');
+  room.practice = true;
+  room.addBots(4);
+  room.start(me.id);
+  room.chooserId = me.id;
+  const bot = room.players.find(p => p.bot)!;
+  bot.chips = 50;
+  const before = room.stats.players.get(bot.id)!.buyIn;
+  room.choose(me.id, 'blackjack', undefined, undefined, { min: 20, max: 200, botHouse: true });
+  assert.equal(room.bj!.bankerId, bot.id);
+  assert.equal(bot.chips, 2000, 'tops up to 10x the max');
+  assert.equal(room.stats.players.get(bot.id)!.buyIn, before + 1950);
+  room.dispose();
+});
+
+test('blackjack: side-bet keys other than pp, t213 and buster are refused', () => {
+  for (const key of ['__proto__', 'constructor', 'toString', 'hasOwnProperty', 'valueOf', 'bogus']) {
+    const { room, b } = bjTable([]);
+    room.bj!.rules.sides = { pp: true, t213: true, buster: true };
+    const before = chipTotal(room);
+    assert.throws(() => room.bjBet(b.id, 100, JSON.parse(`{"${key}": 100}`)), /Unknown side bet/, key);
+    assert.equal(room.bj!.players.find(y => y.id === b.id)!.bet, null, `${key}: no bet taken`);
+    assert.equal(chipTotal(room), before, `${key}: chips unchanged`);
+    room.dispose();
+  }
+  const { room, b } = bjTable([]);
+  assert.throws(() => room.bjBet(b.id, 100, 'pp' as any), /Unknown side bet/);
+  assert.throws(() => room.bjBet(b.id, 100, { pp: 20 }), /off at this table/);
+  room.dispose();
+});
+
+test('blackjack: a peeked bank blackjack shows in the feed', () => {
+  // B: 9s 9d, C: Th 8c, bank: As Kc (insurance step, then the peek ends the round).
+  const { room, bank, b, c } = bjTable(['9s', 'Th', 'As', '9d', '8c', 'Kc']);
+  room.bjBet(b.id, 20);
+  room.bjBet(c.id, 20);
+  room.bjInsure(b.id, false);
+  room.bjInsure(c.id, false);
+  assert.equal(room.bj!.step, 'done');
+  assert.deepEqual(room.events.at(-1), { who: bank.id, kind: 'blackjack' });
   room.dispose();
 });

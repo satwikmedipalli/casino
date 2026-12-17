@@ -35,7 +35,7 @@ export const CATEGORIES: { id: GameCategory; name: string; icon: string; blurb: 
 ];
 export const categoryOf = (g: GameId): GameCategory => (g === 'blackjack' || g === 'baccarat' || g === 'craps' ? g : 'poker');
 
-export type Phase = 'lobby' | 'choosing' | 'playing' | 'showdown';
+export type Phase = 'lobby' | 'choosing' | 'playing' | 'showdown' | 'night_over';
 export type Street = 'preflop' | 'flop' | 'turn' | 'river' | 'showdown';
 export type Action = 'fold' | 'check' | 'call' | 'raise' | 'allin';
 
@@ -295,6 +295,7 @@ export interface TableView {
   bj: BJView | null;
   bac: BacView | null;
   craps: CrapsView | null;
+  summary: NightSummary | null; // B5: set once the host ends the night (phase 'night_over')
   roomName: string;
   settings: RoomSettings;
   limits: { bb: number; house: Partial<Record<HouseGameId, HouseLimits>> };
@@ -322,7 +323,12 @@ export interface LastResult {
   nets: Record<string, number>;
   big: string[];      // ids that get the full-screen Big win
   foldWin?: boolean;  // poker: everyone else folded (no hand name or cards)
+  /** B5, poker: per winner, the pots they won in order ("Pot", "Side pot", "Side pot 2"…). Refunds are left out. */
+  pots?: Record<string, ResultPot[]>;
+  /** B5: ids whose hand this round is now the best hand of the night (ties with an earlier hand don't count). */
+  bestTonight?: string[];
 }
+export interface ResultPot { label: string; amount: number }
 
 export type ReactKind = 'bluff' | 'lucky' | 'nit' | 'tilt' | 'fish' | 'cry' | 'shipit' | 'ggez';
 /** The 8 trash-talk reactions, in the order of the 4x2 grid. */
@@ -381,7 +387,7 @@ export type ClientMsg =
   | { t: 'craps_roll' }
   | { t: 'chat'; text: string }
   | { t: 'react'; kind: ReactKind }
-  | { t: 'end_night' }  // host only
+  | { t: 'end_night'; tz?: number }  // host only; tz = the host's Date.getTimezoneOffset(), for "Friday at …"
   | { t: 'play_again' } // host only
   | { t: 'leave' };
 
@@ -396,4 +402,29 @@ export type ServerMsg =
 /** Chips as dollars and cents, always two decimals, so 10, 9.80 and 1 read as 10.00, 9.80 and 1.00. */
 export function fmt(cents: number): string {
   return (cents / 100).toFixed(2);
+}
+
+// ---- B5: End of the night ----
+/** One row of the ranking. net = chips now − (starting chips + rebuys). Leavers stay in. */
+export interface NightRank { id: string; name: string; net: number; chips: number; buyIn: number; left: boolean }
+/** "from pays to amount" (cents). */
+export interface NightTransfer { from: string; fromName: string; to: string; toName: string; amount: number }
+export interface NightAwards {
+  /** Highest high 5-card poker hand (wilds count); tie → reached first. */
+  best: { id: string; name: string; handName: string; cards: Card[]; handNo: number } | null;
+  /** Longest craps roll streak before a seven-out; tie → reached first. */
+  hotDice: { id: string; name: string; rolls: number } | null;
+  /** Most rounds played (any game); tie → reached first. */
+  mostHands: { id: string; name: string; hands: number } | null;
+}
+export interface NightSummary {
+  roomName: string;   // e.g. "Friday at Satwik's"
+  hostName: string;
+  startedAt: number;  // ms epoch
+  endedAt: number;    // ms epoch
+  ms: number;         // endedAt − startedAt
+  hands: number;
+  ranking: NightRank[];       // best net first
+  transfers: NightTransfer[]; // greedy settle-up, sums to zero
+  awards: NightAwards;
 }
