@@ -17,6 +17,7 @@ import { Swirl } from '../../ui/Swirl';
 import { Segmented, Switch } from '../../ui/Switch';
 import { useReducedMotion } from '../../ui/motion';
 import { WinToast } from '../../phone/screens/Toast';
+import { useViewport } from './lobbyKit';
 import { SittingOutNote } from '../../phone/screens/SittingOutNote';
 import { SecretBanner } from '../../phone/components/SecretBanner';
 import { useBlackjackSounds } from '../../common/blackjack';
@@ -147,7 +148,10 @@ function WebBigWin({ s, send }: { s: TableView; send: (m: ClientMsg) => void }) 
 function WebEndNight({ s, send, toast }: { s: TableView; send: (m: ClientMsg) => void; toast: (m: string) => void }) {
   const sm = s.summary;
   const [busy, setBusy] = useState(false);
+  const vp = useViewport();
   if (!sm) return null;
+  // Rows fill the ranking panel, so the avatar grows with the window (32 at 1280x720, 64 from ~1440 tall).
+  const av = Math.round(Math.max(32, Math.min(64, Math.min(vp.w, vp.h) * 0.05)));
   const seatOf = (id: string) => Math.max(0, s.seats.findIndex(x => x.id === id));
   const isHost = s.hostId === s.you;
   const aw = sm.awards;
@@ -171,7 +175,7 @@ function WebEndNight({ s, send, toast }: { s: TableView; send: (m: ClientMsg) =>
             return (
               <li key={r.id} className={`night-row ${i === 0 ? 'night-row--first' : ''}`}>
                 <span className="night-rank">{i + 1}</span>
-                <AvatarTile name={r.name} seat={seatOf(r.id)} size={32} />
+                <AvatarTile name={r.name} seat={seatOf(r.id)} size={av} />
                 <span className="night-name">{r.id === s.you ? 'You' : r.name}</span>
                 <span className={`px-num ${n.cls}`}>{n.text}</span>
               </li>

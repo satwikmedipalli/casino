@@ -133,3 +133,21 @@
 @media (prefers-reduced-motion: reduce) {
   .wpk-card, .wpk-opp { transition: none; }
 }
+
+/* Rail on big screens (1600x1000 and up): bigger stats and feed rows, so the rail reads as content, and the
+   feed's open space carries the felt stripe instead of a flat block. */
+.wpk-feed-list {
+  display: flex; flex-direction: column; gap: calc(var(--gap) * 0.4); border-radius: 4px;
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0 12px, transparent 12px 24px);
+}
+@media (min-width: 1600px) and (min-height: 1000px) {
+  .wpk-stat { padding: var(--gap) calc(var(--gap) * 1.2); }
+  .wpk-stat-num { font-size: calc(var(--fs-num) * 1.35); }
+  .wpk-feed-line {
+    font-size: calc(var(--fs-body) * 1.15); min-height: calc(var(--fs-body) * 2.1); padding: 0 calc(var(--gap) * 0.6);
+    border-radius: 4px; background: rgba(0, 0, 0, 0.22);
+  }
+  .wpk-feed-line .px-avatar { width: var(--avatar) !important; height: var(--avatar) !important; font-size: calc(var(--avatar) * 0.5) !important; }
+  .wpk-feed-up { font-size: calc(var(--fs-label) * 1.2); background: none; }
+  .wpk-last-line { font-size: calc(var(--fs-body) * 1.15); }
+}
