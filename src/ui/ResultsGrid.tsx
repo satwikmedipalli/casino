@@ -13,7 +13,8 @@ export function ResultsGrid({ rows, className = '' }: { rows: ResultRow[]; class
         return (
           <li key={r.id} className={`px-result ${r.house ? 'px-result--house' : ''}`}>
             <AvatarTile name={r.name} seat={r.seat} size={24} house={r.house} />
-            <span className="px-result-name">{r.house ? `${r.name} (house)` : r.name}</span>
+            <span className="px-result-name">{r.name}</span>
+            {r.house && <span className="px-result-tag">HOUSE</span>}
             <span className={`px-result-net px-num ${n.cls}`}>{n.text}</span>
           </li>
         );

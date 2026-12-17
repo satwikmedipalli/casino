@@ -146,8 +146,12 @@ export interface Host {
 }
 
 
+/** Coups dealt at each table, keyed by that table's road (so the Room needs no extra field). */
+const coupsDealt = new WeakMap<BacRoadCell[], number>();
+
 interface Seat { id: string; bets: Partial<Record<BacSpot, number>>; placed: boolean; staked: number; results?: { spot: BacSpot; win: number }[]; net?: number }
 
+const MAX_TAPS_PER_SEC = 10;
 const CARD_MS = 900;
 const DONE_MS = 7_000;
 const MINI_DONE_MS = 4_000;
@@ -163,6 +167,7 @@ export class BaccaratRound {
   squeezer: { player: string | null; banker: string | null } = { player: null, banker: null };
   decider: string | null = null;
   bankNet?: number;
+  readonly coupNo: number;
 
   constructor(
     private host: Host,
@@ -174,6 +179,7 @@ export class BaccaratRound {
     private road: BacRoadCell[],
   ) {
     this.seats = order.map(id => ({ id, bets: {}, placed: false, staked: 0 }));
+    this.coupNo = (coupsDealt.get(road) ?? 0) + 1;
     const kind = { classic: 'Baccarat', ez: 'EZ Baccarat', super6: 'Super 6', chemmy: 'Chemin de Fer', squeeze: 'Squeeze Baccarat' }[rules.variant];
     host.say(`${kind}: ${host.player(bankerId)!.name} is the house (bets ${fmt(min)} to ${fmt(max)})`);
     host.timed(host.turnMs, () => {
@@ -200,7 +206,10 @@ export class BaccaratRound {
 
   staked(id: string) { return this.done ? 0 : this.seats.find(y => y.id === id)?.staked ?? 0; }
   net(id: string) { return id === this.bankerId ? this.bankNet : this.seats.find(y => y.id === id)?.net; }
-  inRound(id: string) { return id === this.bankerId || this.seats.some(y => y.id === id && y.staked > 0); }
+  /** In this coup: the house, anyone with chips down, and (while bets are open) anyone still to bet. */
+  inRound(id: string) {
+    return id === this.bankerId || this.seats.some(y => y.id === id && (y.staked > 0 || (this.step === 'bet' && !y.placed)));
+  }
   waiting(id: string) {
     const y = this.seats.find(z => z.id === id);
     if (this.step === 'bet') return !!y && !y.placed;
@@ -209,10 +218,17 @@ export class BaccaratRound {
     return false;
   }
 
-  bet(id: string, bets: Partial<Record<BacSpot, number>>) {
+  /** A seat that may still change its bets, or why not. */
+  private openSeat(id: string) {
     if (this.step !== 'bet') throw new GameError('Betting is closed');
     const y = this.seat(id);
-    if (y.placed) throw new GameError('You already bet');
+    if (y.placed) throw new GameError("You're locked in for this coup");
+    return y;
+  }
+
+  /** Bots (and old clients): the whole bet in one go. Anything already placed live comes back first. */
+  bet(id: string, bets: Partial<Record<BacSpot, number>>) {
+    const y = this.openSeat(id);
     const p = this.host.player(id)!;
     const open = openSpots(this.rules);
     const clean: Partial<Record<BacSpot, number>> = {};
@@ -220,17 +236,75 @@ export class BaccaratRound {
     for (const [spot, v] of Object.entries(bets ?? {}) as [BacSpot, number][]) {
       const n = Math.floor(Number(v));
       if (!n) continue;
-      if (!open.includes(spot)) throw new GameError("That bet isn't open at this table");
+      if (!this.validSpot(spot)) throw new GameError("That bet isn't open at this table");
       if (!Number.isFinite(n) || n < this.min || n > this.max) throw new GameError(`Each bet from ${fmt(this.min)} to ${fmt(this.max)}`);
       clean[spot] = n;
       sum += n;
     }
-    if (sum > p.chips) throw new GameError('Not enough chips');
-    p.chips -= sum;
+    if (sum > p.chips + y.staked) throw new GameError('Not enough chips');
+    p.chips += y.staked - sum;
     y.bets = clean;
     y.staked = sum;
+    for (const [spot, n] of Object.entries(clean) as [BacSpot, number][]) this.host.event({ who: id, kind: 'bet', amount: n, note: spot });
+    this.finishBetting(y);
+  }
+
+  /** Live taps per player in the last second (bac_add / bac_take), so nobody can flood the table. */
+  private taps = new Map<string, number[]>();
+  private limitTaps(id: string) {
+    const now = Date.now();
+    const recent = (this.taps.get(id) ?? []).filter(t => now - t < 1000);
+    if (recent.length >= MAX_TAPS_PER_SEC) throw new GameError('Slow down a little');
+    recent.push(now);
+    this.taps.set(id, recent);
+  }
+
+  /** A spot from the client: must be one this table takes (never a prototype name like "__proto__"). */
+  private validSpot(spot: unknown): spot is BacSpot {
+    return typeof spot === 'string' && openSpots(this.rules).includes(spot as BacSpot);
+  }
+
+  /** Live betting: one chip onto a spot. It leaves your stack straight away and everyone sees it. */
+  add(id: string, spot: BacSpot, amount: number) {
+    const y = this.openSeat(id);
+    const p = this.host.player(id)!;
+    if (!this.validSpot(spot)) throw new GameError("That bet isn't open at this table");
+    const n = Number(amount);
+    if (!Number.isInteger(n) || n < 1) throw new GameError('Pick a chip');
+    const now = y.bets[spot] ?? 0;
+    if (now + n > this.max) throw new GameError(`Max ${fmt(this.max)} on one spot`);
+    if (now + n < this.min) throw new GameError(`Min ${fmt(this.min)} on one spot`);
+    if (n > p.chips) throw new GameError('Not enough chips');
+    this.limitTaps(id);
+    p.chips -= n;
+    y.bets[spot] = now + n;
+    y.staked += n;
+    this.host.event({ who: id, kind: 'bet', amount: n, note: spot });
+  }
+
+  /** Live betting: take all your chips back off one spot (only until Done). */
+  take(id: string, spot: BacSpot) {
+    const y = this.openSeat(id);
+    if (!this.validSpot(spot) || !Object.hasOwn(y.bets, spot)) throw new GameError('None of your chips are on that spot');
+    const n = y.bets[spot] ?? 0;
+    if (!n) throw new GameError('None of your chips are on that spot');
+    this.limitTaps(id);
+    this.host.player(id)!.chips += n;
+    delete y.bets[spot];
+    y.staked -= n;
+    this.host.event({ who: id, kind: 'takedown', amount: n, note: spot });
+  }
+
+  /** Live betting: lock in what you have down. Nothing down means sitting this coup out. */
+  lockIn(id: string) {
+    this.finishBetting(this.openSeat(id));
+  }
+
+  private finishBetting(y: Seat) {
+    const p = this.host.player(y.id)!;
     y.placed = true;
-    this.host.say(sum ? `${p.name} bets ${fmt(sum)}` : `${p.name} sits this one out`);
+    this.host.event({ who: y.id, kind: 'done', amount: y.staked });
+    this.host.say(y.staked ? `${p.name} bets ${fmt(y.staked)}` : `${p.name} sits this one out`);
     if (this.seats.every(z => z.placed)) this.deal();
   }
 
@@ -277,12 +351,15 @@ export class BaccaratRound {
       this.host.finish(2_500);
       return;
     }
+    this.host.clearEvents();
     for (let i = 0; i < 2; i++) { this.player.push(this.deck.pop()!); this.banker.push(this.deck.pop()!); }
     if (this.rules.variant === 'squeeze') {
       this.squeezer = { player: this.biggest('player'), banker: this.biggest('banker') };
       this.open = { player: !this.squeezer.player, banker: !this.squeezer.banker };
       if (!this.open.player || !this.open.banker) {
         this.step = 'squeeze';
+        if (this.squeezer.player) this.host.event({ who: this.squeezer.player, kind: 'squeeze', note: 'player' });
+        if (this.squeezer.banker) this.host.event({ who: this.squeezer.banker, kind: 'squeeze', note: 'banker' });
         this.host.timed(this.host.turnMs, () => { if (this.step === 'squeeze') { this.open = { player: true, banker: true }; this.afterDeal(); } });
         const bots = [this.squeezer.player, this.squeezer.banker].filter(id => id && this.host.player(id)?.bot);
         if (bots.length) this.host.bot(() => { for (const id of bots) if (this.step === 'squeeze') this.openHand(id!); });
@@ -300,6 +377,7 @@ export class BaccaratRound {
     if (this.squeezer.player === id && !this.open.player) { this.open.player = true; ok = true; }
     if (this.squeezer.banker === id && !this.open.banker) { this.open.banker = true; ok = true; }
     if (!ok) throw new GameError("You're not squeezing a hand");
+    this.host.event({ who: id, kind: 'reveal' });
     this.host.say(`${this.host.player(id)!.name} turns the cards`);
     if (this.open.player && this.open.banker) this.afterDeal();
   }
@@ -329,6 +407,7 @@ export class BaccaratRound {
   /** Chemin de Fer: the biggest Player bettor draws or stands on 5. */
   decide(id: string, draw: boolean) {
     if (this.step !== 'draw' || this.decider !== id) throw new GameError("It's not your call");
+    this.host.event({ who: id, kind: draw ? 'draw' : 'stand', note: 'on 5' });
     this.host.say(`${this.host.player(id)!.name} ${draw ? 'draws' : 'stands'} on 5`);
     this.decider = null;
     this.step = 'deal';
@@ -341,6 +420,7 @@ export class BaccaratRound {
     this.host.schedule(CARD_MS, () => {
       if (bankerDraws(this.banker, third)) {
         this.banker.push(this.deck.pop()!);
+        this.host.event({ who: this.bankerId, kind: 'draw', note: 'banker' });
         this.host.schedule(CARD_MS, () => this.settle());
       } else this.settle();
     });
@@ -385,6 +465,7 @@ export class BaccaratRound {
     const roadBefore = this.road.slice();
     this.road.push({ w, pp: this.player[0][0] === this.player[1][0], bp: this.banker[0][0] === this.banker[1][0], n: w === 'B' ? b : p });
     if (this.road.length > 72) this.road.splice(0, this.road.length - 72);
+    coupsDealt.set(this.road, this.coupNo);
     const sign = (n: number) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `-${fmt(-n)}` : 'even');
     const name = (id: string) => this.host.player(id)!.name;
     this.host.say(`${w === 'P' ? `Player wins ${p} to ${b}` : w === 'B' ? `Banker wins ${b} to ${p}` : `Tie at ${p}`}: ` +
@@ -406,7 +487,7 @@ export class BaccaratRound {
   /** Someone left or dropped: sit them out of anything still waiting on them. */
   leave(id: string) {
     const y = this.seats.find(z => z.id === id);
-    if (y && this.step === 'bet' && !y.placed) this.bet(id, {});
+    if (y && this.step === 'bet' && !y.placed) this.lockIn(id);
     if (this.step === 'squeeze' && (this.squeezer.player === id || this.squeezer.banker === id)) {
       if (this.squeezer.player === id) this.open.player = true;
       if (this.squeezer.banker === id) this.open.banker = true;
@@ -444,6 +525,7 @@ export class BaccaratRound {
       },
       road: this.road,
       bankNet: this.bankNet,
+      coupNo: this.coupNo,
     };
   }
 }

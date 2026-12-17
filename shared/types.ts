@@ -35,7 +35,7 @@ export const CATEGORIES: { id: GameCategory; name: string; icon: string; blurb: 
 ];
 export const categoryOf = (g: GameId): GameCategory => (g === 'blackjack' || g === 'baccarat' || g === 'craps' ? g : 'poker');
 
-export type Phase = 'lobby' | 'choosing' | 'playing' | 'showdown';
+export type Phase = 'lobby' | 'choosing' | 'playing' | 'showdown' | 'night_over';
 export type Street = 'preflop' | 'flop' | 'turn' | 'river' | 'showdown';
 export type Action = 'fold' | 'check' | 'call' | 'raise' | 'allin';
 
@@ -212,6 +212,22 @@ export interface CrapsView {
   bankNet: number;
   ended: string | null;
 }
+const CRAPS_NAMES: Record<string, string> = {
+  pass: 'Pass line', dontpass: "Don't pass", passodds: 'Pass odds', dontodds: "Don't pass odds", come: 'Come', dontcome: "Don't come",
+  field: 'Field', any7: 'Any 7', anycraps: 'Any craps', yo: 'Yo 11', horn: 'Horn',
+};
+/** A bet key as words, e.g. place6 -> "Place 6", dc9 -> "Don't come 9". */
+export function crapsName(key: CrapsKey): string {
+  if (CRAPS_NAMES[key]) return CRAPS_NAMES[key];
+  const n = key.replace(/\D/g, '');
+  if (key.startsWith('place')) return `Place ${n}`;
+  if (key.startsWith('hard')) return `Hard ${n}`;
+  if (key.startsWith('comeodds')) return `Come ${n} odds`;
+  if (key.startsWith('come')) return `Come ${n}`;
+  if (key.startsWith('dcodds')) return `Don't come ${n} odds`;
+  if (key.startsWith('dc')) return `Don't come ${n}`;
+  return key;
+}
 export const CRAPS_HELP: { key: string; name: string; text: string }[] = [
   { key: 'pass', name: 'Pass Line', text: 'Come-out: 7 or 11 wins, 2, 3 or 12 loses, anything else becomes the point. Then the point before a 7 wins. 1:1.' },
   { key: 'dontpass', name: "Don't Pass", text: 'The opposite: come-out 2 or 3 wins, 12 pushes, 7 or 11 loses. Then a 7 before the point wins. 1:1.' },
@@ -279,6 +295,7 @@ export interface TableView {
   bj: BJView | null;
   bac: BacView | null;
   craps: CrapsView | null;
+  summary: NightSummary | null; // B5: set once the host ends the night (phase 'night_over')
   roomName: string;
   settings: RoomSettings;
   limits: { bb: number; house: Partial<Record<HouseGameId, HouseLimits>> };
@@ -306,7 +323,12 @@ export interface LastResult {
   nets: Record<string, number>;
   big: string[];      // ids that get the full-screen Big win
   foldWin?: boolean;  // poker: everyone else folded (no hand name or cards)
+  /** B5, poker: per winner, the pots they won in order ("Pot", "Side pot", "Side pot 2"…). Refunds are left out. */
+  pots?: Record<string, ResultPot[]>;
+  /** B5: ids whose hand this round is now the best hand of the night (ties with an earlier hand don't count). */
+  bestTonight?: string[];
 }
+export interface ResultPot { label: string; amount: number }
 
 export type ReactKind = 'bluff' | 'lucky' | 'nit' | 'tilt' | 'fish' | 'cry' | 'shipit' | 'ggez';
 /** The 8 trash-talk reactions, in the order of the 4x2 grid. */
@@ -348,6 +370,9 @@ export type ClientMsg =
   | { t: 'bj_insure'; take: boolean }
   | { t: 'bj_act'; action: BJAction }
   | { t: 'bac_bet'; bets: Partial<Record<BacSpot, number>> } // empty = sit this one out
+  | { t: 'bac_add'; spot: BacSpot; amount: number } // live: put a chip on a spot (everyone sees it)
+  | { t: 'bac_take'; spot: BacSpot }   // live: take your chips back off a spot, until Done
+  | { t: 'bac_done' }                  // live: lock in your bets for this coup
   | { t: 'bac_open' }                  // squeeze: turn your hand face up for everyone
   | { t: 'bac_draw'; draw: boolean }   // Chemin de Fer: draw or stand on 5
   | { t: 'craps_bet'; key: CrapsKey; amount: number }
@@ -355,7 +380,7 @@ export type ClientMsg =
   | { t: 'craps_roll' }
   | { t: 'chat'; text: string }
   | { t: 'react'; kind: ReactKind }
-  | { t: 'end_night' }  // host only
+  | { t: 'end_night'; tz?: number }  // host only; tz = the host's Date.getTimezoneOffset(), for "Friday at …"
   | { t: 'play_again' } // host only
   | { t: 'leave' };
 
@@ -370,4 +395,29 @@ export type ServerMsg =
 /** Chips as dollars and cents, always two decimals, so 10, 9.80 and 1 read as 10.00, 9.80 and 1.00. */
 export function fmt(cents: number): string {
   return (cents / 100).toFixed(2);
+}
+
+// ---- B5: End of the night ----
+/** One row of the ranking. net = chips now − (starting chips + rebuys). Leavers stay in. */
+export interface NightRank { id: string; name: string; net: number; chips: number; buyIn: number; left: boolean }
+/** "from pays to amount" (cents). */
+export interface NightTransfer { from: string; fromName: string; to: string; toName: string; amount: number }
+export interface NightAwards {
+  /** Highest high 5-card poker hand (wilds count); tie → reached first. */
+  best: { id: string; name: string; handName: string; cards: Card[]; handNo: number } | null;
+  /** Longest craps roll streak before a seven-out; tie → reached first. */
+  hotDice: { id: string; name: string; rolls: number } | null;
+  /** Most rounds played (any game); tie → reached first. */
+  mostHands: { id: string; name: string; hands: number } | null;
+}
+export interface NightSummary {
+  roomName: string;   // e.g. "Friday at Satwik's"
+  hostName: string;
+  startedAt: number;  // ms epoch
+  endedAt: number;    // ms epoch
+  ms: number;         // endedAt − startedAt
+  hands: number;
+  ranking: NightRank[];       // best net first
+  transfers: NightTransfer[]; // greedy settle-up, sums to zero
+  awards: NightAwards;
 }

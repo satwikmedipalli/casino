@@ -1,11 +1,29 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BAC_SPOTS, BAC_VARIANTS, fmt } from '../../shared/types';
-import type { BacRules, BacSpot, BacView, Card, ClientMsg, SeatView, TableView } from '../../shared/types';
-import { CardView } from '../Card';
+import type { BacRoadCell, BacRules, BacSpot, BacView, Card, ClientMsg, RoundEvent, TableView } from '../../shared/types';
+import { CardView } from '../ui/Card';
+import { Panel, Inset } from '../ui/Panel';
+import { Button } from '../ui/Button';
+import { Chip, ChipTag } from '../ui/Chip';
+import { AvatarTile } from '../ui/Avatar';
+import { GameHeader } from '../ui/GameHeader';
+import { TurnBanner } from '../ui/TurnBanner';
+import { CountdownBar, Timer } from '../ui/Countdown';
+import { ResultsGrid } from '../ui/ResultsGrid';
+import { Swirl } from '../ui/Swirl';
+import { fmtNet } from '../ui/format';
+import { useReducedMotion } from '../ui/motion';
+import { chipSizes } from './house/chips';
+import { SqueezeStage } from './BaccaratSqueeze';
+import { FeedBubble, ReactionLayer, TableTalk } from '../TableTalk';
+import type { Talk } from '../TableTalk';
 import { sfx } from '../sound';
+import './baccarat.css';
 
-const signed = (n: number) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `−${fmt(-n)}` : 'even');
-const spotName = (id: BacSpot) => BAC_SPOTS.find(x => x.id === id)!.name;
+const spotInfo = (id: BacSpot) => BAC_SPOTS.find(x => x.id === id)!;
+const MAIN: BacSpot[] = ['player', 'tie', 'banker'];
+const ROAD_CELLS = 64;
+const ROAD_ROWS = 6;
 
 function openSpots(r: BacRules): BacSpot[] {
   return BAC_SPOTS.filter(x => {
@@ -16,7 +34,12 @@ function openSpots(r: BacRules): BacSpot[] {
   }).map(x => x.id);
 }
 
-/** Card sounds as cards land, and a chime when you win. */
+/** Baccarat points of a hand, for the squeezer's own screen. */
+function points(cards: Card[]) {
+  return cards.reduce((t, c) => t + (c[0] === 'A' ? 1 : 'TJQK'.includes(c[0]) ? 0 : Number(c[0])), 0) % 10;
+}
+
+/** Card sounds as cards land, chips as they go down, and a chime when you win. */
 export function useBaccaratSounds(bac: BacView | null, you: string) {
   const prev = useRef<BacView | null>(null);
   useEffect(() => {
@@ -26,6 +49,8 @@ export function useBaccaratSounds(bac: BacView | null, you: string) {
     const n = (v: BacView) => v.player.filter(Boolean).length + v.banker.filter(Boolean).length;
     const added = n(bac) - n(before);
     if (added > 0) sfx.flip(Math.min(added, 4));
+    const staked = (v: BacView) => v.seats.reduce((t, y) => t + Object.values(y.bets).reduce((u, x) => u + (x ?? 0), 0), 0);
+    if (bac.step === 'bet' && staked(bac) > staked(before)) sfx.chip(2);
     if (bac.step === 'done' && before.step !== 'done') {
       const mine = bac.bankerId === you ? bac.bankNet : bac.seats.find(y => y.id === you)?.net;
       if ((mine ?? 0) > 0) setTimeout(() => sfx.win(), 400);
@@ -33,209 +58,335 @@ export function useBaccaratSounds(bac: BacView | null, you: string) {
   }, [bac]);
 }
 
-/** Player and Banker hands in the middle of the table, with the score road under them. */
-export function BacCenter({ bac, houseName, width, x, y }: { bac: BacView; houseName: string; width: number; x: number; y: number }) {
-  const hand = (label: string, cards: (Card | null)[], total: number | null, side: 'player' | 'banker') => {
+/** Wide layout from 900px: table on the left, feed/results/road on the right. */
+function useWide() {
+  const q = '(min-width: 900px)';
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(q).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(q);
+    if (!mq) return;
+    const on = () => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return wide;
+}
+
+/** The server's deadline for this state, as a local timestamp. */
+function useDeadline(s: TableView) {
+  return useMemo(() => (s.turnMsLeft != null ? Date.now() + s.turnMsLeft : null), [s]);
+}
+
+export function BaccaratScreen({ s, send, talk }: { s: TableView; send: (m: ClientMsg) => void; talk: Talk }) {
+  const bac = s.bac!;
+  const wide = useWide();
+  const reduced = useReducedMotion();
+  const deadline = useDeadline(s);
+  const me = s.seats.find(x => x.id === s.you);
+  const seatNo = (id: string) => Math.max(0, s.seats.findIndex(x => x.id === id));
+  const nameOf = (id: string) => s.seats.find(x => x.id === id)?.name ?? '?';
+  const youOr = (id: string) => (id === s.you ? 'You' : nameOf(id));
+  const houseName = nameOf(bac.bankerId);
+  const variant = BAC_VARIANTS.find(v => v.id === bac.rules.variant)!;
+  const mySeat = bac.seats.find(y => y.id === s.you);
+  const amHouse = bac.bankerId === s.you;
+  const betting = bac.step === 'bet' && !!mySeat && !mySeat.placed;
+  const open = openSpots(bac.rules);
+  const sizes = chipSizes(bac.min, bac.max, me?.chips ?? 0);
+  const [chip, setChip] = useState(bac.min);
+  const [taps, setTaps] = useState<BacSpot[]>([]);
+  useEffect(() => { setTaps([]); }, [s.handNo]);
+  const chipNow = sizes.includes(chip) ? chip : sizes[0] ?? 0;
+  const myBets = mySeat?.bets ?? {};
+  const myStake = Object.values(myBets).reduce((t, v) => t + (v ?? 0), 0);
+
+  const add = (spot: BacSpot) => {
+    if (!betting || !chipNow) return;
+    send({ t: 'bac_add', spot, amount: chipNow });
+    setTaps(t => [...t, spot]);
+  };
+  const undo = () => {
+    const spot = [...taps].reverse().find(x => myBets[x]) ?? (Object.keys(myBets)[0] as BacSpot | undefined);
+    if (!spot) return;
+    send({ t: 'bac_take', spot });
+    setTaps(t => t.filter(x => x !== spot));
+  };
+
+  // ---------- status banner ----------
+  const sqSides = (['player', 'banker'] as const).filter(side =>
+    bac.step === 'squeeze' && bac.squeeze[side] && !bac.squeeze[side === 'player' ? 'playerOpen' : 'bankerOpen']);
+  const mySqueeze = (['player', 'banker'] as const)
+    .filter(side => bac.myCards[side].length)
+    .map(side => ({ side, cards: bac.myCards[side] }));
+  const total = s.turnMsTotal || 30_000;
+  let banner: JSX.Element;
+  if (bac.step === 'done' && bac.winner) {
+    const p = bac.playerTotal ?? 0;
+    const b = bac.bankerTotal ?? 0;
+    const pts = bac.winner === 'banker' ? b : p;
+    const squeezed = [bac.squeeze.player, bac.squeeze.banker].filter(Boolean) as string[];
+    const sub = squeezed.includes(s.you)
+      ? `you squeezed the ${bac.squeeze.player === s.you && bac.squeeze.banker === s.you ? 'Player and Banker' : bac.squeeze.player === s.you ? 'Player' : 'Banker'} cards`
+      : squeezed.length ? `${nameOf(squeezed[0])} squeezed` : variant.name;
+    const line = bac.winner === 'tie' ? `Tie at ${p}` : `${bac.winner === 'player' ? 'Player' : 'Banker'} wins ${bac.natural ? `with a natural ${pts}` : `${pts} to ${bac.winner === 'player' ? b : p}`}`;
+    banner = (
+      <div className={`bac-status ${bac.winner}`} role="status">
+        <div className="bac-status-sub">Coup {bac.coupNo} · {sub}</div>
+        <div className="bac-status-main">{line}</div>
+      </div>
+    );
+  } else if (bac.step === 'bet') {
+    const waiting = bac.seats.filter(y => !y.placed).map(y => youOr(y.id));
+    banner = betting
+      ? <TurnBanner mine title={`Coup ${bac.coupNo} · place your bets`} detail={`${fmt(bac.min)} to ${fmt(bac.max)} a spot · tap a spot, then Done`}
+          deadline={deadline ?? undefined} total={total} />
+      : <TurnBanner mine={false} title={`Coup ${bac.coupNo} · bets open`}
+          detail={waiting.length ? `Waiting for ${waiting.join(', ')}` : 'Dealing…'} deadline={deadline ?? undefined} total={total} />;
+  } else if (bac.step === 'squeeze') {
+    const others = sqSides.filter(side => bac.squeeze[side] !== s.you)
+      .map(side => `${nameOf(bac.squeeze[side]!)} is squeezing the ${side === 'player' ? 'Player' : 'Banker'} cards…`);
+    banner = mySqueeze.length
+      ? <TurnBanner mine title="Your squeeze" detail={others.length ? others.join(' ') : 'Peel the corners, then show the table'} deadline={deadline ?? undefined} total={total} />
+      : <TurnBanner mine={false} title={`Coup ${bac.coupNo} · squeeze`} detail={others.join(' ') || 'Turning the cards…'} deadline={deadline ?? undefined} total={total} />;
+  } else if (bac.step === 'draw' && bac.decider) {
+    banner = bac.decider === s.you
+      ? <TurnBanner mine title="Player has 5 · your call" detail="Draw a third card, or stand?" deadline={deadline ?? undefined} total={total} />
+      : <TurnBanner mine={false} title={`${nameOf(bac.decider)} is deciding…`} detail="Player has 5: draw or stand" deadline={deadline ?? undefined} total={total} />;
+  } else {
+    banner = <TurnBanner mine={false} title={`Coup ${bac.coupNo}`} detail="Dealing…" />;
+  }
+
+  // ---------- hands ----------
+  const cardW = wide ? 72 : 56;
+  const hand = (side: 'player' | 'banker') => {
+    const cards = bac[side];
+    const tot = side === 'player' ? bac.playerTotal : bac.bankerTotal;
     const won = bac.winner === side;
+    const lost = !!bac.winner && bac.winner !== 'tie' && !won;
+    const squeezer = bac.squeeze[side];
+    const beingSqueezed = sqSides.includes(side);
     return (
-      <div className={`bac-hand ${side} ${won ? 'won' : ''} ${bac.winner === 'tie' ? 'tie' : ''}`}>
-        <span className="bac-label">{label}</span>
-        <div className="bac-cards">
+      <div className={`bac-hand ${side} ${won ? 'won' : ''} ${lost ? 'lost' : ''}`}>
+        <div className="bac-hand-head">
+          <span className={`bac-side-tag ${side}`}>{side === 'player' ? 'Player' : 'Banker'}</span>
+          <span className="bac-points px-num" aria-label={`${side} points`}>{tot ?? '–'}</span>
+        </div>
+        <div className={`bac-hand-cards ${cards.length > 2 ? 'three' : ''} ${beingSqueezed && !reduced ? 'squeezing' : ''}`}>
           {cards.length === 0
-            ? [0, 1].map(i => <div key={i} className="slot" style={{ width, height: width * 1.4 }} />)
+            ? [0, 1].map(i => <div key={i} className="bac-slot" style={{ width: cardW, height: Math.round(cardW * 1.4) }} />)
             : cards.map((c, i) => (
-              <CardView key={`${i}-${c ?? 'down'}`} card={c} width={width} className="flip-in" style={{ marginLeft: i ? -width * 0.3 : 0 }} />
+              <CardView key={`${s.handNo}-${side}-${i}-${c ?? 'x'}`} card={c} width={cardW} seed={`${s.handNo}${side}${i}`}
+                className={reduced ? '' : 'bac-deal'} style={cards.length > 2 && i > 0 ? { marginLeft: -cardW * 0.2 } : undefined} />
             ))}
         </div>
-        <span className="bac-total">{total ?? '–'}</span>
+        {beingSqueezed && squeezer && squeezer !== s.you && <div className="bac-hand-note">{nameOf(squeezer)} is squeezing…</div>}
       </div>
     );
   };
-  return (
-    <div className="bac-center" style={{ left: x, top: y }}>
-      <span className="board-label">{BAC_VARIANTS.find(v => v.id === bac.rules.variant)!.name.toUpperCase()} · HOUSE · {houseName.toUpperCase()}</span>
-      <BacRoad bac={bac} />
-      {bac.step !== 'bet' && (
-        <div className="bac-hands">
-          {hand('PLAYER', bac.player, bac.playerTotal, 'player')}
-          {hand('BANKER', bac.banker, bac.bankerTotal, 'banker')}
-        </div>
-      )}
-      {bac.winner && (
-        <div className={`bac-verdict ${bac.winner}`}>
-          {bac.winner === 'tie' ? 'Tie' : `${bac.winner === 'player' ? 'Player' : 'Banker'} wins`}{bac.natural ? ' · Natural' : ''}
-        </div>
-      )}
-    </div>
-  );
-}
 
-/** The bead road: one dot per coup, filled column by column, 6 rows high. Red Banker, blue Player, green Tie. */
-function BacRoad({ bac }: { bac: BacView }) {
-  if (!bac.road.length) return null;
-  const cells = bac.road.slice(-14);
-  return (
-    <div className="bac-road" aria-label="Recent results">
-      {cells.map((c, i) => (
-        <span key={i} className={`bead ${c.w}`} title={`${c.w === 'P' ? 'Player' : c.w === 'B' ? 'Banker' : 'Tie'} ${c.n}`}>
-          {c.n}
-          {c.pp && <i className="pp" />}
-          {c.bp && <i className="bp" />}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-/** Drag the cover up to peel your cards open, then turn them for the table. */
-function Squeeze({ cards, label, send }: { cards: Card[]; label: string; send: (m: ClientMsg) => void }) {
-  const [peel, setPeel] = useState(0);
-  const start = useRef<number | null>(null);
-  const w = Math.min(110, Math.floor((Math.min(window.innerWidth, 520) - 60) / 2));
-  const move = (clientY: number) => {
-    if (start.current === null) return;
-    setPeel(Math.max(0, Math.min(1, (start.current - clientY) / (w * 1.2))));
+  // ---------- bet spots ----------
+  const tagsOn = (spot: BacSpot) => bac.seats.filter(y => y.bets[spot]).map(y => (
+    <ChipTag key={y.id} name={y.id === s.you ? 'You' : nameOf(y.id)} seat={seatNo(y.id)} amount={y.bets[spot]!}
+      className={y.id === s.you ? 'mine' : ''} />
+  ));
+  const spotResult = (spot: BacSpot) => {
+    if (bac.step !== 'done') return '';
+    const r = mySeat?.results?.find(x => x.spot === spot);
+    if (r) return r.win > 0 ? 'hit' : r.win < 0 ? 'miss' : '';
+    if (spot === bac.winner) return 'hit';
+    if (MAIN.includes(spot) && bac.winner && !(bac.winner === 'tie' && spot !== 'tie')) return 'miss';
+    return '';
   };
-  return (
-    <div className="bac-squeeze">
-      <div className="my-hand-name">You're squeezing the {label} hand: drag up to peel</div>
-      <div className="bac-squeeze-cards"
-        onPointerDown={e => { start.current = e.clientY + peel * w * 1.2; (e.target as HTMLElement).setPointerCapture?.(e.pointerId); }}
-        onPointerMove={e => move(e.clientY)}
-        onPointerUp={() => { start.current = null; }}>
-        {cards.map((c, i) => (
-          <div key={i} className="peel" style={{ width: w, height: w * 1.4 }}>
-            <CardView card={c} width={w} />
-            <div className="peel-cover" style={{ height: `${(1 - peel) * 100}%` }}><CardView card={null} width={w} /></div>
-          </div>
+  const mainSpots = MAIN.filter(x => open.includes(x));
+  const sideSpots = open.filter(x => !MAIN.includes(x));
+  const spots = (
+    <Panel className="bac-felt">
+      <div className={`bac-spots n${mainSpots.length}`}>
+        {mainSpots.map(id => (
+          <button key={id} type="button" className={`bac-spot ${id} ${spotResult(id)} ${bac.winner === id ? 'winner' : ''}`}
+            onClick={() => add(id)} disabled={!betting || !chipNow}
+            aria-label={`${spotInfo(id).name}, pays ${spotInfo(id).pays}${myBets[id] ? `, your bet ${fmt(myBets[id]!)}` : ''}`}>
+            <span className="bac-spot-name">{spotInfo(id).name}</span>
+            <span className="bac-spot-pays px-num">{spotInfo(id).pays}</span>
+            <span className="bac-spot-tags">{tagsOn(id)}</span>
+          </button>
         ))}
       </div>
-      <button className="btn primary" onClick={() => send({ t: 'bac_open' })}>{peel > 0.9 ? 'Show the table' : 'Flip them over'}</button>
-    </div>
+      {sideSpots.length > 0 && (
+        <div className="bac-sides">
+          {sideSpots.map(id => (
+            <button key={id} type="button" className={`bac-side ${spotResult(id)} ${myBets[id] ? 'on' : ''}`} onClick={() => add(id)}
+              disabled={!betting || !chipNow} aria-label={`${spotInfo(id).name}, pays ${spotInfo(id).pays}`}>
+              <span className="bac-side-name">{spotInfo(id).name}</span>
+              <span className="bac-side-pays px-num">{spotInfo(id).pays}</span>
+              {bac.seats.some(y => y.bets[id]) && <span className="bac-side-tags">{tagsOn(id)}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </Panel>
   );
-}
 
-/** Your bets and results under the table, or what the house made. */
-export function BacMine({ bac, you, send }: { bac: BacView; you: string; send: (m: ClientMsg) => void }) {
-  if (bac.myCards.player.length) return <Squeeze cards={bac.myCards.player} label="Player" send={send} />;
-  if (bac.myCards.banker.length) return <Squeeze cards={bac.myCards.banker} label="Banker" send={send} />;
-  if (bac.bankerId === you) {
-    return (
-      <div className="bj-mine">
-        <div className="my-hand-name">You're the house this round</div>
-        {bac.bankNet !== undefined && <div className={`bj-net-big ${bac.bankNet >= 0 ? 'up' : 'down'}`}>{signed(bac.bankNet)}</div>}
-      </div>
+  // ---------- your controls ----------
+  let mine: JSX.Element | null = null;
+  if (mySqueeze.length) {
+    mine = (
+      <Panel className="bac-mine">
+        <SqueezeStage key={`${s.handNo}-${mySqueeze.map(x => x.side).join()}`} sides={mySqueeze} send={send}
+          cardW={Math.min(wide ? 150 : 132, Math.floor(((wide ? 560 : Math.min(window.innerWidth, 560)) - 80) / 2))} points={points} />
+      </Panel>
     );
+  } else if (bac.step === 'draw' && bac.decider === s.you) {
+    mine = (
+      <Panel className="bac-mine bac-decide">
+        <div className="bac-mine-row">
+          <Button color="blue" block onClick={() => send({ t: 'bac_draw', draw: true })}>Draw</Button>
+          <Button color="red" block onClick={() => send({ t: 'bac_draw', draw: false })}>Stand</Button>
+        </div>
+      </Panel>
+    );
+  } else if (betting) {
+    mine = (
+      <Panel className="bac-mine">
+        <div className="bac-chips" role="radiogroup" aria-label="Chip size">
+          {sizes.map(v => (
+            <button key={v} type="button" role="radio" aria-checked={chipNow === v} className={`bac-chip-btn ${chipNow === v ? 'on' : ''}`}
+              onClick={() => setChip(v)} aria-label={`Chip ${fmt(v)}`}>
+              <Chip cents={v} size={40} />
+              <span className="px-num">{fmt(v)}</span>
+            </button>
+          ))}
+        </div>
+        <div className="bac-mine-row">
+          <Button color="panel" size="sm" onClick={undo} disabled={!myStake}>Undo</Button>
+          <Button color="yellow" block onClick={() => send({ t: 'bac_done' })}>
+            {myStake ? `Done · ${fmt(myStake)}` : 'Sit this one out'}
+          </Button>
+        </div>
+      </Panel>
+    );
+  } else if (amHouse) {
+    const onTable = bac.seats.reduce((t, y) => t + Object.values(y.bets).reduce((u, v) => u + (v ?? 0), 0), 0);
+    mine = (
+      <Inset className="bac-note">
+        {bac.step === 'done' && bac.bankNet !== undefined
+          ? <>You're the house · <span className={fmtNet(bac.bankNet).cls}>{fmtNet(bac.bankNet).text}</span> this coup</>
+          : <>You're the house · {fmt(onTable)} on the table</>}
+      </Inset>
+    );
+  } else if (me && me.chips === 0 && !(mySeat && myStake && bac.step !== 'done')) {
+    mine = <Button color="yellow" block onClick={() => send({ t: 'rebuy' })}>Rebuy {fmt(s.startingChips)}</Button>;
+  } else if (!mySeat) {
+    mine = <Inset className="bac-note">You're sitting out this coup. You're in from the next one.</Inset>;
+  } else if (bac.step === 'bet') {
+    mine = <Inset className="bac-note">{myStake ? `You're in for ${fmt(myStake)}. Waiting for the others…` : 'Sitting this one out.'}</Inset>;
+  } else if (bac.step === 'done' && mySeat.net !== undefined && myStake) {
+    const n = fmtNet(mySeat.net);
+    mine = <Inset className="bac-note">This coup: <span className={n.cls}>{n.text}</span></Inset>;
   }
-  const y = bac.seats.find(z => z.id === you);
-  if (!y) return <div className="bj-mine"><div className="my-hand-name">Not enough chips for this round</div></div>;
-  const spots = Object.entries(y.bets) as [BacSpot, number][];
-  if (y.placed && !spots.length) return <div className="bj-mine"><div className="my-hand-name">Sitting this one out</div></div>;
-  if (!y.placed) return <div className="bj-mine"><div className="my-hand-name">Place your bets</div></div>;
-  return (
-    <div className="bj-mine">
-      <div className="bj-sides">
-        {spots.map(([spot, amt]) => {
-          const r = y.results?.find(z => z.spot === spot);
+
+  // ---------- feed, results, road ----------
+  const feed = s.events.length > 0 && (
+    <Panel className="bac-feed">
+      <h2 className="px-label">Play by play</h2>
+      <ol className="bac-feed-list">
+        {s.events.map((e, i) => {
+          const lastOfWho = !s.events.slice(i + 1).some(x => x.who === e.who);
           return (
-            <span key={spot} className={`bj-side ${r ? (r.win > 0 ? 'up' : r.win < 0 ? 'down' : '') : ''}`}>
-              {spotName(spot)} {fmt(amt)}{r ? `: ${r.win > 0 ? `+${fmt(r.win)}` : r.win < 0 ? 'lost' : 'push'}` : ''}
-            </span>
+            <li key={i}>
+              <AvatarTile name={nameOf(e.who)} seat={seatNo(e.who)} size={20} house={e.who === bac.bankerId} />
+              <span>{eventText(e, youOr(e.who), e.who === bac.bankerId)}</span>
+              {lastOfWho && <FeedBubble talk={talk} playerId={e.who} />}
+            </li>
           );
         })}
-      </div>
-      {y.net !== undefined && <div className={`bj-net-big ${y.net >= 0 ? 'up' : 'down'}`}>{signed(y.net)}</div>}
-    </div>
+      </ol>
+    </Panel>
   );
-}
+  const results = bac.step === 'done' && (
+    <Panel className="bac-results">
+      <h2 className="px-label">This coup</h2>
+      <ResultsGrid rows={[
+        ...bac.seats.filter(y => y.net !== undefined && Object.keys(y.bets).length).map(y => ({ id: y.id, name: youOr(y.id), seat: seatNo(y.id), net: y.net! })),
+        { id: bac.bankerId, name: youOr(bac.bankerId), seat: seatNo(bac.bankerId), net: bac.bankNet ?? 0, house: true },
+      ]} />
+    </Panel>
+  );
+  const road = <Road cells={bac.road} />;
+  const bottom = bac.step === 'bet' && deadline ? (
+    <div className="bac-bottom">
+      <div className="bac-bottom-row"><span>Bets open for the next coup</span><Timer deadline={deadline} /></div>
+      <CountdownBar deadline={deadline} total={total} />
+    </div>
+  ) : null;
 
-export function BacBanner({ bac, seats, you }: { bac: BacView; seats: SeatView[]; you: string }) {
-  const name = (id: string) => (id === you ? 'You' : seats.find(x => x.id === id)?.name ?? '?');
-  const rows = bac.seats.filter(y => y.net !== undefined && Object.keys(y.bets).length).map(y => [y.id, y.net!] as const);
+  const header = (
+    <GameHeader title="Baccarat" subtitle={`${variant.name === 'Classic' ? '' : `${variant.name} · `}${amHouse ? "You're" : `${houseName} is`} the house · no commission`}
+      onBack={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }}
+      onChat={talk.toggle} unread={talk.unread} onReact={() => talk.setOpen(true)} />
+  );
+  const table = (
+    <>
+      {banner}
+      <Panel className="bac-hands">{hand('player')}{hand('banker')}</Panel>
+      {mine}
+      {spots}
+    </>
+  );
+  const chatDocked = wide && talk.open;
   return (
-    <div className="table-banner win bj-banner">
-      {[...rows, [bac.bankerId, bac.bankNet ?? 0] as const].map(([id, net]) => (
-        <span key={id} className={net > 0 ? 'up' : net < 0 ? 'down' : ''}>
-          {name(id)}{id === bac.bankerId ? ' (house)' : ''} {signed(net)}
-        </span>
-      ))}
-    </div>
+    <Swirl game="bac" className="bac-screen">
+      <div className={`bac-layout ${wide ? 'wide' : ''} ${chatDocked ? 'chat' : ''}`}>
+        <div className="bac-head">{header}</div>
+        <main className="bac-main">{table}</main>
+        <aside className="bac-aside">{results}{feed}{road}</aside>
+        {chatDocked && <div className="bac-chat"><TableTalk talk={talk} as="slideover" /></div>}
+        {bottom}
+      </div>
+      {!wide && <TableTalk talk={talk} as="sheet" />}
+      <ReactionLayer talk={talk} />
+    </Swirl>
   );
 }
 
-/** The betting layout: pick a chip size, tap spots to stack chips, then confirm. */
-export function BacActions({ s, bac, me, send }: { s: TableView; bac: BacView; me?: SeatView; send: (m: ClientMsg) => void }) {
-  const y = bac.seats.find(z => z.id === s.you);
-  const chips = me?.chips ?? 0;
-  const [chip, setChip] = useState(bac.min);
-  const [bets, setBets] = useState<Partial<Record<BacSpot, number>>>({});
-  useEffect(() => { setBets({}); setChip(bac.min); }, [s.handNo, bac.min]);
-  const status = (text: string) => <div className="actions"><div className="status">{text}</div></div>;
-  const nameOf = (id: string) => s.seats.find(x => x.id === id)?.name ?? '?';
-
-  if (me && chips === 0 && !(y && y.placed && bac.step !== 'done')) {
-    return <div className="actions"><button className="btn primary" onClick={() => send({ t: 'rebuy' })}>Rebuy {fmt(s.startingChips)}</button></div>;
+function eventText(e: RoundEvent, who: string, house: boolean) {
+  const spot = e.note && BAC_SPOTS.some(x => x.id === e.note) ? spotInfo(e.note as BacSpot).name : '';
+  switch (e.kind) {
+    case 'bet': return `${who} ${who === 'You' ? 'put' : 'puts'} ${fmt(e.amount ?? 0)} on ${spot}`;
+    case 'takedown': return `${who} ${who === 'You' ? 'take' : 'takes'} ${fmt(e.amount ?? 0)} off ${spot}`;
+    case 'done': return e.amount ? `${who} ${who === 'You' ? 'are' : 'is'} in for ${fmt(e.amount)}` : `${who} ${who === 'You' ? 'sit' : 'sits'} this one out`;
+    case 'squeeze': return `${who} ${who === 'You' ? 'squeeze' : 'squeezes'} the ${e.note === 'banker' ? 'Banker' : 'Player'} cards`;
+    case 'reveal': return `${who} ${who === 'You' ? 'turn' : 'turns'} the cards over`;
+    case 'draw': return house || e.note === 'banker' ? 'Banker draws' : `${who} ${who === 'You' ? 'draw' : 'draws'} on 5`;
+    case 'stand': return `${who} ${who === 'You' ? 'stand' : 'stands'} on 5`;
+    default: return `${who} ${e.kind}`;
   }
+}
 
-  if (bac.step === 'bet' && y && !y.placed) {
-    const open = openSpots(bac.rules);
-    const total = Object.values(bets).reduce((t, v) => t + (v ?? 0), 0);
-    const sizes = [...new Set([bac.min, bac.min * 2, bac.min * 5, bac.min * 10, bac.max].filter(v => v <= bac.max))];
-    const add = (spot: BacSpot) => setBets(b => {
-      const next = Math.min(bac.max, (b[spot] ?? 0) + chip);
-      if (total - (b[spot] ?? 0) + next > chips) return b;
-      return { ...b, [spot]: next };
-    });
-    const main = open.filter(x => x === 'player' || x === 'tie' || x === 'banker');
-    const sides = open.filter(x => !(main as BacSpot[]).includes(x));
-    const spotBtn = (id: BacSpot, big: boolean) => {
-      const info = BAC_SPOTS.find(x => x.id === id)!;
-      return (
-        <button key={id} className={`bac-spot ${id} ${big ? 'big' : ''} ${bets[id] ? 'on' : ''}`} onClick={() => add(id)}>
-          <strong>{info.name}</strong>
-          <small>{info.pays}</small>
-          {bets[id] ? <span className="bac-chip">{fmt(bets[id]!)}</span> : null}
-        </button>
-      );
-    };
-    return (
-      <div className="actions raise-panel bac-board">
-        <div className="row quick">
-          {sizes.map(v => <button key={v} className={`chip-btn ${chip === v ? 'on' : ''}`} onClick={() => setChip(v)}>{fmt(v)}</button>)}
-        </div>
-        <div className="bac-main">{main.map(id => spotBtn(id, true))}</div>
-        {sides.length > 0 && <div className="bac-sides">{sides.map(id => spotBtn(id, false))}</div>}
-        <div className="row">
-          <button className="btn" onClick={() => (total ? setBets({}) : send({ t: 'bac_bet', bets: {} }))}>{total ? 'Clear' : 'Sit out'}</button>
-          <button className="btn primary" style={{ flex: 2 }} disabled={!total} onClick={() => send({ t: 'bac_bet', bets })}>
-            {total ? `Bet ${fmt(total)}` : 'Tap a spot to bet'}
-          </button>
-        </div>
+/** Bead road: the last 64 coups, 6 rows, filled column by column, with P/B/T counts. */
+function Road({ cells }: { cells: BacRoadCell[] }) {
+  const last = cells.slice(-ROAD_CELLS);
+  const cols = Math.ceil(ROAD_CELLS / ROAD_ROWS);
+  const count = (w: BacRoadCell['w']) => last.filter(c => c.w === w).length;
+  const blanks = cols * ROAD_ROWS - last.length;
+  return (
+    <Panel className="bac-road-panel">
+      <div className="bac-road-head">
+        <h2 className="px-label">Road</h2>
+        <span className="bac-road-count P">P {count('P')}</span>
+        <span className="bac-road-count B">B {count('B')}</span>
+        <span className="bac-road-count T">T {count('T')}</span>
       </div>
-    );
-  }
-
-  if (bac.step === 'draw' && bac.decider === s.you) {
-    return (
-      <div className="actions">
-        <div className="status">Player has 5. Your call: draw a third card or stand?</div>
-        <div className="row">
-          <button className="btn call" onClick={() => send({ t: 'bac_draw', draw: true })}>Draw</button>
-          <button className="btn fold" onClick={() => send({ t: 'bac_draw', draw: false })}>Stand</button>
-        </div>
+      <div className="bac-road" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }} aria-label={`Last ${last.length} coups: Player ${count('P')}, Banker ${count('B')}, Tie ${count('T')}`}>
+        {last.map((c, i) => (
+          <span key={i} className={`bac-bead ${c.w}`} title={`${c.w === 'P' ? 'Player' : c.w === 'B' ? 'Banker' : 'Tie'} ${c.n}`}>
+            <span className="px-num">{c.n}</span>
+            {c.pp && <i className="pp" />}
+            {c.bp && <i className="bp" />}
+          </span>
+        ))}
+        {Array.from({ length: blanks }, (_, i) => <span key={`e${i}`} className="bac-bead empty" />)}
       </div>
-    );
-  }
-
-  if (bac.step === 'bet') {
-    const waiting = bac.seats.filter(z => !z.placed).map(z => nameOf(z.id));
-    return status(waiting.length ? `Waiting for bets: ${waiting.join(', ')}…` : 'Dealing…');
-  }
-  if (bac.step === 'squeeze') {
-    const who = [bac.squeeze.player && !bac.squeeze.playerOpen && nameOf(bac.squeeze.player), bac.squeeze.banker && !bac.squeeze.bankerOpen && nameOf(bac.squeeze.banker)].filter(Boolean);
-    return status(who.length ? `${[...new Set(who)].join(' and ')} squeezing…` : 'Turning the cards…');
-  }
-  if (bac.step === 'draw') return status(`${nameOf(bac.decider ?? '')} is deciding on 5…`);
-  if (bac.step === 'deal') return status('Drawing…');
-  return status(s.log[s.log.length - 1] ?? '');
+    </Panel>
+  );
 }
