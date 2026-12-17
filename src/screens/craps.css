@@ -58,7 +58,7 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--card) 55%, transparent);
   color: var(--text); cursor: pointer; font: inherit;
 }
-.cx-spot-btn:disabled { cursor: default; opacity: 0.75; }
+.cx-spot-btn:disabled { cursor: default; box-shadow: 0 0 0 2px color-mix(in srgb, var(--card) 25%, transparent); } /* dimmed ring, text stays full contrast */
 .cx-spot-btn:not(:disabled):active { transform: translateY(2px); }
 .cx-spot-btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
 .cx-spot.mine .cx-spot-btn { background: color-mix(in srgb, var(--yellow) 18%, transparent); }
@@ -68,6 +68,7 @@
 .cx-spot.come .cx-spot-btn { background: color-mix(in srgb, var(--blue) 55%, transparent); }
 .cx-spot.pass .cx-spot-btn { background: var(--yellow); color: var(--ink); min-height: 52px; }
 .cx-spot.pass .cx-spot-sub { color: var(--ink); }
+.cx-spot.pass .cx-spot-btn:disabled { background: color-mix(in srgb, var(--yellow) 70%, var(--ink)); }
 .cx-spot.dont .cx-spot-btn { background: color-mix(in srgb, var(--ink) 55%, transparent); }
 .cx-spot.prop .cx-spot-label { color: var(--orange); }
 .cx-spot.odds .cx-spot-btn { box-shadow: 0 0 0 2px var(--blue); }

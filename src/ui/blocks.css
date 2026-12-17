@@ -212,7 +212,7 @@ input.px-inset:focus-visible { box-shadow: var(--ring), 0 0 0 6px var(--yellow);
   font-family: var(--font-num);
   overflow: hidden;
 }
-.px-card--red { color: var(--card-red); }
+.px-card--red { color: var(--card-rank-red); }
 .px-card-rank { line-height: 0.85; }
 .px-card-suit { margin-top: calc(var(--w) * 0.04); }
 .px-card-suit .p-x { fill: currentColor; }
