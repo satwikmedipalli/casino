@@ -171,7 +171,7 @@ export class CrapsRound {
     this.step = 'bet';
     const shooter = this.host.player(this.shooterId);
     // A bot shooter waits out the window too, so everyone gets the full 30s to bet.
-    const ms = shooter?.bot || (shooter?.connected && !shooter.leaving) ? BET_MS : 8_000;
+    const ms = shooter?.bot || (shooter?.connected && !shooter.leaving) ? this.host.turnMs ?? BET_MS : 8_000;
     this.host.timed(ms, () => { if (this.step === 'bet') this.roll(this.shooterId); });
     if (this.seats.some(y => this.host.player(y.id)?.bot)) this.host.bot(() => this.botsBet());
   }
@@ -240,14 +240,15 @@ export class CrapsRound {
     this.dice = d;
     this.rollNo++;
     this.step = 'rolling';
-    this.feed({ who: id, kind: 'roll', note: `${d[0]}-${d[1]} · ${d[0] + d[1]}` }); // no amount: amounts are chips
-    this.feedStale = true;
     this.host.schedule(ROLL_MS, () => this.land(d));
   }
 
   /** The dice land: settle every bet on the table against them. */
   private land(d: [number, number]) {
     const t = d[0] + d[1];
+    // Fed when the dice land, so the feed never gives the roll away while they tumble. No amount: amounts are chips.
+    this.feed({ who: this.shooterId, kind: 'roll', note: `${d[0]}-${d[1]} · ${t}` });
+    this.feedStale = true;
     const point = this.point;
     const house = this.host.player(this.bankerId)!;
     const wins: CrapsWin[] = [];

@@ -81,17 +81,18 @@ test('craps: the feed lists bets and take-downs since the last roll, then the ro
   room.crapsBet(b.id, 'field', 20);
   room.crapsRemove(b.id, 'field');
   room.crapsRoll(a.id);
+  assert.deepEqual(room.events.map(e => e.kind), ['bet', 'bet', 'takedown'], 'the roll is not fed while the dice tumble');
+  room.runTimer();
   assert.deepEqual(room.events.map(e => [e.who, e.kind, e.amount, e.note]), [
     [a.id, 'bet', 10, 'Pass line'],
     [b.id, 'bet', 20, 'Field'],
     [b.id, 'takedown', 20, 'Field'],
     [a.id, 'roll', undefined, '4-4 · 8'],
   ]);
-  room.runTimer();
   assert.equal(room.events.length, 4, 'the roll stays in the feed after the dice land');
   room.crapsBet(b.id, 'place6', 12);
   assert.deepEqual(room.events.map(e => e.kind), ['bet'], 'the first bet after a roll starts a new feed');
-  room.runTimer(); // auto-roll at the deadline is fed too
+  room.runTimer(); room.runTimer(); // auto-roll at the deadline, then the dice land: fed too
   assert.deepEqual(room.events.map(e => e.kind), ['bet', 'roll']);
   assert.equal(room.events[1].who, a.id, 'the auto-roll is the shooter\'s');
   room.dispose();
