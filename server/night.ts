@@ -34,6 +34,20 @@ export class NightStats extends SessionStats {
   }
 }
 
+/**
+ * Ids whose best hand was set in hand `handNo` and is now the night's best (same rule as the
+ * Best hand award: highest score, a tie goes to the earlier hand). Players tied within this hand all count.
+ */
+export function bestTonight(stats: SessionStats, handNo: number): string[] {
+  let top: { score: number; handNo: number } | null = null;
+  for (const s of stats.players.values()) {
+    const b = s.best;
+    if (b && (!top || b.score > top.score || (b.score === top.score && b.handNo < top.handNo))) top = { score: b.score, handNo: b.handNo };
+  }
+  if (!top || top.handNo !== handNo) return [];
+  return [...stats.players.values()].filter(s => s.best?.handNo === handNo && s.best.score === top!.score).map(s => s.id);
+}
+
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 /**

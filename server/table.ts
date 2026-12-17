@@ -11,7 +11,7 @@ import { SessionStats } from './session';
 import type { PlayerFacts, RoundFacts, RoundResultInput, RoundWinnerInput } from './session';
 import type { HandScore } from './evaluate';
 import type { NightSummary } from '../shared/types';
-import { NightStats, buildSummary } from './night';
+import { NightStats, bestTonight, buildSummary } from './night';
 
 const TURN_MS = 40_000;
 const AWAY_TURN_MS = 10_000;
@@ -393,6 +393,7 @@ export class Room {
       nets: { ...r.nets },
       big: [...big],
       ...(r.foldWin ? { foldWin: true } : {}),
+      ...(r.pots ? { pots: r.pots } : {}),
     };
     this.stats.roundPlayed(r.played ?? Object.keys(r.nets));
     for (const [id, f] of Object.entries(r.facts)) {
@@ -400,6 +401,8 @@ export class Room {
         this.stats.bestHand(id, { score: f.highScore, name: f.highName ?? '', cards: f.highCards ?? [], handNo: this.handNo });
       }
     }
+    const tonight = bestTonight(this.stats, this.handNo);
+    if (tonight.length) this.lastResult.bestTonight = tonight;
     this.postChat(null, { text: this.resultLine(r), system: true });
     this.checkSecrets(r);
   }
@@ -1551,6 +1554,8 @@ export class Room {
     const winnings = new Map<string, number>();
     const byPart = new Map<string, number[]>(); // what each player won from each half
     const why = new Map<string, Set<string>>();
+    const potsWon = new Map<string, { label: string; amount: number }[]>(); // B5: per winner, per pot
+    let potNo = 0;
     let prev = 0;
     for (const level of levels) {
       let amount = 0;
@@ -1567,6 +1572,8 @@ export class Room {
         this.player(x.id)!.chips += amount;
         continue;
       }
+      const potLabel = potNo === 0 ? 'Pot' : potNo === 1 ? 'Side pot' : `Side pot ${potNo}`;
+      potNo++;
       // Split games pay half to each hand; the odd cent goes to the first half.
       const shares = kind ? [Math.ceil(amount / 2), Math.floor(amount / 2)] : [amount];
       shares.forEach((share, part) => {
@@ -1582,6 +1589,11 @@ export class Room {
           winnings.set(id, (winnings.get(id) ?? 0) + add);
           if (!byPart.has(id)) byPart.set(id, [0, 0]);
           byPart.get(id)![part] += add;
+          if (add > 0) {
+            const mine = potsWon.get(id) ?? potsWon.set(id, []).get(id)!;
+            const row = mine.find(p => p.label === potLabel);
+            if (row) row.amount += add; else mine.push({ label: potLabel, amount: add });
+          }
           const x = h.hp.get(id)!;
           if (!why.has(id)) why.set(id, new Set());
           why.get(id)!.add(kind ? x.names![part] : x.handName!);
@@ -1621,7 +1633,7 @@ export class Room {
       facts[x.id] = f;
       nets[x.id] = x.won + (x.refund ?? 0) - x.total;
     }
-    this.recordResult({ game: h.game, winners, nets, facts });
+    this.recordResult({ game: h.game, winners, nets, facts, pots: Object.fromEntries(potsWon) });
     this.botReact(false);
     this.schedule(SHOWDOWN_MS, () => this.nextHand());
   }
@@ -1648,7 +1660,7 @@ export class Room {
       facts[x.id] = { won: x.won, holeCards: [...x.hole], showdown: false };
       nets[x.id] = x.won + (x.refund ?? 0) - x.total;
     }
-    this.recordResult({ game: h.game, winners: [{ id: w.id, amount: total }], nets, facts, foldWin: true });
+    this.recordResult({ game: h.game, winners: [{ id: w.id, amount: total }], nets, facts, foldWin: true, pots: { [w.id]: [{ label: 'Pot', amount: total }] } });
     this.botReact(true);
     this.schedule(FOLD_WIN_MS, () => this.nextHand());
   }
