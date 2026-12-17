@@ -19,7 +19,7 @@ import { useReducedMotion } from '../../ui/motion';
 import { WinToast } from '../../phone/screens/Toast';
 import { SittingOutNote } from '../../phone/screens/SittingOutNote';
 import { SecretBanner } from '../../phone/components/SecretBanner';
-import { useBlackjackSounds } from '../../phone/screens/Blackjack';
+import { useBlackjackSounds } from '../../common/blackjack';
 import { useBaccaratSounds } from '../../common/baccarat';
 import { useCrapsSounds } from '../../phone/screens/Craps';
 import { ReactionLayer } from '../../TableTalk';

@@ -1,0 +1,164 @@
+// Blackjack client helpers shared by the web (src/web/screens/Blackjack.tsx) and phone (src/phone/screens/Blackjack.tsx) screens.
+import { useEffect, useRef, useState } from 'react';
+import { BJ_SIDES, fmt } from '../../shared/types';
+import type { BJHandView, BJSeatView, BJSide, BJView, ClientMsg, RoundEvent, TableView } from '../../shared/types';
+import { sfx } from '../sound';
+import { fmtNet } from '../ui/format';
+import { chipSizes } from './chips';
+
+function cardCount(bj: BJView) {
+  return bj.dealer.filter(Boolean).length + bj.players.reduce((t, y) => t + y.hands.reduce((u, h) => u + h.cards.length, 0), 0);
+}
+
+/** Card sounds as cards hit the table, and a chime when it's your move. */
+export function useBlackjackSounds(bj: BJView | null, you: string) {
+  const prev = useRef<BJView | null>(null);
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = bj;
+    if (!bj || !before) return;
+    const added = cardCount(bj) - cardCount(before);
+    if (added > 0) sfx.flip(Math.min(added, 4));
+    if (bj.active?.id === you && (before.active?.id !== you || before.active.hand !== bj.active.hand)) sfx.turn();
+    if (bj.step === 'done' && before.step !== 'done') {
+      const mine = bj.bankerId === you ? bj.bankNet : bj.players.find(y => y.id === you)?.net;
+      if ((mine ?? 0) > 0) setTimeout(() => sfx.win(), 400);
+    }
+  }, [bj]);
+}
+
+/** "7/17" while an Ace can still count either way and the hand is still open. */
+export function totalLabel(h: BJHandView) {
+  return h.soft && h.total < 21 && !h.done ? `${h.total - 10}/${h.total}` : `${h.total}`;
+}
+
+export type Status = 'betting' | 'out' | 'waiting' | 'playing' | 'next' | 'stood' | 'bust' | 'blackjack' | 'surrendered' | 'done';
+export const STATUS_LABEL: Record<Status, string> = {
+  betting: 'betting', out: 'sits out', waiting: 'ready', playing: 'playing', next: 'next',
+  stood: 'stood', bust: 'bust', blackjack: 'blackjack', surrendered: 'surrendered', done: '',
+};
+
+/** Who plays after the active seat: the first later seat with a hand still open. */
+export function nextUp(bj: BJView): string | null {
+  if (bj.step !== 'play' || !bj.active) return null;
+  const i = bj.players.findIndex(y => y.id === bj.active!.id);
+  for (const y of bj.players.slice(i + 1)) if (y.hands.some(h => !h.done && h.total < 21)) return y.id;
+  return null;
+}
+
+export function statusOf(bj: BJView, y: BJSeatView, next: string | null): Status {
+  if (y.bet === null) return 'betting';
+  if (y.bet === 0) return 'out';
+  if (bj.step === 'done') return 'done';
+  if (bj.active?.id === y.id) return 'playing';
+  if (next === y.id) return 'next';
+  const hands = y.hands.filter(h => h.cards.length);
+  if (!hands.length) return 'waiting';
+  // Still to play this round (SPEC statuses: stood, bust, next, playing, blackjack).
+  if (hands.every(h => h.total > 21)) return 'bust';
+  if (hands.length === 1 && y.hands.length === 1 && hands[0].cards.length === 2 && hands[0].total === 21) return 'blackjack';
+  if (bj.step === 'play' && hands.some(h => !h.done)) return 'next';
+  return 'stood';
+}
+
+export const SIDE_SHORT: Record<BJSide, string> = { pp: 'Pairs', t213: '21+3', buster: 'Buster' };
+
+/** "21+3 · 0.20 live", "Pairs lost", "Buster +2.00". `short` drops " · " and " live" (web player boxes). */
+export function sideLines(bj: BJView, y: BJSeatView, short = false): { key: string; text: string; cls: string; cents: number }[] {
+  return (Object.keys(y.sides) as BJSide[]).map(id => {
+    const stake = y.sides[id]!;
+    const r = y.sideResults.find(z => z.id === id);
+    if (!r) return { key: id, text: short ? `${SIDE_SHORT[id]} ${fmt(stake)}` : `${SIDE_SHORT[id]} · ${fmt(stake)}${bj.step === 'done' ? '' : ' live'}`, cls: '', cents: stake };
+    if (r.win > 0) return { key: id, text: `${SIDE_SHORT[id]} +${fmt(r.win)}`, cls: 'px-gain', cents: stake };
+    return { key: id, text: `${SIDE_SHORT[id]} lost`, cls: 'px-loss', cents: stake };
+  });
+}
+
+export const RESULT = { blackjack: 'Blackjack', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust', surrender: 'Surrendered' } as const;
+
+/** Everything a seat has in front of it this round: hands, side bets and insurance. */
+export function seatStake(y: BJSeatView): number {
+  const main = y.hands.reduce((t, h) => t + h.bet, 0) || (y.bet ?? 0);
+  return main + Object.values(y.sides).reduce((t, v) => t + (v ?? 0), 0) + (y.insurance ?? 0);
+}
+
+/** The feed line after the name. `you` picks the verb form for "You" (You draw, You stand). */
+export function eventText(e: RoundEvent, bank: boolean, you: boolean): string {
+  const amt = e.amount ? fmt(e.amount) : '';
+  switch (e.kind) {
+    case 'bet': return `bet ${amt}${e.note ? ` (${e.note})` : ''}`;
+    case 'insure': return `took insurance ${amt}`;
+    case 'hit': return bank ? `${you ? 'draw' : 'draws'} · ${e.note}` : `hit · ${e.note}`;
+    case 'stand': return `${bank ? (you ? 'stand' : 'stands') : 'stood'} on ${e.note}`;
+    case 'double': return e.note?.startsWith('free') ? `free double · ${e.note.slice(7)}` : `doubled ${amt} · ${e.note}`;
+    case 'split': return e.note === 'free' ? 'free split' : `split ${amt}`;
+    case 'surrender': return 'surrendered';
+    case 'bust': return `bust · ${e.note}`;
+    case 'blackjack': return 'blackjack!';
+    case 'reveal': return `${you ? 'turn' : 'turns'} over · ${e.note}`;
+    default: return e.kind;
+  }
+}
+
+export function variantLabel(bj: BJView): string {
+  return bj.rules.variant === 'freebet' ? 'Free Bet · 22 pushes' : `Classic · 3 to 2${bj.rules.h17 ? ' · hits soft 17' : ''}`;
+}
+
+/** Everything both screens derive from the table each render. */
+export function useBlackjackView(s: TableView, bj: BJView) {
+  const seatOf = (id: string) => Math.max(0, s.seats.findIndex(x => x.id === id));
+  const nameOf = (id: string) => s.seats.find(x => x.id === id)?.name ?? '?';
+  const me = s.seats.find(x => x.id === s.you);
+  const chips = me?.chips ?? 0;
+  const iAmBank = bj.bankerId === s.you;
+  const y = bj.players.find(z => z.id === s.you);
+  const next = nextUp(bj);
+  const myBet = bj.step === 'bet' && y?.bet === null;
+  const myInsurance = bj.step === 'insurance' && y?.insurance === null;
+  const myTurn = bj.step === 'play' && bj.active?.id === s.you;
+
+  // The banner: what the table is waiting on, and whose move it is.
+  const waitingBets = bj.players.filter(z => z.bet === null);
+  let title = '';
+  let detail = '';
+  if (bj.step === 'bet') {
+    title = myBet ? 'Place your bet' : 'Bets open';
+    detail = waitingBets.length ? `Waiting for ${waitingBets.map(z => (z.id === s.you ? 'you' : nameOf(z.id))).join(', ')}` : 'Dealing';
+  } else if (bj.step === 'insurance') {
+    title = 'Insurance';
+    detail = 'The bank shows an Ace · insurance pays 2 to 1';
+  } else if (bj.step === 'play' && bj.active) {
+    const hands = y?.hands.length ?? 0;
+    title = myTurn ? 'Your turn' : `${nameOf(bj.active.id)}'s turn`;
+    detail = myTurn && hands > 1 ? `Hand ${bj.active.hand + 1} of ${hands}` : !myTurn && next === s.you ? "You're next" : '';
+  } else if (bj.step === 'bank') {
+    title = iAmBank ? 'You draw' : 'The bank draws';
+    detail = 'Draws to 16, stands on 17';
+  } else {
+    title = 'Round over';
+    detail = iAmBank && bj.bankNet !== undefined ? `Your net ${fmtNet(bj.bankNet).text}` : y?.net !== undefined ? `Your net ${fmtNet(y.net).text}` : '';
+  }
+  return { seatOf, nameOf, me, chips, iAmBank, y, next, myBet, myInsurance, myTurn, title, detail, mine: myBet || myInsurance || myTurn };
+}
+
+/** Bet size + side-bet picks while betting. A side bet is the table min (the server allows min up to your main bet). */
+export function useBetPick(s: TableView, bj: BJView, chips: number, send: (m: ClientMsg) => void) {
+  const sizes = chipSizes(bj.min, bj.max, chips);
+  const [amount, setAmount] = useState(sizes[0] ?? bj.min);
+  const [sideOn, setSideOn] = useState<Partial<Record<BJSide, 0 | 1>>>({});
+  useEffect(() => setAmount(sizes[0] ?? bj.min), [s.handNo, bj.min]);
+  const onSides = BJ_SIDES.filter(x => bj.rules.sides[x.id]);
+  const sides: Partial<Record<BJSide, number>> = {};
+  for (const x of onSides) if (sideOn[x.id]) sides[x.id] = bj.min;
+  const sideTotal = Object.values(sides).reduce((t, v) => t + (v ?? 0), 0);
+  const bet = sizes.includes(amount) ? amount : sizes[0];
+  const short = bet + sideTotal > chips;
+  return {
+    sizes, bet, setAmount, onSides, sideOn, short, total: bet + sideTotal,
+    setSide: (id: BJSide, v: 0 | 1) => setSideOn(o => ({ ...o, [id]: v })),
+    place: () => send({ t: 'bj_bet', amount: bet, sides }),
+    sitOut: () => send({ t: 'bj_bet', amount: 0 }),
+  };
+}
+
+export const bjAct = (send: (m: ClientMsg) => void, action: 'hit' | 'stand' | 'double' | 'split' | 'surrender') => send({ t: 'bj_act', action });
