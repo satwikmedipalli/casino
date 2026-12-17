@@ -49,7 +49,7 @@ function totalLabel(h: BJHandView) {
 
 type Status = 'betting' | 'out' | 'waiting' | 'playing' | 'next' | 'stood' | 'bust' | 'blackjack' | 'surrendered' | 'done';
 const STATUS_LABEL: Record<Status, string> = {
-  betting: 'betting', out: 'sits out', waiting: 'waiting', playing: 'playing', next: 'next',
+  betting: 'betting', out: 'sits out', waiting: 'ready', playing: 'playing', next: 'next',
   stood: 'stood', bust: 'bust', blackjack: 'blackjack', surrendered: 'surrendered', done: '',
 };
 
@@ -69,9 +69,10 @@ function statusOf(bj: BJView, y: BJSeatView, next: string | null): Status {
   if (next === y.id) return 'next';
   const hands = y.hands.filter(h => h.cards.length);
   if (!hands.length) return 'waiting';
+  // Still to play this round (SPEC statuses: stood, bust, next, playing, blackjack).
   if (hands.every(h => h.total > 21)) return 'bust';
   if (hands.length === 1 && y.hands.length === 1 && hands[0].cards.length === 2 && hands[0].total === 21) return 'blackjack';
-  if (bj.step === 'play' && hands.some(h => !h.done)) return 'waiting';
+  if (bj.step === 'play' && hands.some(h => !h.done)) return 'next';
   return 'stood';
 }
 
@@ -101,7 +102,7 @@ function BankPanel({ s, bj, name, seat, talk }: { s: TableView; bj: BJView; name
   return (
     <Inset className={`bjp-bank ${mine ? 'bjp-bank--me' : ''}`} aria-label="The bank">
       <div className="bjp-bank-who">
-        <AvatarTile name={name} seat={seat} size={32} house />
+        <AvatarTile name={name} seat={seat} size={24} house />
         <span className="px-label bjp-bank-name">{mine ? "You're the bank" : `${name} is the bank`}</span>
         {bj.botBank && <span className="bjp-tag">bot</span>}
         <FeedBubble talk={talk} playerId={bj.bankerId} />
@@ -109,7 +110,7 @@ function BankPanel({ s, bj, name, seat, talk }: { s: TableView; bj: BJView; name
       <div className="bjp-bank-cards">
         {bj.dealer.length === 0
           ? <span className="bjp-muted">Waiting for bets</span>
-          : bj.dealer.map((c, i) => <CardView key={`${i}-${c ?? 'down'}`} card={c} width={52} seed={`bank-${s.handNo}-${i}`} />)}
+          : bj.dealer.map((c, i) => <CardView key={`${i}-${c ?? 'down'}`} card={c} width={44} seed={`bank-${s.handNo}-${i}`} />)}
         {tag && <span className={`bjp-total-badge ${bust ? 'bust' : ''}`}>{tag}</span>}
       </div>
       {(mine || settled) && (
@@ -142,8 +143,10 @@ function FriendSpot({ bj, y, name, seat, status }: { bj: BJView; y: BJSeatView; 
           </span>
         ))}
       </div>
-      {hands.length > 0 && <span className="px-num bjp-friend-total">{totals}</span>}
-      {STATUS_LABEL[status] && <span className={`bjp-status bjp-status--${status}`}>{STATUS_LABEL[status]}</span>}
+      <div className="bjp-friend-line">
+        {hands.length > 0 && <span className="px-num bjp-friend-total">{totals}</span>}
+        {STATUS_LABEL[status] && <span className={`bjp-status bjp-status--${status}`}>{STATUS_LABEL[status]}</span>}
+      </div>
       {status === 'done' && y.net !== undefined
         ? <span className={`px-num bjp-friend-money ${fmtNet(y.net).cls}`}>{fmtNet(y.net).text}</span>
         : bet > 0 && <span className="px-num bjp-friend-money">bet {fmt(bet)}</span>}
@@ -180,7 +183,7 @@ function YourSpot({ s, bj, y, deadline }: { s: TableView; bj: BJView; y: BJSeatV
       {h && (
         <div className="bjp-you-hand">
           <div className="bjp-you-cards">
-            {h.cards.map((c, i) => <CardView key={`${i}-${c}`} card={c} width={68} ring style={{ marginLeft: i ? -14 : 0 }} />)}
+            {h.cards.map((c, i) => <CardView key={`${i}-${c}`} card={c} width={56} ring style={{ marginLeft: i ? -12 : 0 }} />)}
           </div>
           <span className={`bjp-total-badge big ${h.total > 21 ? 'bust' : ''}`}>{h.total > 21 ? `bust ${h.total}` : totalLabel(h)}</span>
         </div>
@@ -247,13 +250,13 @@ function PlayControls({ bj, send }: { bj: BJView; send: (m: ClientMsg) => void }
   const act = (action: 'hit' | 'stand' | 'double' | 'split' | 'surrender') => send({ t: 'bj_act', action });
   return (
     <div className="bjp-actions">
-      <div className="bjp-row">
+      <div className="bjp-row bjp-play-row">
         <Button color="blue" className="bjp-grow" onClick={() => act('hit')}>Hit</Button>
         <Button color="red" className="bjp-grow" onClick={() => act('stand')}>Stand</Button>
+        <Button color={bj.freeDouble ? 'yellow' : 'orange'} className="bjp-grow" disabled={!bj.canDouble} onClick={() => act('double')}>
+          {bj.freeDouble ? 'Free double' : 'Double'}
+        </Button>
       </div>
-      <Button color={bj.freeDouble ? 'yellow' : 'orange'} block disabled={!bj.canDouble} onClick={() => act('double')}>
-        {bj.freeDouble ? 'Free double' : 'Double'}
-      </Button>
       <div className="bjp-links">
         <button type="button" className="bjp-link" disabled={!bj.canSplit} onClick={() => act('split')}>{bj.freeSplit ? 'Free split' : 'Split'}</button>
         {bj.rules.surrender && <button type="button" className="bjp-link" disabled={!bj.canSurrender} onClick={() => act('surrender')}>Surrender</button>}
@@ -264,19 +267,20 @@ function PlayControls({ bj, send }: { bj: BJView; send: (m: ClientMsg) => void }
 
 // ---------- feed and last round ----------
 
-function eventText(e: RoundEvent, bank: boolean): string {
+/** The feed line after the name. `you` picks the verb form for "You" (You draw, You stand). */
+function eventText(e: RoundEvent, bank: boolean, you: boolean): string {
   const amt = e.amount ? fmt(e.amount) : '';
   switch (e.kind) {
     case 'bet': return `bet ${amt}${e.note ? ` (${e.note})` : ''}`;
     case 'insure': return `took insurance ${amt}`;
-    case 'hit': return bank ? `draws · ${e.note}` : `hit · ${e.note}`;
-    case 'stand': return `${bank ? 'stands' : 'stood'} on ${e.note}`;
+    case 'hit': return bank ? `${you ? 'draw' : 'draws'} · ${e.note}` : `hit · ${e.note}`;
+    case 'stand': return `${bank ? (you ? 'stand' : 'stands') : 'stood'} on ${e.note}`;
     case 'double': return e.note?.startsWith('free') ? `free double · ${e.note.slice(7)}` : `doubled ${amt} · ${e.note}`;
     case 'split': return e.note === 'free' ? 'free split' : `split ${amt}`;
     case 'surrender': return 'surrendered';
     case 'bust': return `bust · ${e.note}`;
     case 'blackjack': return 'blackjack!';
-    case 'reveal': return `turns over · ${e.note}`;
+    case 'reveal': return `${you ? 'turn' : 'turns'} over · ${e.note}`;
     default: return e.kind;
   }
 }
@@ -297,7 +301,7 @@ function Feed({ s, bj, talk, nameOf, seatOf }: { s: TableView; bj: BJView; talk:
           return (
             <li key={i} className="bjp-feed-line">
               <AvatarTile name={nameOf(e.who)} seat={seatOf(e.who)} size={16} house={bank} />
-              <span><b>{e.who === s.you ? 'You' : bank ? `${nameOf(e.who)} (bank)` : nameOf(e.who)}</b> <span className={cls}>{eventText(e, bank)}</span></span>
+              <span><b>{e.who === s.you ? 'You' : bank ? `${nameOf(e.who)} (bank)` : nameOf(e.who)}</b> <span className={cls}>{eventText(e, bank, e.who === s.you)}</span></span>
               {lastOf.get(e.who) === i && <FeedBubble talk={talk} playerId={e.who} />}
             </li>
           );
@@ -374,7 +378,7 @@ export function BlackjackScreen({ s, bj, send, talk, deadline, onLeave }: {
   const timed = deadline !== undefined && (bj.step === 'bet' || bj.step === 'insurance' || bj.step === 'play');
 
   const header = (
-    <GameHeader title="Blackjack" subtitle={`${variant} · ${fmt(bj.min)}–${fmt(bj.max)}`}
+    <GameHeader title="Blackjack" subtitle={<>{variant} · <span className="bjp-nowrap">{fmt(bj.min)}–{fmt(bj.max)}</span></>}
       onChat={talk.toggle} unread={talk.unread} onReact={() => talk.setOpen(true)}>
       <IconButton icon="close" label="Leave table" onClick={onLeave} />
     </GameHeader>
@@ -382,7 +386,7 @@ export function BlackjackScreen({ s, bj, send, talk, deadline, onLeave }: {
 
   const table = (
     <div className="bjp-table">
-      <BankPanel s={s} bj={bj} name={iAmBank ? 'You' : nameOf(bj.bankerId)} seat={seatOf(bj.bankerId)} talk={talk} />
+      <BankPanel s={s} bj={bj} name={nameOf(bj.bankerId)} seat={seatOf(bj.bankerId)} talk={talk} />
       {friends.length > 0 && (
         <div className={`bjp-friends ${friends.length > 3 ? 'bjp-friends--scroll' : ''}`} role="list" aria-label="Players">
           {friends.map(z => <FriendSpot key={z.id} bj={bj} y={z} name={nameOf(z.id)} seat={seatOf(z.id)} status={statusOf(bj, z, next)} />)}
