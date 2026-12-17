@@ -171,10 +171,11 @@
 .pk-split-group { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .pk-split-label { margin-top: 6px; color: var(--text); }
 .pk-row > .pk-swap { min-height: 52px; }
-.pk-raise .pk-row > .px-btn:first-child { flex: none; padding-left: 10px; padding-right: 10px; }
+.pk-raise .pk-row > .px-btn:first-child { flex: none; padding-left: 8px; padding-right: 8px; }
 .pk-raise-row { align-items: center; }
-.pk-raise .pk-raise-row > input.pk-range { flex: 1 1 0; min-width: 64px; width: auto; }
-.pk-raise-go { flex: none; padding-left: 10px; padding-right: 10px; white-space: nowrap; }
+.pk-raise .pk-raise-row > input.pk-range { flex: 1 1 0; min-width: 48px; width: auto; }
+/* Never wider than the row: a long amount wraps to a second line instead of overflowing. */
+.pk-raise-go { flex: 0 1 auto; min-width: 0; padding-left: 8px; padding-right: 8px; line-height: 1.1; }
 .pk-row > .pk-status { display: flex; align-items: center; justify-content: center; }
 .pk-cards--group { flex-wrap: nowrap; padding-top: 10px; }
 
