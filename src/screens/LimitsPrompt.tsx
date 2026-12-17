@@ -4,7 +4,7 @@ import type { ClientMsg, TableView } from '../../shared/types';
 import { Button } from '../ui/Button';
 import { CountdownBar, Timer } from '../ui/Countdown';
 import { BottomSheet } from '../ui/Sheet';
-import { MoneyField, deadlineOf, okCents, toCents } from './Page';
+import { MoneyField, okCents, toCents } from './Page';
 import './picker.css';
 
 const TOTAL = 10_000;
@@ -13,7 +13,8 @@ const TOTAL = 10_000;
 export function LimitsPrompt({ s, send, error }: { s: TableView; send: (m: ClientMsg) => void; error?: string | null }) {
   const c = s.confirm;
   const [changing, setChanging] = useState(false);
-  const deadline = useMemo(() => (c ? deadlineOf(c.deadlineMs) : 0), [c?.deadlineMs, c?.game, s.handNo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The server keeps turnMsLeft/turnMsTotal in step with the confirm step, so no clock skew.
+  const deadline = useMemo(() => Date.now() + (s.turnMsLeft ?? TOTAL), [s.turnMsLeft]);
   const house = !!c && c.bb === undefined;
   const [bb, setBb] = useState('');
   const [min, setMin] = useState('');
@@ -46,7 +47,7 @@ export function LimitsPrompt({ s, send, error }: { s: TableView; send: (m: Clien
     <BottomSheet open onClose={() => send({ t: 'limits', keep: true })} title="Same limits?">
       <div className="m2-stack">
         <p className="m2-muted" style={{ fontSize: 24, color: 'var(--text)' }}>{line}</p>
-        <div className="pk-timer"><CountdownBar deadline={deadline} total={TOTAL} /><Timer deadline={deadline} /></div>
+        <div className="pk-timer"><CountdownBar deadline={deadline} total={s.turnMsTotal || TOTAL} /><Timer deadline={deadline} /></div>
         {!changing ? (
           <div className="m2-row">
             <Button color="blue" block onClick={() => send({ t: 'limits', keep: true })}>Keep</Button>

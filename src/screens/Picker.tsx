@@ -20,7 +20,7 @@ const name = (id: GameId) => GAMES.find(g => g.id === id)?.name ?? id;
 
 export function Picker({ s, send, error }: { s: TableView; send: (m: ClientMsg) => void; error?: string | null }) {
   const [view, setView] = useState<'tiles' | 'poker' | 'custom' | House>('tiles');
-  const [bots, setBots] = useState<Record<House, boolean>>({ blackjack: false, baccarat: false, craps: false });
+  const [bots, setBots] = useState<Record<House, boolean>>(() => ({ blackjack: !!s.limits.house.blackjack?.botHouse, baccarat: !!s.limits.house.baccarat?.botHouse, craps: !!s.limits.house.craps?.botHouse }));
   const [target, setTarget] = useState('500');
   const [farthest, setFarthest] = useState(false);
   const seated = s.seats.filter(x => x.chips > 0).length;
