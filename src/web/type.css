@@ -6,7 +6,7 @@
   --w-talk: clamp(300px, 21vw, 440px);
   --h-head: clamp(56px, 7.5vmin, 96px);
   --h-btn: clamp(52px, 6.8vmin, 84px);
-  --fs-label: clamp(14px, 1.3vmin, 20px);  /* Silkscreen labels, tags */
+  --fs-label: clamp(14px, max(1.3vmin, 0.42vw + 8.6px), 20px);  /* Silkscreen labels, tags: 14 at 1280, ~16.7 at 1920, ~19.4 at 2560 */
   --fs-btn: clamp(14px, 1.6vmin, 24px);    /* Silkscreen buttons */
   --fs-title: clamp(18px, 2.2vmin, 32px);  /* Silkscreen headings */
   --fs-body: clamp(20px, 2.6vmin, 36px);   /* VT323 body, chat, feed */
