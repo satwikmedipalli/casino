@@ -8,6 +8,10 @@ import { CrapsActions, CrapsBanner, CrapsCenter, CrapsMine, useCrapsSounds } fro
 import { Fireworks, MyCards, PendingControls, PokerActions, SplitCards, pendingTitle } from './screens/Poker';
 import { PartyRoom } from './screens/PartyRoom';
 import { Picker } from './screens/Picker';
+import { BigWin } from './screens/BigWin';
+import { WinToast } from './screens/Toast';
+import { EndNight } from './screens/EndNight';
+import { isNightOver } from './screens/nightApi';
 import { ChatButton, ChatPanel, SeatBubble, useChat } from './Chat';
 import type { Poker } from './net';
 import { sfx } from './sound';
@@ -250,6 +254,9 @@ export function GameShell({ poker }: { poker: Poker }) {
         </div>
         <div className="top-right">
           <ChatButton unread={unread} onClick={() => setChatOpen(o => !o)} />
+          {s.hostId === s.you && !s.practice && s.phase !== 'lobby' && !isNightOver(s) && (
+            <button className="pill" onClick={() => { if (confirm('End the night for everyone?')) send({ t: 'end_night' } as never); }}>End night</button>
+          )}
           <button className="pill" onClick={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }}>Leave</button>
         </div>
       </header>
@@ -390,6 +397,9 @@ export function GameShell({ poker }: { poker: Poker }) {
       {s.phase === 'lobby' && <PartyRoom s={s} send={send} toast={toastFn} />}
       {s.phase === 'choosing' && s.chooserId === s.you && <Picker s={s} send={send} />}
       {chatOpen && <ChatPanel s={s} send={send} wide={size.wide} onClose={() => setChatOpen(false)} />}
+      <WinToast s={s} />
+      {!isNightOver(s) && <BigWin s={s} />}
+      {isNightOver(s) && <EndNight s={s} send={send} toast={toastFn} />}
       {shownToast && <div className="toast">{shownToast}</div>}
     </div>
   );
