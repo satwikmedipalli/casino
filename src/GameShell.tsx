@@ -340,7 +340,7 @@ export function GameShell({ poker }: { poker: Poker }) {
                 {s.craps?.shooterId === seat.id && s.craps.step !== 'done' && <div className="bank-tag shooter">🎲 SHOOTER</div>}
                 {!seat.connected && <div className="away-tag">away</div>}
                 {seat.waiting && !s.craps && <div className="away-tag">{s.bac?.step === 'squeeze' ? 'squeezing…' : s.bac?.step === 'draw' ? 'deciding…' : s.bj || s.bac ? 'betting…' : 'choosing…'}</div>}
-                <FeedBubble talk={talk} playerId={seat.id} />
+                <FeedBubble talk={talk} playerId={seat.id} below={g.seat.y < size.h * 0.3} />
               </div>
             );
           })}

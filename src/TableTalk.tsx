@@ -105,10 +105,10 @@ export function ReactButton({ talk }: { talk: Talk }) {
 }
 
 /** A short speech bubble for the end of a player's feed line. Shows for 4s, hidden by Mute. */
-export function FeedBubble({ talk, playerId }: { talk: Talk; playerId: string }) {
+export function FeedBubble({ talk, playerId, below }: { talk: Talk; playerId: string; below?: boolean }) {
   const m = talk.fresh[playerId];
   if (!m) return null;
-  return <SpeechBubble key={m.id} tail="left" className="talk-feed-bubble">{m.text}</SpeechBubble>;
+  return <SpeechBubble key={m.id} tail="left" className={`talk-feed-bubble ${below ? 'below' : ''}`}>{m.text}</SpeechBubble>;
 }
 
 /** Reaction pops over the table: sender tile + reaction tile with a spring. Mount once per game screen. */
