@@ -1,16 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { BJ_SIDES, fmt } from '../../shared/types';
-import type { BJHandView, BJResult, BJSide, BJView, ClientMsg, SeatView, TableView } from '../../shared/types';
-import { CardView } from '../Card';
+import type { BJHandView, BJSeatView, BJSide, BJView, ClientMsg, RoundEvent, TableView } from '../../shared/types';
 import { sfx } from '../sound';
+import { FeedBubble, ReactionLayer } from '../TableTalk';
+import type { Talk } from '../TableTalk';
+import { AvatarTile } from '../ui/Avatar';
+import { Button, IconButton } from '../ui/Button';
+import { CardView, MiniCard } from '../ui/Card';
+import { Chip } from '../ui/Chip';
+import { Timer } from '../ui/Countdown';
+import { fmtNet } from '../ui/format';
+import { GameHeader } from '../ui/GameHeader';
+import { Inset, Panel } from '../ui/Panel';
+import { Segmented } from '../ui/Switch';
+import { Swirl } from '../ui/Swirl';
+import { TurnBanner } from '../ui/TurnBanner';
+import { HouseLayout } from './house/HouseLayout';
+import { chipSizes } from './house/chips';
+import './blackjack.css';
 
-const RESULT: Record<BJResult, string> = { blackjack: 'Blackjack!', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust', surrender: 'Surrendered' };
-const signed = (n: number) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `−${fmt(-n)}` : 'even');
-
-/** "7/17" while an Ace can still count either way. */
-function totalLabel(h: BJHandView) {
-  return h.soft && h.total < 21 ? `${h.total - 10}/${h.total}` : `${h.total}`;
-}
+// ---------- helpers ----------
 
 function cardCount(bj: BJView) {
   return bj.dealer.filter(Boolean).length + bj.players.reduce((t, y) => t + y.hands.reduce((u, h) => u + h.cards.length, 0), 0);
@@ -33,221 +42,394 @@ export function useBlackjackSounds(bj: BJView | null, you: string) {
   }, [bj]);
 }
 
-/** The bank's cards in the middle of the table. */
-export function BJDealer({ bj, bankName, width, x, y }: { bj: BJView; bankName: string; width: number; x: number; y: number }) {
+/** "7/17" while an Ace can still count either way and the hand is still open. */
+function totalLabel(h: BJHandView) {
+  return h.soft && h.total < 21 && !h.done ? `${h.total - 10}/${h.total}` : `${h.total}`;
+}
+
+type Status = 'betting' | 'out' | 'waiting' | 'playing' | 'next' | 'stood' | 'bust' | 'blackjack' | 'surrendered' | 'done';
+const STATUS_LABEL: Record<Status, string> = {
+  betting: 'betting', out: 'sits out', waiting: 'waiting', playing: 'playing', next: 'next',
+  stood: 'stood', bust: 'bust', blackjack: 'blackjack', surrendered: 'surrendered', done: '',
+};
+
+/** Who plays after the active seat: the first later seat with a hand still open. */
+function nextUp(bj: BJView): string | null {
+  if (bj.step !== 'play' || !bj.active) return null;
+  const i = bj.players.findIndex(y => y.id === bj.active!.id);
+  for (const y of bj.players.slice(i + 1)) if (y.hands.some(h => !h.done && h.total < 21)) return y.id;
+  return null;
+}
+
+function statusOf(bj: BJView, y: BJSeatView, next: string | null): Status {
+  if (y.bet === null) return 'betting';
+  if (y.bet === 0) return 'out';
+  if (bj.step === 'done') return 'done';
+  if (bj.active?.id === y.id) return 'playing';
+  if (next === y.id) return 'next';
+  const hands = y.hands.filter(h => h.cards.length);
+  if (!hands.length) return 'waiting';
+  if (hands.every(h => h.total > 21)) return 'bust';
+  if (hands.length === 1 && y.hands.length === 1 && hands[0].cards.length === 2 && hands[0].total === 21) return 'blackjack';
+  if (bj.step === 'play' && hands.some(h => !h.done)) return 'waiting';
+  return 'stood';
+}
+
+const SIDE_SHORT: Record<BJSide, string> = { pp: 'Pairs', t213: '21+3', buster: 'Buster' };
+
+/** "21+3 · 0.20 live", "Pairs lost", "Buster +2.00". */
+function sideLines(bj: BJView, y: BJSeatView): { key: string; text: string; cls: string; cents: number }[] {
+  return (Object.keys(y.sides) as BJSide[]).map(id => {
+    const stake = y.sides[id]!;
+    const r = y.sideResults.find(z => z.id === id);
+    if (!r) return { key: id, text: `${SIDE_SHORT[id]} · ${fmt(stake)}${bj.step === 'done' ? '' : ' live'}`, cls: '', cents: stake };
+    if (r.win > 0) return { key: id, text: `${SIDE_SHORT[id]} +${fmt(r.win)}`, cls: 'px-gain', cents: stake };
+    return { key: id, text: `${SIDE_SHORT[id]} lost`, cls: 'px-loss', cents: stake };
+  });
+}
+
+const RESULT = { blackjack: 'Blackjack', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust', surrender: 'Surrendered' } as const;
+
+// ---------- the bank ----------
+
+function BankPanel({ s, bj, name, seat, talk }: { s: TableView; bj: BJView; name: string; seat: number; talk: Talk }) {
+  const mine = bj.bankerId === s.you;
+  const shown = bj.dealer.filter(Boolean).length;
   const bust = (bj.dealerTotal ?? 0) > 21;
+  const settled = bj.step === 'done' && bj.bankNet !== undefined;
+  const tag = bj.dealerTotal == null ? null : shown < 2 ? `shows ${bj.dealerTotal}` : bust ? `bust ${bj.dealerTotal}` : `has ${bj.dealerTotal}`;
   return (
-    <div className="board bj-dealer" style={{ left: x, top: y }}>
-      <span className="board-label">{bj.rules.variant === 'freebet' ? 'FREE BET · ' : ''}BANK · {bankName.toUpperCase()}</span>
-      {bj.dealer.length === 0
-        ? [0, 1].map(i => <div key={i} className="slot" style={{ width, height: width * 1.4 }} />)
-        : bj.dealer.map((c, i) => <CardView key={`${i}-${c ?? 'down'}`} card={c} width={width} className="flip-in" />)}
-      {bj.dealerTotal != null && <span className={`bj-total ${bust ? 'bust' : ''}`}>{bust ? `Bust ${bj.dealerTotal}` : bj.dealerTotal}</span>}
-    </div>
-  );
-}
-
-function HandRow({ h, width, overlap, active }: { h: BJHandView; width: number; overlap: number; active: boolean }) {
-  return (
-    <div className={`bj-hand ${active ? 'active' : ''} ${h.result ? `r-${h.result}` : ''}`}>
-      <div className="bj-cards">
-        {h.cards.map((c, i) => (
-          <CardView key={`${i}-${c}`} card={c} width={width} className="flip-in" style={{ marginLeft: i ? -width * overlap : 0 }} />
-        ))}
+    <Inset className={`bjp-bank ${mine ? 'bjp-bank--me' : ''}`} aria-label="The bank">
+      <div className="bjp-bank-who">
+        <AvatarTile name={name} seat={seat} size={32} house />
+        <span className="px-label bjp-bank-name">{mine ? "You're the bank" : `${name} is the bank`}</span>
+        {bj.botBank && <span className="bjp-tag">bot</span>}
+        <FeedBubble talk={talk} playerId={bj.bankerId} />
       </div>
-      <span className="bj-total">{h.result ? RESULT[h.result] : totalLabel(h)}{h.doubled ? ' ×2' : ''}</span>
-      {h.free > 0 && <span className="bj-free">FREE</span>}
-    </div>
-  );
-}
-
-/** Another player's hands, face up, shown above their seat. */
-export function BJSeatHands({ bj, id, width }: { bj: BJView; id: string; width: number }) {
-  const y = bj.players.find(z => z.id === id);
-  if (!y || !y.hands.length || !y.hands[0].cards.length) return null;
-  return (
-    <div className="bj-seat-hands">
-      {y.hands.map((h, k) => (
-        <HandRow key={k} h={h} width={width} overlap={0.55} active={bj.active?.id === id && bj.active.hand === k} />
-      ))}
-    </div>
-  );
-}
-
-/** Your own hands, big, under the table. */
-export function BJMyHands({ bj, you }: { bj: BJView; you: string }) {
-  if (bj.bankerId === you) {
-    return (
-      <div className="bj-mine">
-        <div className="my-hand-name">You're the bank this round</div>
-        {bj.bankNet !== undefined && <div className={`bj-net-big ${bj.bankNet >= 0 ? 'up' : 'down'}`}>{signed(bj.bankNet)}</div>}
+      <div className="bjp-bank-cards">
+        {bj.dealer.length === 0
+          ? <span className="bjp-muted">Waiting for bets</span>
+          : bj.dealer.map((c, i) => <CardView key={`${i}-${c ?? 'down'}`} card={c} width={52} seed={`bank-${s.handNo}-${i}`} />)}
+        {tag && <span className={`bjp-total-badge ${bust ? 'bust' : ''}`}>{tag}</span>}
       </div>
-    );
-  }
-  const y = bj.players.find(z => z.id === you);
-  if (!y) return <div className="bj-mine"><div className="my-hand-name">Not enough chips for this round</div></div>;
-  if (y.bet === 0) return <div className="bj-mine"><div className="my-hand-name">Sitting this round out</div></div>;
-  if (!y.hands.length || !y.hands[0].cards.length) {
-    return <div className="bj-mine"><div className="my-hand-name">{y.bet ? `You bet ${fmt(y.bet)}` : 'Place your bet'}</div></div>;
-  }
-  const many = y.hands.length > 1;
-  const width = Math.min(window.innerWidth > 700 ? 84 : 66, Math.floor((Math.min(window.innerWidth, 560) - 40) / (y.hands.length * 2.2)));
-  return (
-    <div className="bj-mine">
-      <div className="bj-my-hands">
-        {y.hands.map((h, k) => (
-          <div key={k} className="bj-my-hand">
-            <HandRow h={h} width={width} overlap={0.35} active={many && bj.active?.id === you && bj.active.hand === k} />
-            <span className="bj-bet">{h.bet ? fmt(h.bet) : ''}{h.free ? `${h.bet ? ' + ' : ''}${fmt(h.free)} free` : ''}</span>
-          </div>
-        ))}
-      </div>
-      {y.net !== undefined && <div className={`bj-net-big ${y.net >= 0 ? 'up' : 'down'}`}>{signed(y.net)}</div>}
-      {y.insurance ? <div className="muted center">Insured for {fmt(y.insurance)}</div> : null}
-      <SideResults bj={bj} y={y} />
-    </div>
+      {(mine || settled) && (
+        <div className="bjp-bank-money">
+          {settled
+            ? <><span className="px-label">{mine ? 'Your net' : 'Bank net'}</span><span className={`px-num bjp-big-num ${fmtNet(bj.bankNet!).cls}`}>{fmtNet(bj.bankNet!).text}</span></>
+            : <><span className="px-label">At stake vs you</span><span className="px-num bjp-big-num">{fmt(bj.atStake)}</span></>}
+        </div>
+      )}
+    </Inset>
   );
 }
 
-const sideName = (id: BJSide) => BJ_SIDES.find(x => x.id === id)!.name;
+// ---------- friends ----------
 
-/** Your side bets: what you put on, and how each one went once its cards are out. */
-function SideResults({ bj, y }: { bj: BJView; y: BJView['players'][number] }) {
-  const ids = Object.keys(y.sides) as BJSide[];
-  if (!ids.length) return null;
+function FriendSpot({ bj, y, name, seat, status }: { bj: BJView; y: BJSeatView; name: string; seat: number; status: Status }) {
+  const hands = y.hands.filter(h => h.cards.length);
+  const totals = hands.map(h => (h.total > 21 ? `${h.total}` : totalLabel(h))).join(' · ');
+  const bet = y.hands.reduce((t, h) => t + h.bet, 0) + Object.values(y.sides).reduce((t, v) => t + (v ?? 0), 0) + (y.insurance ?? 0);
   return (
-    <div className="bj-sides">
-      {ids.map(id => {
-        const r = y.sideResults.find(z => z.id === id);
-        const pending = !r;
-        return (
-          <span key={id} className={`bj-side ${r ? (r.win > 0 ? 'up' : 'down') : ''}`}>
-            {sideName(id)} {fmt(y.sides[id]!)}: {pending ? (bj.step === 'done' ? '—' : 'waiting') : r.win > 0 ? `${r.name} +${fmt(r.win)}` : 'lost'}
+    <Panel className={`bjp-friend ${status === 'playing' ? 'bjp-friend--active' : ''}`} role="listitem" aria-label={name}>
+      <div className="bjp-friend-head">
+        <AvatarTile name={name} seat={seat} size={24} />
+        <span className="bjp-friend-name">{name}</span>
+      </div>
+      <div className="bjp-friend-cards">
+        {hands.map((h, k) => (
+          <span key={k} className={`bjp-mini-hand ${bj.active?.id === y.id && bj.active.hand === k ? 'on' : ''}`}>
+            {h.cards.map((c, i) => <MiniCard key={`${i}-${c}`} card={c} />)}
           </span>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Results for everyone once the round settles. */
-export function BJBanner({ bj, seats, you }: { bj: BJView; seats: SeatView[]; you: string }) {
-  const name = (id: string) => (id === you ? 'You' : seats.find(x => x.id === id)?.name ?? '?');
-  const rows = bj.players.filter(y => y.net !== undefined).map(y => [y.id, y.net!] as const);
-  return (
-    <div className="table-banner win bj-banner">
-      {[...rows, [bj.bankerId, bj.bankNet ?? 0] as const].map(([id, net]) => (
-        <span key={id} className={net > 0 ? 'up' : net < 0 ? 'down' : ''}>
-          {name(id)}{id === bj.bankerId ? ' (bank)' : ''} {signed(net)}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-export function BJActions({ s, bj, me, send }: { s: TableView; bj: BJView; me?: SeatView; send: (m: ClientMsg) => void }) {
-  const y = bj.players.find(z => z.id === s.you);
-  const chips = me?.chips ?? 0;
-  const top = Math.min(bj.max, chips);
-  const [amount, setAmount] = useState(bj.min);
-  // Side bet size per side: 0 = off, 1 = the min bet, 2 = half your bet, 3 = same as your bet.
-  const [sideLevel, setSideLevel] = useState<Partial<Record<BJSide, number>>>({});
-  useEffect(() => setAmount(bj.min), [s.handNo, bj.min]);
-  const nameOf = (id: string) => s.seats.find(x => x.id === id)?.name ?? '?';
-  const status = (text: string) => <div className="actions"><div className="status">{text}</div></div>;
-
-  if (me && chips === 0 && !(y && y.bet && bj.step !== 'done')) {
-    return (
-      <div className="actions">
-        <button className="btn primary" onClick={() => send({ t: 'rebuy' })}>Rebuy {fmt(s.startingChips)}</button>
+        ))}
       </div>
-    );
-  }
+      {hands.length > 0 && <span className="px-num bjp-friend-total">{totals}</span>}
+      {STATUS_LABEL[status] && <span className={`bjp-status bjp-status--${status}`}>{STATUS_LABEL[status]}</span>}
+      {status === 'done' && y.net !== undefined
+        ? <span className={`px-num bjp-friend-money ${fmtNet(y.net).cls}`}>{fmtNet(y.net).text}</span>
+        : bet > 0 && <span className="px-num bjp-friend-money">bet {fmt(bet)}</span>}
+    </Panel>
+  );
+}
 
-  if (bj.step === 'bet' && y && y.bet === null) {
-    const clamp = (v: number) => Math.max(bj.min, Math.min(top, Math.round(v / s.blinds.sb) * s.blinds.sb));
-    const quick: [string, number][] = [['Min', bj.min], ['×2', clamp(bj.min * 2)], ['×5', clamp(bj.min * 5)], ['Max', top]];
-    const main = clamp(amount);
-    const onSides = BJ_SIDES.filter(x => bj.rules.sides[x.id]);
-    const sideAmt = (lvl: number) => (lvl === 1 ? bj.min : lvl === 2 ? Math.max(bj.min, Math.round(main / 2 / s.blinds.sb) * s.blinds.sb) : lvl === 3 ? main : 0);
-    const sides: Partial<Record<BJSide, number>> = {};
-    for (const x of onSides) { const v = sideAmt(sideLevel[x.id] ?? 0); if (v) sides[x.id] = v; }
-    const sideTotal = Object.values(sides).reduce((t, v) => t + (v ?? 0), 0);
-    const short = main + sideTotal > chips;
-    return (
-      <div className="actions raise-panel">
-        {onSides.length > 0 && (
-          <div className="bj-side-picks">
-            {onSides.map(x => (
-              <div key={x.id} className="bj-side-pick" title={x.pays}>
-                <span className="bj-side-name">{x.name}<small>{x.blurb}</small></span>
-                <div className="row quick">
-                  {['Off', 'Min', '½', '='].map((label, lvl) => (
-                    <button key={label} className={`chip-btn ${(sideLevel[x.id] ?? 0) === lvl ? 'on' : ''}`}
-                      onClick={() => setSideLevel(v => ({ ...v, [x.id]: lvl }))}>{label}</button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="row quick">
-          {quick.map(([label, v]) => (
-            <button key={label} className={`chip-btn ${amount === v ? 'on' : ''}`} onClick={() => setAmount(v)}>{label}</button>
+// ---------- you ----------
+
+function YourSpot({ s, bj, y, deadline }: { s: TableView; bj: BJView; y: BJSeatView; deadline?: number }) {
+  const myTurn = bj.step === 'play' && bj.active?.id === s.you;
+  const hands = y.hands.filter(h => h.cards.length);
+  const [tab, setTab] = useState(0);
+  useEffect(() => { if (myTurn) setTab(bj.active!.hand); }, [myTurn, bj.active?.hand]);
+  useEffect(() => setTab(0), [s.handNo]);
+  const k = Math.min(tab, Math.max(0, hands.length - 1));
+  const h = hands[k];
+  const sides = sideLines(bj, y);
+  return (
+    <Panel className={`bjp-you ${myTurn ? 'bjp-you--turn' : ''}`} aria-label="Your spot">
+      <div className="bjp-you-head">
+        <span className="px-label">{myTurn ? 'Your turn' : 'Your spot'}</span>
+        {myTurn && deadline !== undefined && <Timer deadline={deadline} className="bjp-countdown" />}
+      </div>
+      {hands.length > 1 && (
+        <div className="bjp-tabs" role="tablist" aria-label="Your hands">
+          {hands.map((x, i) => (
+            <button key={i} type="button" role="tab" aria-selected={i === k} className={`bjp-tab ${i === k ? 'on' : ''}`} onClick={() => setTab(i)}>
+              Hand {i + 1} <span className="px-num">{x.total > 21 ? 'bust' : totalLabel(x)}</span>
+            </button>
           ))}
         </div>
-        {top > bj.min && (
-          <input type="range" min={bj.min} max={top} step={s.blinds.sb} value={amount}
-            onChange={e => setAmount(clamp(Number(e.target.value)))} />
-        )}
-        <div className="row">
-          <button className="btn" onClick={() => send({ t: 'bj_bet', amount: 0 })}>Sit out</button>
-          <button className="btn primary" style={{ flex: 2 }} disabled={short} onClick={() => send({ t: 'bj_bet', amount: main, sides })}>
-            {short ? 'Not enough chips' : `Bet ${fmt(main + sideTotal)}`}
+      )}
+      {h && (
+        <div className="bjp-you-hand">
+          <div className="bjp-you-cards">
+            {h.cards.map((c, i) => <CardView key={`${i}-${c}`} card={c} width={68} ring style={{ marginLeft: i ? -26 : 0 }} />)}
+          </div>
+          <span className={`bjp-total-badge big ${h.total > 21 ? 'bust' : ''}`}>{h.total > 21 ? `bust ${h.total}` : totalLabel(h)}</span>
+        </div>
+      )}
+      <div className="bjp-you-money">
+        {h && <span className="px-num">Bet {fmt(h.bet)}{h.free ? ` + ${fmt(h.free)} free` : ''}{h.doubled ? ' · doubled' : ''}</span>}
+        {!!y.insurance && <span className="px-num">Insured {fmt(y.insurance)}</span>}
+        {h?.result && <span className={`bjp-result bjp-result--${h.result}`}>{RESULT[h.result]}</span>}
+        {bj.step === 'done' && y.net !== undefined && <span className={`px-num bjp-big-num ${fmtNet(y.net).cls}`}>{fmtNet(y.net).text}</span>}
+      </div>
+      {sides.length > 0 && (
+        <div className="bjp-side-chips">
+          {sides.map(x => <span key={x.key} className={`bjp-side-chip ${x.cls}`}><Chip cents={x.cents} size={14} /><span className="px-num">{x.text}</span></span>)}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+// ---------- actions ----------
+
+function BetControls({ s, bj, chips, send }: { s: TableView; bj: BJView; chips: number; send: (m: ClientMsg) => void }) {
+  const sizes = chipSizes(bj.min, bj.max, chips);
+  const [amount, setAmount] = useState(sizes[0] ?? bj.min);
+  const [sideOn, setSideOn] = useState<Partial<Record<BJSide, 0 | 1>>>({});
+  useEffect(() => setAmount(sizes[0] ?? bj.min), [s.handNo, bj.min]);
+  if (!sizes.length) return <p className="bjp-muted bjp-center">Not enough chips for the min bet</p>;
+  const onSides = BJ_SIDES.filter(x => bj.rules.sides[x.id]);
+  // A side bet is the table min (the server allows min up to your main bet).
+  const sides: Partial<Record<BJSide, number>> = {};
+  for (const x of onSides) if (sideOn[x.id]) sides[x.id] = bj.min;
+  const sideTotal = Object.values(sides).reduce((t, v) => t + (v ?? 0), 0);
+  const bet = sizes.includes(amount) ? amount : sizes[0];
+  const short = bet + sideTotal > chips;
+  return (
+    <div className="bjp-actions">
+      <div className="bjp-chip-row" role="group" aria-label="Bet size">
+        {sizes.map(v => (
+          <button key={v} type="button" aria-pressed={bet === v} className={`bjp-chip-btn ${bet === v ? 'on' : ''}`} onClick={() => setAmount(v)}>
+            <Chip cents={v} size={30} />
+            <span className="px-num">{fmt(v)}</span>
           </button>
-        </div>
+        ))}
       </div>
-    );
-  }
-
-  if (bj.step === 'insurance' && y && y.insurance === null) {
-    return (
-      <div className="actions">
-        <div className="status">The bank shows an Ace. Insure against blackjack? Pays 2 to 1.</div>
-        <div className="row">
-          <button className="btn" onClick={() => send({ t: 'bj_insure', take: false })}>No thanks</button>
-          <button className="btn primary" onClick={() => send({ t: 'bj_insure', take: true })}>Insure {fmt(bj.insuranceCost)}</button>
+      {onSides.map(x => (
+        <div key={x.id} className="bjp-side-pick">
+          <span className="bjp-side-name"><span className="px-label">{x.name}</span><small>{x.pays}</small></span>
+          <Segmented label={`${x.name} side bet`} value={sideOn[x.id] ?? 0}
+            options={[{ value: 0, label: 'Off' }, { value: 1, label: fmt(bj.min) }]}
+            onChange={v => setSideOn(o => ({ ...o, [x.id]: v as 0 | 1 }))} />
         </div>
+      ))}
+      <div className="bjp-row">
+        <Button color="panel" onClick={() => send({ t: 'bj_bet', amount: 0 })}>Sit out</Button>
+        <Button color="blue" className="bjp-grow" disabled={short} onClick={() => send({ t: 'bj_bet', amount: bet, sides })}>
+          {short ? 'Not enough chips' : `Bet ${fmt(bet + sideTotal)}`}
+        </Button>
       </div>
-    );
-  }
+    </div>
+  );
+}
 
-  if (bj.step === 'play' && bj.active?.id === s.you && y) {
-    const many = y.hands.length > 1;
-    return (
-      <div className="actions">
-        {many && <div className="status">Hand {bj.active.hand + 1} of {y.hands.length}</div>}
-        <div className="row">
-          <button className="btn call" onClick={() => send({ t: 'bj_act', action: 'hit' })}>Hit</button>
-          <button className="btn fold" onClick={() => send({ t: 'bj_act', action: 'stand' })}>Stand</button>
+function PlayControls({ bj, send }: { bj: BJView; send: (m: ClientMsg) => void }) {
+  const act = (action: 'hit' | 'stand' | 'double' | 'split' | 'surrender') => send({ t: 'bj_act', action });
+  return (
+    <div className="bjp-actions">
+      <div className="bjp-row">
+        <Button color="blue" className="bjp-grow" onClick={() => act('hit')}>Hit</Button>
+        <Button color="red" className="bjp-grow" onClick={() => act('stand')}>Stand</Button>
+      </div>
+      <Button color={bj.freeDouble ? 'yellow' : 'orange'} block disabled={!bj.canDouble} onClick={() => act('double')}>
+        {bj.freeDouble ? 'Free double' : 'Double'}
+      </Button>
+      <div className="bjp-links">
+        <button type="button" className="bjp-link" disabled={!bj.canSplit} onClick={() => act('split')}>{bj.freeSplit ? 'Free split' : 'Split'}</button>
+        {bj.rules.surrender && <button type="button" className="bjp-link" disabled={!bj.canSurrender} onClick={() => act('surrender')}>Surrender</button>}
+      </div>
+    </div>
+  );
+}
+
+// ---------- feed and last round ----------
+
+function eventText(e: RoundEvent, bank: boolean): string {
+  const amt = e.amount ? fmt(e.amount) : '';
+  switch (e.kind) {
+    case 'bet': return `bet ${amt}${e.note ? ` (${e.note})` : ''}`;
+    case 'insure': return `took insurance ${amt}`;
+    case 'hit': return bank ? `draws · ${e.note}` : `hit · ${e.note}`;
+    case 'stand': return `${bank ? 'stands' : 'stood'} on ${e.note}`;
+    case 'double': return e.note?.startsWith('free') ? `free double · ${e.note.slice(7)}` : `doubled ${amt} · ${e.note}`;
+    case 'split': return e.note === 'free' ? 'free split' : `split ${amt}`;
+    case 'surrender': return 'surrendered';
+    case 'bust': return `bust · ${e.note}`;
+    case 'blackjack': return 'blackjack!';
+    case 'reveal': return `turns over · ${e.note}`;
+    default: return e.kind;
+  }
+}
+
+function Feed({ s, bj, talk, nameOf, seatOf }: { s: TableView; bj: BJView; talk: Talk; nameOf: (id: string) => string; seatOf: (id: string) => number }) {
+  const ref = useRef<HTMLOListElement>(null);
+  useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }); }, [s.events.length]);
+  const yourTurn = bj.step === 'play' && bj.active?.id === s.you;
+  if (!s.events.length && !yourTurn) return null;
+  const lastOf = new Map(s.events.map((e, i) => [e.who, i]));
+  return (
+    <Inset className="bjp-feed">
+      <span className="px-label">This round</span>
+      <ol ref={ref} className="bjp-feed-list">
+        {s.events.map((e, i) => {
+          const bank = e.who === bj.bankerId;
+          const cls = e.kind === 'bust' ? 'px-loss' : e.kind === 'blackjack' ? 'bjp-yellow' : '';
+          return (
+            <li key={i} className="bjp-feed-line">
+              <AvatarTile name={nameOf(e.who)} seat={seatOf(e.who)} size={16} house={bank} />
+              <span><b>{e.who === s.you ? 'You' : bank ? `${nameOf(e.who)} (bank)` : nameOf(e.who)}</b> <span className={cls}>{eventText(e, bank)}</span></span>
+              {lastOf.get(e.who) === i && <FeedBubble talk={talk} playerId={e.who} />}
+            </li>
+          );
+        })}
+        {yourTurn && <li className="bjp-feed-line bjp-yellow">You're up</li>}
+      </ol>
+    </Inset>
+  );
+}
+
+function LastRound({ s, nameOf }: { s: TableView; nameOf: (id: string) => string }) {
+  const r = s.lastResult;
+  if (!r) return null;
+  const named = new Map(r.winners.map(w => [w.id, w.handName]));
+  return (
+    <div className="bjp-last" aria-label="Last round">
+      <span className="px-label">Last round</span>
+      <span className="bjp-last-line">
+        {Object.keys(r.nets).map((id, i) => {
+          const n = fmtNet(r.nets[id]);
+          const hn = named.get(id);
+          return (
+            <span key={id}>
+              {i > 0 && ' · '}
+              {id === s.you ? 'you' : nameOf(id)}{hn ? ` ${hn.toLowerCase()}` : ''} <span className={n.cls}>{n.text}</span>
+            </span>
+          );
+        })}
+      </span>
+    </div>
+  );
+}
+
+// ---------- the screen ----------
+
+/** Blackjack with the party: the bank on top, friends in a row, your spot and actions, the round feed. */
+export function BlackjackScreen({ s, bj, send, talk, deadline, onLeave }: {
+  s: TableView; bj: BJView; send: (m: ClientMsg) => void; talk: Talk; deadline?: number; onLeave: () => void;
+}) {
+  const seatOf = (id: string) => Math.max(0, s.seats.findIndex(x => x.id === id));
+  const nameOf = (id: string) => s.seats.find(x => x.id === id)?.name ?? '?';
+  const me = s.seats.find(x => x.id === s.you);
+  const chips = me?.chips ?? 0;
+  const iAmBank = bj.bankerId === s.you;
+  const y = bj.players.find(z => z.id === s.you);
+  const friends = bj.players.filter(z => z.id !== s.you);
+  const next = nextUp(bj);
+  const variant = bj.rules.variant === 'freebet' ? 'Free Bet · 22 pushes' : `Classic · 3 to 2${bj.rules.h17 ? ' · hits soft 17' : ''}`;
+
+  // The banner: what the table is waiting on, and whose move it is.
+  const waitingBets = bj.players.filter(z => z.bet === null);
+  const myBet = bj.step === 'bet' && y?.bet === null;
+  const myInsurance = bj.step === 'insurance' && y?.insurance === null;
+  const myTurn = bj.step === 'play' && bj.active?.id === s.you;
+  let title = '';
+  let detail = '';
+  if (bj.step === 'bet') {
+    title = myBet ? 'Place your bet' : 'Bets open';
+    detail = waitingBets.length ? `Waiting for ${waitingBets.map(z => (z.id === s.you ? 'you' : nameOf(z.id))).join(', ')}` : 'Dealing';
+  } else if (bj.step === 'insurance') {
+    title = 'Insurance';
+    detail = 'The bank shows an Ace · insurance pays 2 to 1';
+  } else if (bj.step === 'play' && bj.active) {
+    const hands = y?.hands.length ?? 0;
+    title = myTurn ? 'Your turn' : `${nameOf(bj.active.id)}'s turn`;
+    detail = myTurn && hands > 1 ? `Hand ${bj.active.hand + 1} of ${hands}` : !myTurn && next === s.you ? "You're next" : '';
+  } else if (bj.step === 'bank') {
+    title = iAmBank ? 'You draw' : 'The bank draws';
+    detail = 'Draws to 16, stands on 17';
+  } else {
+    title = 'Round over';
+    detail = iAmBank && bj.bankNet !== undefined ? `Your net ${fmtNet(bj.bankNet).text}` : y?.net !== undefined ? `Your net ${fmtNet(y.net).text}` : '';
+  }
+  const timed = deadline !== undefined && (bj.step === 'bet' || bj.step === 'insurance' || bj.step === 'play');
+
+  const header = (
+    <GameHeader title="Blackjack" subtitle={`${variant} · ${fmt(bj.min)}–${fmt(bj.max)}`}
+      onChat={talk.toggle} unread={talk.unread} onReact={() => talk.setOpen(true)}>
+      <IconButton icon="close" label="Leave table" onClick={onLeave} />
+    </GameHeader>
+  );
+
+  const table = (
+    <div className="bjp-table">
+      <BankPanel s={s} bj={bj} name={iAmBank ? 'You' : nameOf(bj.bankerId)} seat={seatOf(bj.bankerId)} talk={talk} />
+      {friends.length > 0 && (
+        <div className={`bjp-friends ${friends.length > 3 ? 'bjp-friends--scroll' : ''}`} role="list" aria-label="Players">
+          {friends.map(z => <FriendSpot key={z.id} bj={bj} y={z} name={nameOf(z.id)} seat={seatOf(z.id)} status={statusOf(bj, z, next)} />)}
         </div>
-        {(bj.canDouble || bj.canSplit || bj.canSurrender) && (
-          <div className="row">
-            {bj.canDouble && <button className={`btn raise ${bj.freeDouble ? 'free' : ''}`} onClick={() => send({ t: 'bj_act', action: 'double' })}>{bj.freeDouble ? 'Free double' : 'Double'}</button>}
-            {bj.canSplit && <button className={`btn raise ${bj.freeSplit ? 'free' : ''}`} onClick={() => send({ t: 'bj_act', action: 'split' })}>{bj.freeSplit ? 'Free split' : 'Split'}</button>}
-            {bj.canSurrender && <button className="btn" onClick={() => send({ t: 'bj_act', action: 'surrender' })}>Surrender</button>}
+      )}
+      <ReactionLayer talk={talk} />
+    </div>
+  );
+
+  let mine: JSX.Element;
+  if (iAmBank) {
+    mine = <p className="bjp-muted bjp-center">You're the bank: everyone plays against you this round.</p>;
+  } else if (me && chips === 0 && !(y && y.bet && bj.step !== 'done')) {
+    mine = <Button color="blue" block onClick={() => send({ t: 'rebuy' })}>Rebuy {fmt(s.startingChips)}</Button>;
+  } else if (!y) {
+    mine = <p className="bjp-muted bjp-center">You're in from the next round.</p>;
+  } else if (myBet) {
+    mine = <BetControls s={s} bj={bj} chips={chips} send={send} />;
+  } else if (y.bet === 0) {
+    mine = <p className="bjp-muted bjp-center">Sitting this round out</p>;
+  } else {
+    mine = (
+      <>
+        {y.hands.some(h => h.cards.length) ? <YourSpot s={s} bj={bj} y={y} deadline={deadline} /> : <p className="bjp-muted bjp-center">You bet {fmt(y.bet ?? 0)}</p>}
+        {myInsurance && (
+          <div className="bjp-row">
+            <Button color="panel" className="bjp-grow" onClick={() => send({ t: 'bj_insure', take: false })}>No thanks</Button>
+            <Button color="blue" className="bjp-grow" onClick={() => send({ t: 'bj_insure', take: true })}>Insure {fmt(bj.insuranceCost)}</Button>
           </div>
         )}
-      </div>
+        {myTurn && <PlayControls bj={bj} send={send} />}
+      </>
     );
   }
 
-  if (bj.step === 'bet') {
-    const waiting = bj.players.filter(z => z.bet === null).map(z => nameOf(z.id));
-    return status(waiting.length ? `Waiting for bets: ${waiting.join(', ')}…` : 'Dealing…');
-  }
-  if (bj.step === 'insurance') return status('Players are deciding on insurance…');
-  if (bj.step === 'play' && bj.active) return status(`${nameOf(bj.active.id)} is playing…`);
-  if (bj.step === 'bank') return status('The bank is drawing…');
-  return status(s.log[s.log.length - 1] ?? '');
+  return (
+    <Swirl game="bj">
+      <HouseLayout
+        className="bjp-screen"
+        header={header}
+        banner={<TurnBanner mine={myBet || myInsurance || myTurn} title={title} detail={detail}
+          deadline={timed ? deadline : undefined} total={timed ? s.turnMsTotal : undefined} />}
+        table={table}
+        mine={<div className="bjp-mine">{mine}</div>}
+        feed={<Feed s={s} bj={bj} talk={talk} nameOf={nameOf} seatOf={seatOf} />}
+        results={<LastRound s={s} nameOf={nameOf} />}
+      />
+    </Swirl>
+  );
 }
