@@ -1,0 +1,23 @@
+/* Layout for the /preview page only. Colours come from tokens. */
+.pv { max-width: 720px; margin: 0 auto; padding: 8px 14px calc(40px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 18px; }
+.pv-section { display: flex; flex-direction: column; gap: 8px; }
+.pv-h { margin: 0; padding-left: 4px; }
+.pv-box { display: flex; flex-direction: column; gap: 14px; padding: 16px 14px 20px; }
+.pv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.pv-grow { flex: 1 1 140px; min-width: 0; }
+.pv-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.pv-field { display: flex; flex-direction: column; gap: 8px; }
+.pv-cards { gap: 14px; padding: 6px 4px; }
+.pv-plain { padding: 0; border: 0; background: none; cursor: pointer; }
+.pv-chip { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; font-size: 20px; }
+.pv-stacks { align-items: flex-end; gap: 28px; }
+.pv-stacks .amt { font-family: var(--font-num); font-size: 20px; }
+.pv-bubbles { gap: 18px; padding: 4px 8px 8px; }
+.pv-icons { gap: 10px; color: var(--text); }
+.pv-react { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.pv-die { display: inline-block; }
+.pv-swirls { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+.pv-swirl { height: 96px; border-radius: var(--radius); box-shadow: var(--ring); display: grid; place-items: center; }
+.pv-swirl-label { color: var(--text); }
+.pv-net { font-size: 28px; }
+.pv-gap { margin-top: 14px; }
