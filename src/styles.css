@@ -20,10 +20,11 @@
   --red: #ff2f62;
   --low: #19e8ff;
   --card-red: #e3124b;
-  --display: 'Monoton', 'Outfit', sans-serif;
-  --serif: 'Outfit', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --sans: 'Outfit', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --num: 'Chakra Petch', 'Outfit', ui-monospace, monospace;
+  /* Arcade fonts (M1). Legacy rules keep their variable names until M9 removes them. */
+  --display: 'Silkscreen', ui-monospace, monospace;
+  --serif: 'VT323', ui-monospace, monospace;
+  --sans: 'VT323', ui-monospace, monospace;
+  --num: 'VT323', ui-monospace, monospace;
   --glow-pink: 0 0 6px rgba(255,43,214,.9), 0 0 18px rgba(255,43,214,.6), 0 0 42px rgba(255,43,214,.35);
   --glow-cyan: 0 0 6px rgba(25,232,255,.9), 0 0 18px rgba(25,232,255,.6), 0 0 42px rgba(25,232,255,.35);
   --glow-gold: 0 0 6px rgba(255,216,77,.9), 0 0 18px rgba(255,216,77,.55), 0 0 40px rgba(255,216,77,.3);
