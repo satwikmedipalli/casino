@@ -320,7 +320,7 @@ export function WebSettings({ s, send, open, onClose }: { s: TableView; send: (m
             ? <MoneyField label="Big blind" value={bb} onChange={setBb} hint={okCents(bb) ? `Small blind ${fmt(Math.round(toCents(bb) / 2))}` : undefined} />
             : <p className="wset-muted">Blinds are set by the dealer each round.</p>}
           <div className="wset-field"><Switch label="Secret bets" checked={secret} onChange={setSecret} /></div>
-          {secret ? <MoneyField label="Secret bet amount" value={secretAmt} onChange={setSecretAmt} /> : <span />}
+          {secret ? <MoneyField label="Secret bet amount" value={secretAmt} onChange={setSecretAmt} /> : <p className="wset-muted">Turn on secret bets to set an amount.</p>}
         </div>
         <div className="wset-foot">
           {problem ? <p className="wset-problem" role="alert">{problem}</p> : <span />}
