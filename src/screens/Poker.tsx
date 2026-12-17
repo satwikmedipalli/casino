@@ -1,15 +1,50 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
-import { SPLITS, fmt, isAK47Wild } from '../../shared/types';
-import type { Card, ClientMsg, SeatView, TableView } from '../../shared/types';
-import { ChipStack, FlipCard } from '../Card';
-import type { Vars } from '../util';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode, RefObject } from 'react';
+import { GAMES, SPLITS, fmt, isAK47Wild } from '../../shared/types';
+import type { Card, ClientMsg, GameId, LastResult, RoundEvent, SeatView, Street, TableView } from '../../shared/types';
+import { AvatarTile } from '../ui/Avatar';
+import { Button } from '../ui/Button';
+import { CardView, FlipCard, MiniCard } from '../ui/Card';
+import { Inset, Panel } from '../ui/Panel';
+import { Swirl } from '../ui/Swirl';
+import { TurnBanner } from '../ui/TurnBanner';
+import { ChatButton, FeedBubble, ReactButton, ReactionLayer } from '../TableTalk';
+import type { Talk } from '../TableTalk';
+import '../styles/poker.css';
 
-const SWIPE = 60;
+/* ------------------------------------------------------------------------------------------
+ * A3 (M2 server) adds `TableView.canExtend`, `SeatView.extensionsLeft` and `{t:'extend'}`.
+ * Until that branch is merged these three lines read them loosely. Replace with the real
+ * fields when a3-m2-server lands.
+ * ---------------------------------------------------------------------------------------- */
+const canExtendOf = (s: TableView) => !!(s as TableView & { canExtend?: boolean }).canExtend;
+const extensionsLeftOf = (me?: SeatView) => (me as (SeatView & { extensionsLeft?: number }) | undefined)?.extensionsLeft ?? 0;
+const EXTEND = { t: 'extend' } as unknown as ClientMsg;
 
-const PAIR_COLORS = ['#e8c45c', '#5cc8e8', '#e85c9a'];
+const PAIR_TONES = ['pk-pair--1', 'pk-pair--2', 'pk-pair--3'];
 
-/** Your cards shrink on short screens so the table above keeps enough room for the seats and boards. */
-const heightCap = () => (window.innerHeight < 760 ? Math.max(48, Math.floor(window.innerHeight * 0.1)) : Infinity);
+const STREET_NAME: Record<Street, string> = { preflop: 'Pre-flop', flop: 'Flop', turn: 'Turn', river: 'River', showdown: 'Showdown' };
+
+const HOUSE_GAMES = new Set<GameId>(['blackjack', 'baccarat', 'craps']);
+/** True for the 10 poker variants. */
+export const isPokerGame = (g: GameId | null): boolean => !!g && !HOUSE_GAMES.has(g);
+const isWild = (s: TableView, c: Card | null) => s.wild && !!c && isAK47Wild(c);
+const gameName = (g: GameId | null) => GAMES.find(x => x.id === g)?.name ?? 'Poker';
+
+/** Width of an element, kept in sync with a ResizeObserver. */
+function useWidth(ref: RefObject<HTMLElement | null>, fallback: number): number {
+  const [w, setW] = useState(fallback);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setW(el.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return w;
+}
 
 export function pendingTitle(kind: string, count: number, everyone = false): string {
   if (kind === 'arrange') return everyone ? 'Everyone is making their pairs' : 'Make your 3 pairs: tap 2 cards, then 2 more';
@@ -17,17 +52,268 @@ export function pendingTitle(kind: string, count: number, everyone = false): str
   return everyone ? `Everyone drops ${count} card${count > 1 ? 's' : ''}` : `Tap ${count === 1 ? 'the card' : `${count} cards`} you want to drop`;
 }
 
-export function MyCards({ s, me, picked, onTap, delay }: {
-  s: TableView; me: SeatView; picked: number[]; onTap: (i: number) => void; delay: number;
+/** One line of the "This round" feed, e.g. "Arjun bet 0.60". */
+export function eventText(e: RoundEvent): string {
+  const a = e.amount != null ? fmt(e.amount) : '';
+  switch (e.kind) {
+    case 'post': return `posted ${a}`;
+    case 'check': return 'checked';
+    case 'bet': return `bet ${a}`;
+    case 'call': return `called ${a}`;
+    case 'raise': return `raised to ${a}`;
+    case 'fold': return 'folded';
+    case 'allin': return a ? `went all in · ${a}` : 'went all in';
+    default: return a ? `${e.kind} ${a}` : e.kind;
+  }
+}
+
+/* ======================================== Table screen ======================================== */
+
+export interface PokerTableProps {
+  s: TableView;
+  send: (m: ClientMsg) => void;
+  connected: boolean;
+  /** Table talk: chat / react buttons, feed bubbles and reaction pops. */
+  talk: Talk;
+  /** Card picking for the drop / arrange steps (indexes into your hole cards). */
+  picked: number[];
+  setPicked: (p: number[]) => void;
+  onTapCard: (i: number) => void;
+}
+
+/** The Arcade poker table: sidebar + turn banner, board, This round, last hand, your cards, actions. */
+export function PokerTable({ s, send, connected, talk, picked, setPicked, onTapCard }: PokerTableProps) {
+  const mainRef = useRef<HTMLDivElement>(null);
+  const mainW = useWidth(mainRef, 260);
+  const me = s.seats.find(x => x.id === s.you);
+  const seatOf = (id: string) => Math.max(0, s.seats.findIndex(x => x.id === id));
+  const nameOf = (id: string) => (id === s.you ? 'You' : s.seats.find(x => x.id === id)?.name ?? 'Someone');
+  const choosing = !!s.pending && !s.myReady && !!me && !me.folded;
+  const potTotal = s.pot + s.seats.reduce((t, x) => t + x.bet, 0);
+
+  const leave = () => { if (confirm('Leave the table?')) send({ t: 'leave' }); };
+
+  return (
+    <Swirl game="poker" className="pk-root">
+      <div className="pk-screen">
+        <PokerSidebar s={s} me={me} potTotal={potTotal} talk={talk} onLeave={leave} />
+
+        <main className="pk-main" ref={mainRef}>
+          {!connected && <div className="pk-reconnect px-label" role="status">Reconnecting…</div>}
+          <PokerBanner s={s} me={me} choosing={choosing} send={send} nameOf={nameOf} />
+
+          <PokerBoards s={s} width={mainW} talk={talk} />
+
+          <RoundFeed s={s} talk={talk} nameOf={nameOf} seatOf={seatOf} />
+
+          <LastHandStrip r={s.lastResult} nameOf={nameOf} />
+
+          <div className="pk-hand">
+            {me && me.cards.length > 0
+              ? s.split
+                ? <SplitCards key={s.handNo} s={s} me={me} send={send} width={mainW} />
+                : <MyCards key={s.handNo} s={s} me={me} picked={picked} onTap={onTapCard} width={mainW} />
+              : <div className="pk-hand-empty px-label">{s.phase === 'choosing' ? 'Next hand coming up' : 'Sitting out this hand'}</div>}
+            {me && me.cards.length > 0 && (
+              <div className="pk-hand-name">
+                {me.folded ? 'Folded' : (s.myHandName ?? '').split(' · ').filter(Boolean).map(line => <div key={line}>{line}</div>)}
+              </div>
+            )}
+          </div>
+
+          {choosing && me
+            ? <PendingControls s={s} me={me} picked={picked} setPicked={setPicked} send={send} />
+            : <PokerActions s={s} me={me} send={send} />}
+        </main>
+      </div>
+    </Swirl>
+  );
+}
+
+/* ---------------------------------------- Sidebar ---------------------------------------- */
+
+function PokerSidebar({ s, me, potTotal, talk, onLeave }: {
+  s: TableView; me?: SeatView; potTotal: number; talk: Talk; onLeave: () => void;
+}) {
+  return (
+    <Panel className="pk-side" aria-label="Table">
+      <Inset className="pk-stat pk-stat--chips">
+        <div className="px-label">Your chips</div>
+        <div className="pk-stat-num px-num">{me ? (me.allIn && s.phase === 'playing' ? 'ALL IN' : fmt(me.chips)) : '—'}</div>
+      </Inset>
+      <Inset className="pk-stat pk-stat--pot">
+        <div className="px-label">Pot</div>
+        <div className="pk-stat-num px-num">{fmt(potTotal)}</div>
+      </Inset>
+      <Inset className="pk-stat">
+        <div className="px-label">Blinds</div>
+        <div className="pk-stat-num px-num">{fmt(s.blinds.sb)}/<wbr />{fmt(s.blinds.bb)}</div>
+      </Inset>
+      <Inset className="pk-stat">
+        <div className="px-label">Hand</div>
+        <div className="pk-stat-num px-num">#{s.handNo}</div>
+        <div className="pk-stat-sub">{gameName(s.game)}</div>
+        {s.target && <div className="pk-stat-sub">{s.target.farthest ? 'Farthest from' : 'Closest to'} {s.target.value}</div>}
+      </Inset>
+      <div className="pk-side-fill" />
+      <div className="pk-side-btns">
+        <ChatButton talk={talk} />
+        <ReactButton talk={talk} />
+      </div>
+      <button type="button" className="pk-leave" onClick={onLeave}>Leave table</button>
+    </Panel>
+  );
+}
+
+/* ---------------------------------------- Turn banner ---------------------------------------- */
+
+function PokerBanner({ s, me, choosing, send, nameOf }: {
+  s: TableView; me?: SeatView; choosing: boolean; send: (m: ClientMsg) => void; nameOf: (id: string) => string;
+}) {
+  // Turn deadline as a wall-clock time, fixed when this state arrived.
+  const deadline = useMemo(() => (s.turnMsLeft != null ? Date.now() + s.turnMsLeft : undefined), [s]);
+  const total = s.turnMsTotal || undefined;
+  const street = s.street ? STREET_NAME[s.street] : '';
+  const mine = s.phase === 'playing' && !s.pending && s.toAct === s.you && !!me;
+
+  let title: ReactNode;
+  let detail: ReactNode;
+  if (s.phase === 'choosing') {
+    title = "Dealer's choice";
+    detail = s.chooserId === s.you ? 'Pick the next game' : `${nameOf(s.chooserId ?? '')} is picking the game…`;
+  } else if (s.phase === 'showdown') {
+    title = 'Showdown';
+    detail = 'Next hand soon';
+  } else if (s.pending) {
+    title = choosing ? `${street} · your move` : street;
+    const waiting = s.seats.filter(x => x.waiting).map(x => nameOf(x.id));
+    detail = choosing ? pendingTitle(s.pending.kind, s.pending.count) : waiting.length ? `Waiting for ${waiting.join(', ')}` : pendingTitle(s.pending.kind, s.pending.count, true);
+  } else if (mine) {
+    title = `${street} · your turn`;
+    detail = s.callAmount > 0 ? `${fmt(Math.min(s.callAmount, me!.chips))} to call` : 'Check or bet';
+  } else if (s.toAct) {
+    title = `${nameOf(s.toAct)}'s turn`;
+    detail = street;
+  } else {
+    title = street || 'Poker';
+    detail = 'All in · dealing the rest';
+  }
+
+  const showClock = deadline !== undefined && (s.phase === 'playing' || s.phase === 'choosing');
+  return (
+    <TurnBanner mine={mine || choosing} title={title} detail={detail}
+      deadline={showClock ? deadline : undefined} total={showClock ? total : undefined}
+      onExtend={mine && canExtendOf(s) ? () => send(EXTEND) : undefined} extensionsLeft={extensionsLeftOf(me)} />
+  );
+}
+
+/* ---------------------------------------- Board ---------------------------------------- */
+
+function PokerBoards({ s, width, talk }: { s: TableView; width: number; talk: Talk }) {
+  const two = s.split === 'double' || s.split === 'highlow';
+  const labels = s.split === 'highlow' ? ['High', 'Low'] : ['Board 1', 'Board 2'];
+  // 5 cards and 4 gaps of 6px inside the inset's padding; whole pixels, capped for laptops.
+  const cw = Math.floor(Math.max(30, Math.min(two ? 52 : 64, (width - 24 - 4 * 6) / 5)));
+  const boards = two ? [s.board, s.board2] : [s.board];
+  return (
+    <Inset className="pk-board-wrap">
+      {boards.map((cards, bi) => (
+        <div key={bi} className="pk-board">
+          {two && <div className={`px-label pk-board-label ${s.split === 'highlow' && bi === 1 ? 'pk-low' : ''}`}>{labels[bi]}</div>}
+          <div className="pk-board-row">
+            {[0, 1, 2, 3, 4].map(i => cards[i]
+              ? <CardView key={`${s.handNo}-${bi}-${i}`} card={cards[i]} width={cw} wild={isWild(s, cards[i])} seed={`${s.handNo}${bi}${i}`} />
+              : <div key={i} className="pk-slot" style={{ width: cw, height: Math.round(cw * 1.4) }} aria-hidden="true" />)}
+          </div>
+        </div>
+      ))}
+      <div className="pk-react-zone"><ReactionLayer talk={talk} /></div>
+    </Inset>
+  );
+}
+
+/* ---------------------------------------- This round ---------------------------------------- */
+
+function RoundFeed({ s, talk, nameOf, seatOf }: {
+  s: TableView; talk: Talk; nameOf: (id: string) => string; seatOf: (id: string) => number;
+}) {
+  const listRef = useRef<HTMLOListElement>(null);
+  const events = s.phase === 'choosing' ? [] : s.events;
+  const youreUp = s.phase === 'playing' && !s.pending && s.toAct === s.you;
+  // The bubble goes at the end of each player's last line.
+  const lastLine = new Map<string, number>();
+  events.forEach((e, i) => lastLine.set(e.who, i));
+  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight }); }, [events.length, youreUp]);
+
+  return (
+    <Inset className="pk-feed">
+      <div className="px-label pk-feed-title">This round{s.street && s.phase === 'playing' ? ` · ${STREET_NAME[s.street]}` : ''}</div>
+      <ol className="pk-feed-list" ref={listRef} aria-live="polite">
+        {events.map((e, i) => {
+          const name = nameOf(e.who);
+          return (
+            <li key={i} className={`pk-feed-line ${e.kind === 'fold' ? 'pk-feed-line--folded' : ''}`}>
+              <AvatarTile name={s.seats.find(x => x.id === e.who)?.name ?? name} seat={seatOf(e.who)} size={20} />
+              <span className="pk-feed-text"><b>{name}</b> {eventText(e)}</span>
+              {lastLine.get(e.who) === i && <FeedBubble talk={talk} playerId={e.who} />}
+            </li>
+          );
+        })}
+        {youreUp && <li className="pk-feed-line pk-feed-up">You're up</li>}
+        {!events.length && !youreUp && <li className="pk-feed-line pk-feed-empty">Nothing yet</li>}
+      </ol>
+    </Inset>
+  );
+}
+
+/* ---------------------------------------- Last hand ---------------------------------------- */
+
+function LastHandStrip({ r, nameOf }: { r: LastResult | null; nameOf: (id: string) => string }) {
+  if (!r) return null;
+  const house = HOUSE_GAMES.has(r.game);
+  return (
+    <Inset className="pk-last" aria-label="Last hand">
+      <div className="px-label">Last hand · #{r.handNo}{house ? ` · ${gameName(r.game)}` : ''}</div>
+      {r.winners.length === 0 && <div className="pk-last-line">No winners</div>}
+      {r.winners.map(w => {
+        const name = nameOf(w.id);
+        return (
+          <div key={w.id} className="pk-last-line">
+            <span className="pk-last-text">
+              <b>{name}</b>{' '}
+              {r.foldWin ? <>took the pot <span className="px-gain">+{fmt(w.amount)}</span></> : <>won <span className="px-gain">{fmt(w.amount)}</span></>}
+              {!r.foldWin && w.handName ? ` with ${w.handName.toLowerCase()}` : ''}
+            </span>
+            {!r.foldWin && w.cards && w.cards.length > 0 && (
+              <span className="pk-last-cards">{w.cards.map((c, i) => <MiniCard key={i} card={c} />)}</span>
+            )}
+          </div>
+        );
+      })}
+    </Inset>
+  );
+}
+
+/* ---------------------------------------- Your cards ---------------------------------------- */
+
+/** Hole card width that fits n cards across the main column, capped by the screen height. */
+function holeWidth(n: number, colW: number, max: number): number {
+  const byWidth = (colW - 16) / (n * 0.9 + 0.15);
+  const byHeight = window.innerHeight < 760 ? Math.max(48, window.innerHeight * 0.1) : Infinity;
+  return Math.floor(Math.max(36, Math.min(max, byWidth, byHeight)));
+}
+
+export function MyCards({ s, me, picked, onTap, width }: {
+  s: TableView; me: SeatView; picked: number[]; onTap: (i: number) => void; width: number;
 }) {
   const [peek, setPeek] = useState(false);
   const p = s.pending;
   const choosing = !!p && !s.myReady && !me.folded;
   const up = peek || choosing || !!me.handName;
   const n = me.cards.length;
-  const width = Math.min(window.innerWidth > 700 ? 100 : 80, heightCap(), Math.floor((Math.min(window.innerWidth, 560) - 48) / (n * 0.92 + 0.2)));
+  const cw = holeWidth(n, width, window.innerWidth > 700 ? 96 : 84);
   const arranging = choosing && p!.kind === 'arrange';
-  const grouped = s.pairs && !arranging && n > 2; // show locked pairs with a gap between them
+  const grouped = s.pairs && !arranging && n > 2; // locked pairs, with a gap between them
   const pairOf = (i: number): number | null => {
     if (arranging) {
       const k = picked.indexOf(i);
@@ -36,35 +322,34 @@ export function MyCards({ s, me, picked, onTap, delay }: {
     }
     return grouped ? Math.floor(i / 2) : null;
   };
+  const toggle = () => { if (!choosing) setPeek(v => !v); };
   return (
-    <div className={`my-cards ${me.folded ? 'folded' : ''} ${up ? 'up' : ''} ${choosing ? 'choosing' : ''}`}
-      onClick={() => { if (!choosing) setPeek(v => !v); }} onContextMenu={e => e.preventDefault()}>
+    <div className={`pk-cards ${me.folded ? 'pk-cards--folded' : ''}`} onContextMenu={e => e.preventDefault()}>
       {me.cards.map((c, i) => {
         const pair = pairOf(i);
         const isPicked = picked.includes(i) && !arranging;
+        const label = !up ? 'Show your cards' : choosing ? `Card ${i + 1}${isPicked ? ', picked' : ''}` : 'Hide your cards';
         return (
-          <div key={i} className={`my-card deal-up ${grouped && i % 2 === 1 && i < n - 1 ? 'pair-end' : ''}`}
-            style={{ animationDelay: `${delay + i * 0.15}s` }}
-            onClick={() => onTap(i)}>
-            <div className={`tilt ${isPicked ? 'picked' : ''}`}
-              style={{ '--rot': `${(i - (n - 1) / 2) * (n > 3 ? 4 : 7)}deg` } as Vars}>
-              <FlipCard card={c} up={up} width={width} wild={s.wild && !!c && isAK47Wild(c)} />
-              {pair != null && up && <span className="pair-tag" style={{ background: PAIR_COLORS[pair] }}>{pair + 1}</span>}
-              {isPicked && <span className="drop-tag">DROP</span>}
-            </div>
-          </div>
+          <button key={i} type="button" aria-label={label} aria-pressed={choosing ? isPicked || pair != null : undefined}
+            className={`pk-card ${grouped && i % 2 === 1 && i < n - 1 ? 'pk-card--pair-end' : ''} ${isPicked ? 'pk-card--picked' : ''}`}
+            onClick={() => (choosing ? onTap(i) : toggle())}>
+            <FlipCard card={c} up={up} width={cw} wild={isWild(s, c)} ring />
+            {pair != null && up && <span className={`pk-tag ${PAIR_TONES[pair]}`}>{pair + 1}</span>}
+            {isPicked && <span className="pk-tag pk-tag--drop">DROP</span>}
+          </button>
         );
       })}
-      {!up && !me.folded && <div className="peek-hint">Tap to look</div>}
+      {!up && !me.folded && <div className="pk-peek px-label">Tap to look</div>}
     </div>
   );
 }
 
+
 /**
- * Split games: your cards in two labeled hands. Tap "Swap cards", then a card in each hand
+ * Split games: your cards in two labelled hands. Tap "Swap cards", then a card in each hand
  * to trade them. You can keep changing until showdown.
  */
-export function SplitCards({ s, me, send, delay }: { s: TableView; me: SeatView; send: (m: ClientMsg) => void; delay: number }) {
+export function SplitCards({ s, me, send, width }: { s: TableView; me: SeatView; send: (m: ClientMsg) => void; width: number }) {
   const [peek, setPeek] = useState(false);
   const [swapping, setSwapping] = useState(false);
   const [sel, setSel] = useState<number | null>(null);
@@ -73,14 +358,12 @@ export function SplitCards({ s, me, send, delay }: { s: TableView; me: SeatView;
   const n = cards.length;
   const canSwap = s.phase === 'playing' && !me.folded;
   const up = peek || swapping || !!me.handName;
-  // Short screens: smaller cards and a small swap button between the hands, so the table keeps its height.
-  const short = window.innerHeight < 700;
-  const width = Math.min(window.innerWidth > 700 ? 92 : 76, Math.floor(heightCap() * (short ? 0.68 : 0.8)), Math.floor((Math.min(window.innerWidth, 560) - 64) / (n * 0.95 + 0.2)));
+  const cw = holeWidth(n + 0.6, width, window.innerWidth > 700 ? 84 : 72);
   const groupOf = (i: number) => (i < split.sizes[0] ? 0 : 1);
   useEffect(() => { if (!canSwap) { setSwapping(false); setSel(null); } }, [canSwap]);
 
   const tap = (i: number) => {
-    if (!swapping) return;
+    if (!swapping) { setPeek(v => !v); return; }
     if (sel == null || groupOf(sel) === groupOf(i)) { setSel(sel === i ? null : i); return; }
     const next = [...cards];
     [next[sel], next[i]] = [next[i], next[sel]];
@@ -89,43 +372,38 @@ export function SplitCards({ s, me, send, delay }: { s: TableView; me: SeatView;
   };
   const groups = [[...Array(split.sizes[0]).keys()], [...Array(n - split.sizes[0]).keys()].map(k => k + split.sizes[0])];
   const toggleSwap = () => { setSwapping(!swapping); setSel(null); setPeek(true); };
-  const swapHint = sel == null ? 'Tap a card to move · Done' : 'Now tap a card in the other hand';
 
   return (
-    <div className={`split-hand ${me.folded ? 'folded' : ''}`}>
-      <div className={`my-cards split ${up ? 'up' : ''}`}
-        onClick={() => { if (!swapping) setPeek(v => !v); }} onContextMenu={e => e.preventDefault()}>
+    <div className={`pk-split ${me.folded ? 'pk-cards--folded' : ''}`}>
+      <div className="pk-split-hands" onContextMenu={e => e.preventDefault()}>
         {groups.map((idxs, g) => (
           <Fragment key={g}>
-          {g === 1 && short && canSwap && (
-            <button className={`swap-mini ${swapping ? 'on' : ''}`} aria-label={swapping ? 'Done swapping' : 'Swap cards'}
-              onClick={e => { e.stopPropagation(); toggleSwap(); }}>{swapping ? '✓' : '⇄'}</button>
-          )}
-          <div className="split-group">
-            <div className="split-cards">
-              {idxs.map(i => (
-                <div key={i} className="my-card deal-up" style={{ animationDelay: `${delay + i * 0.12}s` }} onClick={() => tap(i)}>
-                  <div className={`tilt ${sel === i ? 'picked' : ''}`}>
-                    <FlipCard card={cards[i]} up={up} width={width} wild={false} />
-                  </div>
-                </div>
-              ))}
+            <div className="pk-split-group">
+              <div className="pk-cards pk-cards--group">
+                {idxs.map(i => (
+                  <button key={i} type="button" className={`pk-card ${sel === i ? 'pk-card--picked' : ''}`}
+                    aria-label={!up ? 'Show your cards' : swapping ? `${split.labels[g]} card${sel === i ? ', picked' : ''}` : 'Hide your cards'}
+                    onClick={() => tap(i)}>
+                    <FlipCard card={cards[i]} up={up} width={cw} ring />
+                  </button>
+                ))}
+              </div>
+              <div className={`px-label pk-split-label ${s.split === 'highlow' && g === 1 ? 'pk-low' : ''}`}>{split.labels[g]}</div>
             </div>
-            <div className={`split-label ${s.split === 'highlow' && g === 1 ? 'low' : ''}`}>{split.labels[g]}</div>
-          </div>
           </Fragment>
         ))}
-        {!up && !me.folded && <div className="peek-hint">Tap to look</div>}
-        {short && swapping && <div className="peek-hint">{swapHint}</div>}
       </div>
-      {canSwap && !short && (
-        <button className={`pill swap-btn ${swapping ? 'on' : ''}`} onClick={toggleSwap}>
-          {swapping ? swapHint : '⇄ Swap cards'}
-        </button>
+      {!up && !me.folded && <div className="pk-peek px-label">Tap to look</div>}
+      {canSwap && (
+        <Button size="sm" color={swapping ? 'yellow' : 'panel'} className="pk-swap" onClick={toggleSwap}>
+          {swapping ? (sel == null ? 'Done swapping' : 'Tap a card in the other hand') : 'Swap cards'}
+        </Button>
       )}
     </div>
   );
 }
+
+/* ---------------------------------------- Actions ---------------------------------------- */
 
 export function PendingControls({ s, me, picked, setPicked, send }: {
   s: TableView; me: SeatView; picked: number[]; setPicked: (p: number[]) => void; send: (m: ClientMsg) => void;
@@ -146,51 +424,42 @@ export function PendingControls({ s, me, picked, setPicked, send }: {
     submit = () => send({ t: 'discard', cards: picked.map(i => cards[i]) });
   }
   return (
-    <div className="actions">
-      <div className="status">{pendingTitle(p.kind, p.count)}</div>
-      {s.turnMsLeft != null && (
-        <div className="timer wide" key={`${s.handNo}-${s.street}-${p.kind}`}>
-          <i style={{ '--from': s.turnMsLeft / s.turnMsTotal, animationDuration: `${s.turnMsLeft}ms` } as Vars} />
-        </div>
-      )}
-      <div className="row">
-        {p.kind === 'arrange' && <button className="btn" onClick={() => setPicked([])}>Reset</button>}
-        <button className="btn primary" disabled={!ready} onClick={submit}>{label}</button>
+    <div className="pk-actions">
+      <div className="pk-row">
+        {p.kind === 'arrange' && <Button color="panel" onClick={() => setPicked([])}>Reset</Button>}
+        <Button color="blue" className="pk-grow" disabled={!ready} onClick={submit}>{label}</Button>
       </div>
     </div>
   );
 }
 
 export function PokerActions({ s, me, send }: { s: TableView; me?: SeatView; send: (m: ClientMsg) => void }) {
-  const myTurn = s.phase === 'playing' && s.toAct === s.you && !!me;
+  const myTurn = s.phase === 'playing' && !s.pending && s.toAct === s.you && !!me;
   const [raising, setRaising] = useState(false);
   const [amount, setAmount] = useState(s.minRaiseTo);
   useEffect(() => { setRaising(false); setAmount(s.minRaiseTo); }, [s.toAct, s.street, s.handNo, s.currentBet]);
 
   if (me && me.chips === 0 && !(s.phase === 'playing' && me.inHand && !me.folded)) {
     return (
-      <div className="actions">
-        <button className="btn primary" onClick={() => send({ t: 'rebuy' })}>Rebuy {fmt(s.startingChips)}</button>
+      <div className="pk-actions">
+        <Button color="blue" block onClick={() => send({ t: 'rebuy' })}>Rebuy {fmt(s.startingChips)}</Button>
       </div>
     );
   }
 
   if (!myTurn || !me) {
-    const acting = s.seats.find(x => x.id === s.toAct);
     let text = '';
-    if (s.phase === 'playing' && acting) text = `Waiting for ${acting.name}…`;
-    if (s.pending) text = `Waiting for ${s.seats.filter(x => x.waiting).map(x => x.name).join(', ') || 'others'}…`;
-    if (s.phase === 'choosing') text = 'New hand coming up';
-    return <div className="actions"><div className="status">{text || s.log[s.log.length - 1] || ''}</div></div>;
+    if (s.pending) text = s.myReady ? 'Locked in. Waiting for the others…' : '';
+    else if (s.phase === 'playing' && s.toAct) text = me?.folded ? 'You folded this hand' : `Waiting for ${s.seats.find(x => x.id === s.toAct)?.name ?? '…'}`;
+    else if (s.phase === 'showdown') text = 'Next hand coming up';
+    return <div className="pk-actions pk-actions--idle"><div className="pk-status px-label">{text}</div></div>;
   }
 
-  const bets = s.seats.reduce((t, x) => t + x.bet, 0);
-  const potTotal = s.pot + bets;
+  const potTotal = s.pot + s.seats.reduce((t, x) => t + x.bet, 0);
   const clamp = (v: number) => Math.max(s.minRaiseTo, Math.min(s.maxRaiseTo, Math.round(v)));
   const canRaise = s.maxRaiseTo > s.currentBet && s.maxRaiseTo > me.bet + s.callAmount;
   const verb = s.currentBet === 0 ? 'Bet' : 'Raise';
   const allInAmount = amount >= s.maxRaiseTo;
-  const doRaise = () => send({ t: 'act', action: allInAmount ? 'allin' : 'raise', amount });
 
   if (raising) {
     const quick: [string, number][] = [
@@ -200,84 +469,40 @@ export function PokerActions({ s, me, send }: { s: TableView; me?: SeatView; sen
       ['All in', s.maxRaiseTo],
     ];
     return (
-      <div className="actions raise-panel">
-        <div className="row quick">
+      <Panel className="pk-actions pk-raise">
+        <div className="pk-quick" role="group" aria-label="Quick amounts">
           {quick.map(([label, v]) => (
-            <button key={label} className={`chip-btn ${amount === v ? 'on' : ''}`} onClick={() => setAmount(v)}>{label}</button>
+            <Button key={label} size="sm" color={amount === v ? 'yellow' : 'panel'} aria-pressed={amount === v} onClick={() => setAmount(v)}>{label}</Button>
           ))}
         </div>
-        <input type="range" min={s.minRaiseTo} max={s.maxRaiseTo} step={s.blinds.sb}
-          value={amount} onChange={e => setAmount(clamp(Number(e.target.value)))} />
-        <div className="row">
-          <button className="btn" onClick={() => setRaising(false)}>Back</button>
-          <PushChips amount={amount} label={allInAmount ? 'All in' : `${verb} to`} onPush={doRaise} />
+        <label className="pk-range-row">
+          <span className="px-label">{allInAmount ? 'All in' : `${verb} to`}</span>
+          <span className="pk-range-amt px-num">{fmt(amount)}</span>
+          <input className="pk-range" type="range" min={s.minRaiseTo} max={s.maxRaiseTo} step={s.blinds.sb}
+            value={amount} aria-label={`${verb} amount`} onChange={e => setAmount(clamp(Number(e.target.value)))} />
+        </label>
+        <div className="pk-row">
+          <Button color="panel" onClick={() => setRaising(false)}>Back</Button>
+          <Button color="orange" className="pk-grow"
+            onClick={() => send({ t: 'act', action: allInAmount ? 'allin' : 'raise', amount })}>
+            {allInAmount ? `All in ${fmt(amount)}` : `${verb} to ${fmt(amount)}`}
+          </Button>
         </div>
-      </div>
+      </Panel>
     );
   }
 
   return (
-    <div className="actions">
-      <div className="row">
-        <button className="btn fold" onClick={() => send({ t: 'act', action: 'fold' })}>Fold</button>
+    <div className="pk-actions">
+      <div className="pk-row">
+        <Button color="red" className="pk-grow" onClick={() => send({ t: 'act', action: 'fold' })}>Fold</Button>
         {s.callAmount === 0
-          ? <button className="btn call" onClick={() => send({ t: 'act', action: 'check' })}>Check</button>
-          : <button className="btn call" onClick={() => send({ t: 'act', action: 'call' })}>
-              {s.callAmount >= me.chips ? 'All in' : 'Call'} {fmt(s.callAmount)}
-            </button>}
-        {canRaise && <button className="btn raise" onClick={() => setRaising(true)}>{verb}</button>}
+          ? <Button color="blue" className="pk-grow" onClick={() => send({ t: 'act', action: 'check' })}>Check</Button>
+          : <Button color="blue" className="pk-grow" onClick={() => send({ t: 'act', action: 'call' })}>
+              {s.callAmount >= me.chips ? `All in ${fmt(me.chips)}` : `Call ${fmt(s.callAmount)}`}
+            </Button>}
       </div>
-    </div>
-  );
-}
-
-/** Drag the chip stack up toward the table to bet, like pushing chips in. Tapping the button also works. */
-function PushChips({ amount, label, onPush }: { amount: number; label: string; onPush: () => void }) {
-  const [dy, setDy] = useState(0);
-  const start = useRef<number | null>(null);
-  const armed = dy < -SWIPE;
-  const reset = () => { start.current = null; setDy(0); };
-  return (
-    <div className="push"
-      onPointerDown={e => { start.current = e.clientY; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ok */ } }}
-      onPointerMove={e => { if (start.current != null) setDy(Math.max(-140, Math.min(0, e.clientY - start.current))); }}
-      onPointerUp={() => { if (start.current != null && (armed || dy > -6)) onPush(); reset(); }}
-      onPointerCancel={reset}>
-      <div className={`push-chips ${armed ? 'armed' : ''}`} style={{ transform: `translateY(${dy}px)` }}>
-        <ChipStack amount={amount} className="static" />
-      </div>
-      <div className="push-label">{armed ? 'Release to push' : `${label} ${fmt(amount)}`}</div>
-    </div>
-  );
-}
-
-const SPARK_COLORS = ['#ff2bd6', '#19e8ff', '#ffd84d', '#8b5cff', '#2bff9a', '#ffffff'];
-
-/** Neon fireworks over the table at showdown. Deterministic per hand so re-renders don't reshuffle them. */
-export function Fireworks({ seed, big }: { seed: number; big: boolean }) {
-  let x = (seed * 9301 + 49297) % 233280;
-  const rnd = () => { x = (x * 9301 + 49297) % 233280; return x / 233280; };
-  const bursts = Array.from({ length: big ? 6 : 3 }, (_, b) => {
-    const color = SPARK_COLORS[Math.floor(rnd() * SPARK_COLORS.length)];
-    const n = 18;
-    return {
-      left: `${15 + rnd() * 70}%`, top: `${12 + rnd() * 45}%`, delay: 0.45 + b * 0.32 + rnd() * 0.15,
-      sparks: Array.from({ length: n }, (_, i) => {
-        const a = (i / n) * Math.PI * 2 + rnd() * 0.2;
-        const r = 46 + rnd() * 34;
-        return { x: Math.cos(a) * r, y: Math.sin(a) * r, a: (a * 180) / Math.PI, c: rnd() < 0.7 ? color : SPARK_COLORS[Math.floor(rnd() * 6)] };
-      }),
-    };
-  });
-  return (
-    <div className="fireworks" aria-hidden="true">
-      {bursts.map((b, bi) => (
-        <div key={bi} className="burst" style={{ left: b.left, top: b.top }}>
-          {b.sparks.map((p, i) => (
-            <i key={i} className="spark" style={{ '--x': `${p.x}px`, '--y': `${p.y}px`, '--a': `${p.a}deg`, '--c': p.c, '--d': `${b.delay}s` } as Vars} />
-          ))}
-        </div>
-      ))}
+      {canRaise && <Button color="orange" block onClick={() => setRaising(true)}>{verb}</Button>}
     </div>
   );
 }
