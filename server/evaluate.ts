@@ -149,6 +149,12 @@ export function bestWild(cards: Card[], isWild: (c: Card) => boolean): HandScore
   return { ...best, cards };
 }
 
+/** The 5 cards that make a wild hand worth `score` (bestWild reports all of them). */
+export function best5Wild(cards: Card[], isWild: (c: Card) => boolean, score: number): Card[] {
+  if (cards.length <= 5) return cards;
+  return combinations(cards, 5).find(five => bestWild(five, isWild).score === score) ?? cards.slice(0, 5);
+}
+
 /**
  * Worst 5-card hand from the cards (High-Low's Low board). Straights and flushes count
  * against you, so the best possible low is 7-5-4-3-2 of mixed suits.
