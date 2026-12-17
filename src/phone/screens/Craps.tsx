@@ -239,6 +239,7 @@ export function CrapsScreen({ s, c, me, send, talk, docked, onLeave, onSettings 
             )}
             {!done && !y && <div className="cx-status px-label">{amHouse ? 'Everyone bets against your chips' : 'Watching this round'}</div>}
             {/* Take down and Roll share one row so the felt keeps its room on small phones. */}
+            {t.canStop && <Button color="red" block onClick={t.stop}>Stop craps</Button>}
             {((!done && y && sizes.length > 0) || canRoll) && (
               <div className="cx-act">
                 {!done && y && sizes.length > 0 && <div className="cx-down"><Switch checked={down} onChange={setDown} label="Take down" /></div>}

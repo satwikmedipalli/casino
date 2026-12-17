@@ -269,6 +269,14 @@ export class CrapsRound {
     this.host.schedule(ROLL_MS, () => this.land(d));
   }
 
+  /** The house or the shooter calls it a night for craps: between rolls only. Bets come back
+   *  and the deal moves on to the next dealer, who picks the next game. */
+  stop(id: string) {
+    if (this.step !== 'bet') throw new GameError('Wait for the dice to land');
+    if (id !== this.bankerId && id !== this.shooterId) throw new GameError('Only the house or the shooter can stop craps');
+    this.end(`${this.name(id)} stopped craps`);
+  }
+
   /** The dice land: settle every bet on the table against them. */
   private land(d: [number, number]) {
     const t = d[0] + d[1];

@@ -387,6 +387,7 @@ export type ClientMsg =
   | { t: 'craps_bet'; key: CrapsKey; amount: number }
   | { t: 'craps_remove'; key: CrapsKey }
   | { t: 'craps_roll' }
+  | { t: 'craps_stop' }
   | { t: 'chat'; text: string }
   | { t: 'react'; kind: ReactKind }
   | { t: 'end_night'; tz?: number }  // host only; tz = the host's Date.getTimezoneOffset(), for "Friday at …"
