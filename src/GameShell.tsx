@@ -8,6 +8,7 @@ import { CrapsActions, CrapsBanner, CrapsCenter, CrapsMine, useCrapsSounds } fro
 import { Fireworks, MyCards, PendingControls, PokerActions, SplitCards, pendingTitle } from './screens/Poker';
 import { PartyRoom } from './screens/PartyRoom';
 import { Picker } from './screens/Picker';
+import { SettingsSheet } from './screens/SettingsSheet';
 import { ChatButton, ChatPanel, SeatBubble, useChat } from './Chat';
 import type { Poker } from './net';
 import { sfx } from './sound';
@@ -40,6 +41,7 @@ export function GameShell({ poker }: { poker: Poker }) {
   const [toast, setToast] = useState<string | null>(null);
   const shownToast = poker.error ?? toast;
   const [chatOpen, setChatOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const { fresh, unread } = useChat(s.chat, s.you, chatOpen);
   useEffect(() => {
     if (!shownToast) return;
@@ -250,6 +252,7 @@ export function GameShell({ poker }: { poker: Poker }) {
         </div>
         <div className="top-right">
           <ChatButton unread={unread} onClick={() => setChatOpen(o => !o)} />
+          {s.hostId === s.you && s.phase !== 'lobby' && <button className="pill" onClick={() => setSettingsOpen(true)}>Settings</button>}
           <button className="pill" onClick={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }}>Leave</button>
         </div>
       </header>
@@ -388,7 +391,8 @@ export function GameShell({ poker }: { poker: Poker }) {
         : <PokerActions s={s} me={me} send={send} />}
 
       {s.phase === 'lobby' && <PartyRoom s={s} send={send} toast={toastFn} />}
-      {s.phase === 'choosing' && s.chooserId === s.you && <Picker s={s} send={send} />}
+      {s.phase === 'choosing' && <Picker s={s} send={send} error={poker.error} />}
+      {s.hostId === s.you && s.phase !== 'lobby' && <SettingsSheet s={s} send={send} open={settingsOpen} onClose={() => setSettingsOpen(false)} />}
       {chatOpen && <ChatPanel s={s} send={send} wide={size.wide} onClose={() => setChatOpen(false)} />}
       {shownToast && <div className="toast">{shownToast}</div>}
     </div>

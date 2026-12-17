@@ -68,7 +68,16 @@ export interface SeatView {
   handName?: string;
   won?: number;
   waiting: boolean; // still has to drop / arrange cards
+  sittingOut: boolean; // joined mid-round: dealt in next round
+  extensionsLeft: number; // 5 minus the turn extensions used
 }
+
+// ---------- Room settings, house limits, limits confirm (M2) ----------
+export const PLAYER_COLORS = ['#ffd23f','#5fd38a','#ff8ab8','#7cc4ff','#c59bff','#ffb36b','#7ee2d0','#e0e0e0','#ff9a9d'];
+export interface RoomSettings { startingChips: number; turnSecs: 20|30|45|60; secretBets: { on: boolean; amount: number } }
+export interface HouseLimits { min: number; max: number; rules?: unknown } // rules: BJRules | BacRules | {} per game
+export interface LastPick { game: GameId; target?: number; farthest?: boolean }
+export interface Confirm { game: GameId; deadlineMs: number; bb?: number; min?: number; max?: number } // 10s Keep/Change step
 
 // ---------- Blackjack: the player who picks it is the bank ----------
 export type BJAction = 'hit' | 'stand' | 'double' | 'split' | 'surrender';
@@ -254,6 +263,12 @@ export interface TableView {
   bj: BJView | null;
   bac: BacView | null;
   craps: CrapsView | null;
+  roomName: string;
+  settings: RoomSettings;
+  limits: { bb: number; house: Partial<Record<'blackjack' | 'baccarat' | 'craps', HouseLimits>> };
+  lastPick: LastPick | null;
+  confirm: Confirm | null;
+  canExtend: boolean;
 }
 
 export interface ChatMsg { id: number; from: string; name: string; text?: string; emote?: string }
@@ -277,10 +292,15 @@ export const QUICK_CHAT = ['Nice hand', 'gg', 'Ship it', 'Lucky river', 'All in?
 export const CHAT_MAX = 200;
 
 export type ClientMsg =
-  | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number }
+  | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number; weekday?: string }
+  | { t: 'rename'; name: string }
+  | { t: 'settings'; startingChips?: number; turnSecs?: number; bb?: number; secretBets?: { on: boolean; amount: number } }
+  | { t: 'limits'; keep: true }
+  | { t: 'limits'; keep: false; bb?: number; min?: number; max?: number }
+  | { t: 'extend' }
   | { t: 'join'; code: string; name: string; token?: string }
   | { t: 'start' }
-  | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number; rules?: Partial<BJRules> }; bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean }; craps?: { min: number; max: number; botHouse?: boolean } }
+  | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number; rules?: Partial<BJRules>; botHouse?: boolean }; bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean }; craps?: { min: number; max: number; botHouse?: boolean } }
   | { t: 'act'; action: Action; amount?: number }
   | { t: 'discard'; cards: Card[] }
   | { t: 'arrange'; cards: Card[] }
