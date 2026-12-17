@@ -202,6 +202,8 @@ test('craps: the house or the shooter can stop craps between rolls; bets come ba
   room.runTimer(); // point is 4, b loses the field
   const before = total(room, c);
   assert.throws(() => room.crapsStop(b.id), /house or the shooter/, 'a bettor cannot stop it');
+  const r0 = room as any;
+  const dealerBefore = r0.dealerId;
   room.crapsStop(a.id);
   assert.equal(c.step, 'done');
   assert.equal(total(room, c), before, 'no chips made or lost by stopping');
@@ -209,7 +211,7 @@ test('craps: the house or the shooter can stop craps between rolls; bets come ba
   room.runTimer(); // the round finishes
   const r = room as any;
   assert.equal(r.phase, 'choosing', 'the next dealer picks the next game');
-  assert.notEqual(r.dealerId, house.id, 'the deal moved on');
+  assert.notEqual(r.dealerId, dealerBefore, 'the deal moved on');
   room.dispose();
 });
 
