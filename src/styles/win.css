@@ -50,3 +50,4 @@
   .win-confetti i { animation: none; top: var(--y); }
   .win-toast { animation: none; }
 }
+.screen > .toast { z-index: 80; }

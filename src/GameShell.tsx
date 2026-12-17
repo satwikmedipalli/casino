@@ -255,7 +255,7 @@ export function GameShell({ poker }: { poker: Poker }) {
         <div className="top-right">
           <ChatButton unread={unread} onClick={() => setChatOpen(o => !o)} />
           {s.hostId === s.you && !s.practice && s.phase !== 'lobby' && !isNightOver(s) && (
-            <button className="pill" onClick={() => { if (confirm('End the night for everyone?')) send({ t: 'end_night' }); }}>End night</button>
+            <button className="pill" onClick={() => { if (confirm('End the night for everyone?')) send({ t: 'end_night', tz: new Date().getTimezoneOffset() }); }}>End night</button>
           )}
           <button className="pill" onClick={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }}>Leave</button>
         </div>
