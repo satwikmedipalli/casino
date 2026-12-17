@@ -1,27 +1,18 @@
-import { useState } from 'react';
 import { BAC_SIDE_GROUPS, BAC_VARIANTS } from '../../../../shared/types';
-import type { BacRules, BacSideGroup } from '../../../../shared/types';
+import type { BacSideGroup } from '../../../../shared/types';
+import { useBaccaratSetup } from '../../../common/lobby';
 import { Panel } from '../../../ui/Panel';
 import { Segmented, Switch } from '../../../ui/Switch';
-import { toCents } from '../Page';
-import { SetupFrame, limitsProblem, startLimits } from './Frame';
+import { SetupFrame } from './Frame';
 import type { SetupProps } from './Frame';
-
-const DEFAULT_RULES: BacRules = { variant: 'classic', sides: { pairs: false, dragon: false, bigsmall: false }, mini: false };
 
 /** The house sets up the table: variation, limits, side bets and speed. */
 export function BaccaratSetup({ s, myChips, send, back, error, botHouse, setBotHouse }: SetupProps) {
-  const stored = s.limits.house.baccarat;
-  const init = startLimits(s, stored, myChips);
-  const [min, setMin] = useState(init.min);
-  const [max, setMax] = useState(init.max);
-  const [rules, setRules] = useState<BacRules>({ ...DEFAULT_RULES, ...((stored?.rules as Partial<BacRules> | undefined) ?? {}) });
-  const problem = limitsProblem(min, max, myChips, botHouse, 'house');
+  const x = useBaccaratSetup(s, send, myChips, botHouse);
+  const { rules, setRules } = x;
   return (
-    <SetupFrame title="Baccarat" s={s} bot={botHouse} onBot={setBotHouse} min={min} max={max} setMin={setMin} setMax={setMax}
-      intro={`${botHouse ? 'A bot is the house: you bet against it.' : "You're the house: everyone else bets against your chips."} No commission at this table.`}
-      problem={problem} error={error} back={back}
-      deal={() => send({ t: 'choose', game: 'baccarat', bac: { min: toCents(min), max: toCents(max), rules, botHouse } })}>
+    <SetupFrame title="Baccarat" s={s} bot={botHouse} onBot={setBotHouse} min={x.min} max={x.max} setMin={x.setMin} setMax={x.setMax}
+      intro={x.intro} problem={x.problem} error={error} back={back} deal={x.deal}>
       <Panel>
         <div className="px-label" style={{ marginBottom: 8 }}>Variation</div>
         <Segmented label="Variation" value={rules.variant} onChange={v => setRules(r => ({ ...r, variant: v }))}

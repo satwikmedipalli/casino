@@ -6,14 +6,8 @@ import { Button } from '../../ui/Button';
 import { Panel } from '../../ui/Panel';
 import { fmt } from '../../../shared/types';
 import { Page } from './Page';
+import { PRACTICE_BOTS, START_BB, START_CHIPS, cleanCode, codeFromLink, readName, saveName, startOver } from '../../common/lobby';
 
-const NAME_KEY = 'poker.name';
-const readName = () => { try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; } };
-const saveName = (n: string) => { try { localStorage.setItem(NAME_KEY, n); } catch { /* private mode */ } };
-
-const START_CHIPS = 1000; // 10.00, the default; the host changes it in Settings
-const START_BB = 20;
-const PRACTICE_BOTS = 4;
 
 function Hero() {
   return (
@@ -33,14 +27,14 @@ function Hero() {
 
 export function Home({ poker }: { poker: Poker }) {
   const [name, setName] = useState(readName);
-  const [code, setCode] = useState(() => (new URLSearchParams(location.search).get('code') ?? '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4));
+  const [code, setCode] = useState(codeFromLink);
 
   if (poker.hasSession && !poker.state) {
     return (
       <Page>
         <Hero />
         <p className="m2-muted m2-center" role="status">{poker.connected ? 'Rejoining your table…' : 'Connecting…'}</p>
-        <button className="m2-link" onClick={() => { localStorage.removeItem('poker.session'); location.reload(); }}>Start over</button>
+        <button className="m2-link" onClick={startOver}>Start over</button>
       </Page>
     );
   }
@@ -75,7 +69,7 @@ export function Home({ poker }: { poker: Poker }) {
           <label className="m2-field" style={{ flex: '1 1 auto' }}>
             <span className="px-label" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>Party code</span>
             <input className="px-inset m2-code-input" value={code} maxLength={4} placeholder="CODE" autoCapitalize="characters" autoComplete="off"
-              onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
+              onChange={e => setCode(cleanCode(e.target.value))}
               onKeyDown={e => { if (e.key === 'Enter') join(); }} />
           </label>
           <Button color="orange" disabled={!nameOk || code.length !== 4} onClick={join}>Join</Button>

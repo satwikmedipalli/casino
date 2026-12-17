@@ -15,7 +15,7 @@
 .pk-tile strong { font-family: var(--font-pixel); font-size: 14px; }
 .pk-tile .pk-line { font-family: var(--font-num); font-size: 19px; color: var(--muted); line-height: 1.05; flex: 1; }
 .pk-tag {
-  align-self: flex-start; font-family: var(--font-pixel); font-size: 9px; text-transform: uppercase; padding: 3px 5px; border-radius: 3px;
+  align-self: flex-start; font-family: var(--font-pixel); font-size: var(--fs-min); text-transform: uppercase; padding: 3px 5px; border-radius: 3px;
   background: var(--yellow); color: var(--ink); box-shadow: 0 0 0 2px var(--ink);
 }
 .pk-tile--poker .pk-art { background: var(--blue); }
@@ -27,7 +27,7 @@
   all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-height: var(--touch);
   padding: 10px 12px; border-radius: var(--radius); background: var(--panel); box-shadow: var(--ring), var(--bevel);
 }
-.pk-variant strong { font-family: var(--font-pixel); font-size: 13px; }
+.pk-variant strong { font-family: var(--font-pixel); font-size: var(--fs-min); }
 .pk-variant span { font-family: var(--font-num); font-size: 19px; color: var(--muted); }
 .pk-variant[disabled] { opacity: 0.5; cursor: not-allowed; }
 .pk-variant:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
