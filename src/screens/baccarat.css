@@ -282,3 +282,9 @@
   .bac-hand { transition: none; }
 }
 .bac-head .px-header-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* The title never truncates (only the subtitle may): the subtitle adds nothing to the column's
+   own width, so the text column is always at least as wide as "Baccarat". */
+.bac-head .px-header { gap: 6px; }
+.bac-head .px-header-text { flex: 1 0 auto; }
+.bac-head .px-header .px-title { overflow: visible; text-overflow: clip; }
+.bac-head .px-header-sub { width: 0; min-width: 100%; }
