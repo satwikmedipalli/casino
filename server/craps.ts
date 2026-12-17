@@ -308,8 +308,8 @@ export class CrapsRound {
     this.step = 'done';
     const sign = (n: number) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `-${fmt(-n)}` : 'even');
     this.host.say(`${why}: ` + [...this.seats.filter(y => y.net).map(y => `${this.name(y.id)} ${sign(y.net)}`), `${this.name(this.bankerId)} ${sign(this.bankNet)}`].join(', '));
-    // Rolls before the seven-out (the seven-out itself doesn't count).
-    if (sevenOut) this.host.shooterStreak(this.shooterId, this.rolls.length - 1);
+    // Rolls this turn; a seven-out itself doesn't count.
+    this.host.shooterStreak(this.shooterId, this.rolls.length - (sevenOut ? 1 : 0));
     const nets: Record<string, number> = { [this.bankerId]: this.bankNet };
     const facts: RoundFacts = { [this.bankerId]: { won: this.bankNet } };
     for (const y of this.seats) { nets[y.id] = y.net; facts[y.id] = { won: y.net }; }

@@ -137,17 +137,35 @@ test('Big win: pot of 10 BB, full house on a small pot, fold wins, and nothing f
   assert.deepEqual(t.room.lastResult!.big, [t.ps[0].id]);
   t.room.dispose();
 
-  // Fold win of 10 BB or more: Big win, no hand name or cards.
+  // A big raise that nobody calls: the uncalled chips come back and don't count as won.
+  t = headsUp();
+  const shover = t.room.hand!.toAct!;
+  t.room.act(shover, 'raise', 220);
+  t.room.act(t.room.hand!.toAct!, 'fold');
+  let last = t.room.lastResult!;
+  assert.equal(last.foldWin, true);
+  assert.deepEqual(last.winners, [{ id: shover, amount: 40 }]);
+  assert.deepEqual(last.big, [], 'only 2 BB was really won');
+  assert.equal(last.nets[shover], 20);
+  assert.equal(sum(last.nets), 0);
+  assert.equal(t.room.player(shover)!.chips, 1020);
+  assert.equal(chipTotal(t.room), 2000);
+  assert.match(t.room.chat.at(-1)!.text!, /^Hand 1 · P\d won 0\.40$/);
+  t.room.dispose();
+
+  // Fold win of 10 BB or more (called chips): Big win, no hand name or cards.
   t = headsUp();
   const raiser = t.room.hand!.toAct!;
   t.room.act(raiser, 'raise', 220);
+  t.room.act(t.room.hand!.toAct!, 'call');
+  t.room.act(t.room.hand!.toAct!, 'check'); // flop: BB acts first heads-up
+  t.room.act(raiser, 'raise', 40);
   t.room.act(t.room.hand!.toAct!, 'fold');
-  const last = t.room.lastResult!;
-  assert.equal(last.foldWin, true);
-  assert.deepEqual(last.winners, [{ id: raiser, amount: 240 }]);
+  last = t.room.lastResult!;
+  assert.deepEqual(last.winners, [{ id: raiser, amount: 440 }]);
   assert.deepEqual(last.big, [raiser]);
   assert.equal(sum(last.nets), 0);
-  assert.match(t.room.chat.at(-1)!.text!, /^Hand 1 · P\d won 2\.40$/);
+  assert.equal(chipTotal(t.room), 2000);
   t.room.dispose();
 
   // Small fold win: no Big win.
@@ -323,4 +341,87 @@ test('chat is wiped when the room is disposed and on resetNight', () => {
   room.sendChat(ps[1].id, 'again');
   room.dispose();
   assert.deepEqual(room.chat, []);
+});
+
+test('showdown: chips only one player put in come back as a refund, not a win', () => {
+  const { room, ps } = table([1000, 300]);
+  room.start(ps[0].id);
+  room.choose(room.dealerId!, 'holdem');
+  rig(room, { P0: '7c 2d', P1: 'As Ad' }, '3h 8c 9s Jd 4c');
+  // P0 shoves 1000, P1 calls all in for 300: 700 of P0's chips were never matched.
+  const h = room.hand!;
+  while (room.phase === 'playing' && h.toAct) room.act(h.toAct, h.toAct === ps[0].id ? 'allin' : 'call');
+  while (room.phase === 'playing') (room as any).endStreet();
+  const last = room.lastResult!;
+  assert.deepEqual(last.winners.map(w => [w.id, w.amount]), [[ps[1].id, 600]]);
+  assert.deepEqual(last.nets, { [ps[0].id]: -300, [ps[1].id]: 300 });
+  assert.equal(ps[0].chips, 700);
+  assert.equal(chipTotal(room), 1300);
+  assert.doesNotMatch(room.chat.at(-1)!.text!, /P0 won/);
+  room.dispose();
+});
+
+test('showdown: the side-pot owner who loses the main pot only gets a refund, not a win line', () => {
+  const { room, ps } = table([1000, 300]);
+  room.start(ps[0].id);
+  room.choose(room.dealerId!, 'holdem');
+  rig(room, { P0: 'As Ad', P1: '7c 2d' }, '3h 8c 9s Jd 4c');
+  const h = room.hand!;
+  while (room.phase === 'playing' && h.toAct) room.act(h.toAct, h.toAct === ps[0].id ? 'allin' : 'call');
+  while (room.phase === 'playing') (room as any).endStreet();
+  const last = room.lastResult!;
+  assert.deepEqual(last.winners.map(w => [w.id, w.amount]), [[ps[0].id, 600]], 'the 700 refund is not counted');
+  assert.equal(last.nets[ps[0].id], 300);
+  assert.equal(ps[0].chips, 1300);
+  room.dispose();
+});
+
+test('Triple 9: chips from both halves count toward the 10 BB Big win', () => {
+  const { room, ps } = headsUp('triple9');
+  const h = room.hand!;
+  // P0 takes both halves of a 200 pot: 998 for the number, a pair of kings for poker.
+  h.hp.get(ps[0].id)!.hole = '9s 9d 8h Kc Kd'.split(' ');
+  h.hp.get(ps[1].id)!.hole = '2c 3d 4h 5c 7d'.split(' ');
+  h.deck = ['Xx', 'Qh', 'Jc', '6s', 'Xx', 'Ts', 'Xx', '2s'].reverse();
+  room.act(h.toAct!, 'raise', 100);
+  room.act(h.toAct!, 'call');
+  checkDown(room);
+  const last = room.lastResult!;
+  assert.deepEqual(last.winners.map(w => [w.id, w.amount]), [[ps[0].id, 200]]);
+  assert.deepEqual(last.big, [ps[0].id]);
+  room.dispose();
+});
+
+test('AK47: lastResult and best hand report the 5 cards that make the wild hand', () => {
+  const { room, ps } = table([1000, 1000]);
+  room.start(ps[0].id);
+  room.choose(room.dealerId!, 'ak47');
+  rig(room, { P0: 'Ks 9d', P1: '2c 3d' }, '9h 9c Th Jd 5s');
+  checkDown(room);
+  const w = room.lastResult!.winners[0];
+  assert.equal(w.id, ps[0].id);
+  assert.match(w.handName!, /Four Nines/);
+  assert.equal(w.cards!.length, 5);
+  assert.ok(w.cards!.includes('Ks') && ['9d', '9h', '9c'].every(c => w.cards!.includes(c)));
+  assert.equal(room.stats.players.get(ps[0].id)!.best!.cards.length, 5);
+  room.dispose();
+});
+
+test('craps: the streak is recorded however the turn ends (house out of chips here)', t => {
+  const room = new Room('CRB', 1000, 20, () => {});
+  t.after(() => room.dispose());
+  const house = room.addPlayer('House');
+  const a = room.addPlayer('A');
+  house.chips = 10;
+  room.start(house.id);
+  room.chooserId = house.id;
+  room.choose(house.id, 'craps', undefined, undefined, undefined, undefined, { min: 10, max: 10 });
+  const c = room.house as CrapsRound;
+  c.rig = [[3, 3], [4, 2]];
+  room.crapsBet(a.id, 'pass', 10);
+  room.crapsRoll(a.id); room.runTimer(); // point 6
+  room.crapsRoll(a.id); room.runTimer(); // 6 made: the house pays its last 10
+  assert.equal(c.step, 'done');
+  assert.match(c.ended!, /out of chips/);
+  assert.equal(room.stats.players.get(a.id)!.streak, 2);
 });
