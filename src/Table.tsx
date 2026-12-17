@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BJ_SIDES, BJ_VARIANTS, GAMES, SPLITS, fmt, isAK47Wild } from '../shared/types';
-import type { Card, ClientMsg, SeatView, TableView, BJRules, BJSide } from '../shared/types';
+import { BJ_SIDES, BJ_VARIANTS, CATEGORIES, GAMES, SPLITS, categoryOf, fmt, isAK47Wild } from '../shared/types';
+import type { Card, ClientMsg, SeatView, TableView, BJRules, BJSide, GameId } from '../shared/types';
 import { CardView, ChipStack, FlipCard } from './Card';
 import { BJActions, BJBanner, BJDealer, BJMyHands, BJSeatHands, useBlackjackSounds } from './Blackjack';
 import { BacActions, BacBanner, BacCenter, BacMine, BaccaratSetup, useBaccaratSounds } from './Baccarat';
@@ -680,6 +680,7 @@ function GamePicker({ s, send }: { s: TableView; send: (m: ClientMsg) => void })
   const [blackjack, setBlackjack] = useState(false);
   const [baccarat, setBaccarat] = useState(false);
   const [craps, setCraps] = useState(false);
+  const [poker, setPoker] = useState(false);
   const seated = s.seats.filter(x => x.chips > 0).length;
   const myChips = s.seats.find(x => x.id === s.you)?.chips ?? 0;
 
@@ -711,22 +712,43 @@ function GamePicker({ s, send }: { s: TableView; send: (m: ClientMsg) => void })
     );
   }
 
+  const pick = (id: GameId) => (id === 'triple9_custom' ? setCustom(true) : id === 'blackjack' ? setBlackjack(true) : id === 'baccarat' ? setBaccarat(true) : id === 'craps' ? setCraps(true) : send({ t: 'choose', game: id }));
+  const auto = !s.practice && s.turnMsLeft != null && <p className="muted center">Hold'em starts automatically if you don't pick.</p>;
+
+  if (poker) {
+    return (
+      <div className="sheet">
+        <div className="sheet-title">Poker: pick a way to play</div>
+        <div className="games">
+          {GAMES.filter(g => categoryOf(g.id) === 'poker').map(g => {
+            const tooMany = seated > g.maxPlayers;
+            return (
+              <button key={g.id} className="game" disabled={!g.ready || tooMany} onClick={() => pick(g.id)}>
+                <strong>{g.name}</strong>
+                <span>{!g.ready ? 'Coming soon' : tooMany ? `Max ${g.maxPlayers} players` : g.blurb}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="row"><button className="btn" onClick={() => setPoker(false)}>Back</button></div>
+        {auto}
+      </div>
+    );
+  }
+
   return (
     <div className="sheet">
       <div className="sheet-title">{s.practice ? 'Pick the next game' : "You're dealing, pick the game"}</div>
-      <div className="games">
-        {GAMES.map(g => {
-          const tooMany = seated > g.maxPlayers;
-          return (
-            <button key={g.id} className={`game ${g.ready ? '' : 'soon'} ${g.id === 'blackjack' || g.id === 'baccarat' || g.id === 'craps' ? 'bj' : ''}`} disabled={!g.ready || tooMany}
-              onClick={() => (g.id === 'triple9_custom' ? setCustom(true) : g.id === 'blackjack' ? setBlackjack(true) : g.id === 'baccarat' ? setBaccarat(true) : g.id === 'craps' ? setCraps(true) : send({ t: 'choose', game: g.id }))}>
-              <strong>{g.name}</strong>
-              <span>{!g.ready ? 'Coming soon' : tooMany ? `Max ${g.maxPlayers} players` : g.blurb}</span>
-            </button>
-          );
-        })}
+      <div className="categories">
+        {CATEGORIES.map(c => (
+          <button key={c.id} className={`category cat-${c.id}`} onClick={() => (c.id === 'poker' ? setPoker(true) : pick(c.id))}>
+            <span className="cat-icon">{c.icon}</span>
+            <strong>{c.name}</strong>
+            <span>{c.blurb}</span>
+          </button>
+        ))}
       </div>
-      {!s.practice && s.turnMsLeft != null && <p className="muted center">Hold'em starts automatically if you don't pick.</p>}
+      {auto}
     </div>
   );
 }
