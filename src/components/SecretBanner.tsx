@@ -32,7 +32,7 @@ export function SecretBanner({ poker, me }: { poker: Poker; me: string }) {
   if (!hit) return null;
   const mine = hit.hitter === me;
   const paid = hit.paid[me] ?? 0;
-  const who = 'everyone pays';
+  const who = hit.payers.length >= 2 ? 'everyone pays' : hit.payers.length === 0 ? 'nobody pays' : hit.payers[0] === me ? 'you pay' : `${hit.payerName ?? 'one player'} pays`;
   return (
     <div className="arcade secret-wrap" role="status" aria-live="assertive">
       <button

@@ -587,7 +587,7 @@ export class Room {
   /** Secret bets hook: a no-op until Secret bets land (reads r.facts). */
   private checkSecrets(r: RoundResultInput) {
     for (const { hit } of this.secrets.check(this, r)) {
-      const who = hit.payers.length === 1 ? this.nameOf(hit.payers[0]) : 'everyone';
+      const who = hit.payers.length >= 2 ? 'everyone' : hit.payers.length === 1 ? this.nameOf(hit.payers[0]) : 'nobody';
       this.postChat(null, { text: `SECRET BET · ${hit.name} · ${hit.hitterName} hit it · ${who} pays ${fmt(hit.amount)}`, system: true });
       this.onSecret?.(hit);
     }
@@ -1851,6 +1851,8 @@ export class Room {
       const f: PlayerFacts = { won: x.won, holeCards: [...x.hole], showdown: !x.folded };
       const b = x.folded ? undefined : pick(high.get(x.id) ?? [], highParts);
       if (b) { f.highScore = b.score; f.highName = b.name; f.highCards = [...b.cards]; }
+      const parts = byPart.get(x.id);
+      f.wonHigh = parts ? highParts.reduce((n, i) => n + parts[i], 0) : x.won;
       facts[x.id] = f;
       nets[x.id] = x.won + (x.refund ?? 0) - x.total - x.fee;
     }

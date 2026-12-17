@@ -351,6 +351,7 @@ export interface SecretHit {
   hitterName: string;
   total: number;      // what the hitter collected (each payer pays min(amount, their chips))
   paid: Record<string, number>; // payer id -> what they paid
+  payerName?: string;  // set when exactly one player paid
 }
 
 export type ClientMsg =

@@ -27,7 +27,7 @@ export const SECRET_POOL: SecretBet[] = [
   { id: 'bj_777', game: 'blackjack', name: 'Triple Seven', text: 'First three cards all 7s' },
   { id: 'bac_tie', game: 'baccarat', name: 'Tied Up', text: 'Had a chip on Tie and it tied' },
   { id: 'bac_streak', game: 'baccarat', name: 'Streak Breaker', text: 'Backed Player and broke a 5-Banker run' },
-  { id: 'cr_hot', game: 'craps', name: 'Hot Shooter', text: 'Rolled 10 or more times before the seven-out' },
+  { id: 'cr_hot', game: 'craps', name: 'Hot Shooter', text: 'Rolled 10 or more times in one turn' },
   { id: 'cr_hard', game: 'craps', name: 'Hard Way Home', text: 'Made the point the hard way' },
   { id: 'cr_yo_yo', game: 'craps', name: 'Yo-Yo', text: 'Rolled 11 twice in a row' },
 ];
@@ -107,7 +107,7 @@ export function triggersFor(game: GameId, f: PlayerFacts, opts: { foldWin?: bool
     if (f.showdown && f.won === 0 && hole.filter(c => rank(c) === 'A').length >= 2) hits.push('p_aces_cracked');
     if (cardCat !== null && cardCat >= FULL_HOUSE && f.won === 0) hits.push('p_bad_beat');
     if (opts.streak !== undefined && opts.streak >= 3 && opts.streak % 3 === 0) hits.push('p_hat_trick');
-    if (cardCat === 0 && f.won > 0 && !opts.foldWin) hits.push('p_high_card');
+    if (cardCat === 0 && (f.wonHigh ?? f.won) > 0 && !opts.foldWin) hits.push('p_high_card');
   } else if (cat === 'blackjack') {
     const hands = f.bjHands ?? [];
     // "Your first two cards": only the dealt hand counts, not a hand made by splitting.
@@ -127,7 +127,7 @@ export function triggersFor(game: GameId, f: PlayerFacts, opts: { foldWin?: bool
     }
   } else if (cat === 'craps') {
     const rolls = f.shooterRolls ?? [];
-    if (f.sevenOut && rolls.length - 1 >= 10) hits.push('cr_hot');
+    if (rolls.length - (f.sevenOut ? 1 : 0) >= 10) hits.push('cr_hot'); // however the turn ended
     if (rolls.some(r => r.point !== null && r.t === r.point && r.d[0] === r.d[1] && [4, 6, 8, 10].includes(r.t))) hits.push('cr_hard');
     if (rolls.some((r, i) => i > 0 && r.t === 11 && rolls[i - 1].t === 11)) hits.push('cr_yo_yo');
   }
@@ -211,7 +211,8 @@ export class SecretState {
         }
         const b = secretBet(bet);
         out.push({
-          hit: { id: bet, name: b.name, text: b.text, hitter: id, hitterName: hitter.name, amount, payers: transfers.map(t => t.from), total: transfers.reduce((s, t) => s + t.amount, 0), paid: Object.fromEntries(transfers.map(t => [t.from, t.amount])) },
+          hit: { id: bet, name: b.name, text: b.text, hitter: id, hitterName: hitter.name, amount, payers: transfers.map(t => t.from), total: transfers.reduce((s, t) => s + t.amount, 0), paid: Object.fromEntries(transfers.map(t => [t.from, t.amount])),
+            ...(transfers.length === 1 ? { payerName: room.players.find(p => p.id === transfers[0].from)!.name } : {}) },
           transfers,
         });
       }

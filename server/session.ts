@@ -15,6 +15,7 @@ export interface PlayerFacts {
   bacWinner?: 'player' | 'banker' | 'tie';
   roadBefore?: BacRoadCell[]; // baccarat: the road before this coup
   shooterRolls?: CrapsRoll[]; // craps: every roll of this shooter's turn (shooter only)
+  wonHigh?: number;           // poker showdown: chips won from the high half(s) only (split games)
   sevenOut?: boolean;         // craps: the shooter's turn ended on a seven-out
 }
 export type RoundFacts = Record<string, PlayerFacts>;

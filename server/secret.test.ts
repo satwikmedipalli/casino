@@ -72,6 +72,8 @@ test('p_high_card Air Ball: win a showdown with high card', () => {
   assert.ok(!has('holdem', { won: 40, showdown: true, highScore: score('Ac Qd 9h 5s 2c') }, 'p_high_card', { foldWin: true }));
   assert.ok(!has('holdem', { won: 0, showdown: true, highScore: score('Ac Qd 9h 5s 2c') }, 'p_high_card'), 'lost');
   assert.ok(!has('holdem', { won: 40, showdown: true, highScore: score('Ac Ad 9h 5s 2c') }, 'p_high_card'), 'a pair');
+  assert.ok(!has('high_low', { won: 40, wonHigh: 0, showdown: true, highScore: score('Ac Qd 9h 5s 2c') }, 'p_high_card'), 'won only the low half');
+  assert.ok(has('triple9', { won: 40, wonHigh: 20, showdown: true, highScore: score('Ac Qd 9h 5s 2c') }, 'p_high_card'), 'won the poker half');
 });
 
 test('bj_suited_bj: first two cards ace + king of one suit', () => {
@@ -111,11 +113,12 @@ test('bac_streak: back Player and break a 5-Banker run', () => {
   assert.ok(!has('baccarat', { won: 20, bacBets: { banker: 20 }, bacWinner: 'banker', roadBefore: road('BBBBB') }, 'bac_streak'));
 });
 
-test('cr_hot: 10+ rolls before the seven-out', () => {
+test('cr_hot: 10+ rolls in one turn, however it ends', () => {
   const ten = Array.from({ length: 10 }, () => roll(2, 2, 6));
   assert.ok(has('craps', { won: 0, shooterRolls: [...ten, roll(3, 4, 6)], sevenOut: true }, 'cr_hot'));
   assert.ok(!has('craps', { won: 0, shooterRolls: [...ten.slice(1), roll(3, 4, 6)], sevenOut: true }, 'cr_hot'), '9 rolls');
-  assert.ok(!has('craps', { won: 0, shooterRolls: [...ten, roll(3, 3, 6)], sevenOut: false }, 'cr_hot'), 'no seven-out');
+  assert.ok(has('craps', { won: 0, shooterRolls: ten, sevenOut: false }, 'cr_hot'), 'roll cap or house broke after 10 rolls');
+  assert.ok(!has('craps', { won: 0, shooterRolls: ten.slice(1), sevenOut: false }, 'cr_hot'), '9 rolls');
 });
 
 test('cr_hard: make the point as a pair', () => {
@@ -212,6 +215,7 @@ test('SecretState.check: pays from every other seated player, house can never hi
   assert.equal(ps[3].chips, 0, 'pays only what they have');
   assert.equal(totalChips(room), before, 'chips conserved');
   assert.ok(room.chat.some(m => m.system && /SECRET BET · Tied Up · P1 hit it · everyone pays 1\.00/.test(m.text ?? '')));
+  assert.equal(hits[0].payerName, undefined);
   room.dispose();
 });
 
@@ -342,5 +346,69 @@ test('craps flow: Yo-Yo and Hard Way Home in one shooter turn, checked at the se
   assert.deepEqual(hits.map(h => h.id).sort(), ['cr_hard', 'cr_yo_yo']);
   assert.equal(a.chips, 1000 + 400);
   assert.equal(totalChips(room), 3000);
+  room.dispose();
+});
+
+/** Rig a split-pot hand: hole cards by name, then the board(s) off the end of the deck. */
+function rigSplit(room: Room, holes: Record<string, string>, board: string, board2?: string) {
+  const h = room.hand!;
+  for (const [name, cs] of Object.entries(holes)) h.hp.get(room.players.find(p => p.name === name)!.id)!.hole = cs.split(' ');
+  const b1 = board.split(' ');
+  const b2 = board2?.split(' ');
+  const seq: string[] = [];
+  const street = (from: number, n: number) => {
+    seq.push('Xx', ...b1.slice(from, from + n));
+    if (b2) seq.push('Xx', ...b2.slice(from, from + n));
+  };
+  street(0, 3); street(3, 1); street(4, 1);
+  h.deck = seq.reverse();
+}
+/** Record the facts every round hands to the checker. */
+function spy(room: Room) {
+  const seen: RoundResultInput[] = [];
+  const orig = room.secrets.check.bind(room.secrets);
+  room.secrets.check = (rm, r) => { seen.push(r); return orig(rm, r); };
+  return seen;
+}
+
+test('Air Ball: Triple 9 number-half win with a high-card poker hand does not count', () => {
+  const { room, ps, hits } = partyRoom(2, 100, ['p_high_card']);
+  const seen = spy(room);
+  room.start(ps[0].id);
+  room.choose(room.dealerId!, 'triple9');
+  // P0: 998 wins the number half; P0's poker half is high card and loses to P1's trips.
+  rigSplit(room, { P0: '9s 9d 8h 2c 3d', P1: '5s 5d 6h Ac Ad' }, 'Ah Kc Qs 7d 4c');
+  for (let i = 0; i < 20 && room.phase === 'playing'; i++) room.act(room.hand!.toAct!, 'call');
+  const f = seen.at(-1)!.facts[ps[0].id];
+  assert.ok(f.won > 0, 'P0 won the number half');
+  assert.equal(f.wonHigh, 0);
+  assert.equal(Math.floor(f.highScore! / 15 ** 5), 0, 'high card');
+  assert.equal(hits.length, 0);
+  assert.equal(seen.at(-1)!.facts[ps[1].id].wonHigh, seen.at(-1)!.facts[ps[1].id].won);
+  room.dispose();
+});
+
+test('Air Ball: High-Low low-half win with a high-card High hand does not count', () => {
+  const { room, ps, hits } = partyRoom(2, 100, ['p_high_card']);
+  const seen = spy(room);
+  room.start(ps[0].id);
+  room.choose(room.dealerId!, 'high_low');
+  rigSplit(room, { P0: 'Ks Qd 7c 2d', P1: '8s 8d 9c Td' }, 'Ah 5c Jd 9s 3h', 'Kc 4h 5s Th 3d');
+  room.arrange(ps[0].id, ['Ks', 'Qd', '7c', '2d']);
+  room.arrange(ps[1].id, ['8s', '8d', '9c', 'Td']);
+  for (let i = 0; i < 20 && room.phase === 'playing'; i++) room.act(room.hand!.toAct!, 'call');
+  const f = seen.at(-1)!.facts[ps[0].id];
+  assert.ok(f.won > 0, 'P0 won the low half');
+  assert.equal(f.wonHigh, 0);
+  assert.equal(Math.floor(f.highScore! / 15 ** 5), 0, 'high card on High');
+  assert.equal(hits.length, 0);
+  room.dispose();
+});
+
+test('one payer: chat and banner name them instead of "everyone"', () => {
+  const { room, ps, hits } = partyRoom(2, 100, ['bac_tie']);
+  room.recordResult({ game: 'baccarat', houseId: 'x', nets: {}, winners: [], facts: { [ps[1].id]: { won: 160, bacBets: { tie: 20 }, bacWinner: 'tie' } } });
+  assert.equal(hits[0].payerName, 'P0');
+  assert.ok(room.chat.some(m => m.system && m.text === 'SECRET BET · Tied Up · P1 hit it · P0 pays 1.00'));
   room.dispose();
 });

@@ -151,7 +151,6 @@ const coupsDealt = new WeakMap<BacRoadCell[], number>();
 
 interface Seat { id: string; bets: Partial<Record<BacSpot, number>>; placed: boolean; staked: number; results?: { spot: BacSpot; win: number }[]; net?: number }
 
-const MINI_STEP_MS = 15_000;
 const MAX_TAPS_PER_SEC = 10;
 const CARD_MS = 900;
 const DONE_MS = 7_000;
@@ -183,7 +182,7 @@ export class BaccaratRound {
     this.coupNo = (coupsDealt.get(road) ?? 0) + 1;
     const kind = { classic: 'Baccarat', ez: 'EZ Baccarat', super6: 'Super 6', chemmy: 'Chemin de Fer', squeeze: 'Squeeze Baccarat' }[rules.variant];
     host.say(`${kind}: ${host.player(bankerId)!.name} is the house (bets ${fmt(min)} to ${fmt(max)})`);
-    host.timed(rules.mini ? MINI_STEP_MS : host.turnMs, () => {
+    host.timed(host.turnMs, () => {
       if (this.step !== 'bet') return;
       for (const y of this.seats) if (!y.placed) y.placed = true;
       this.deal();
