@@ -141,6 +141,8 @@ export interface Host {
   result(r: RoundResultInput): void;
   /** Craps: a shooter's turn ended after `rolls` rolls. */
   shooterStreak(id: string, rolls: number): void;
+  /** The room's decision window in ms (30s by default). */
+  turnMs?: number;
 }
 
 
@@ -184,6 +186,13 @@ export class BaccaratRound {
       this.deal();
     });
     this.botsBet();
+  }
+
+  /** Whose move it is right now, or null while bets are open or nothing waits on one person. */
+  turn(): string | null {
+    if (this.step === 'squeeze') return (!this.open.player && this.squeezer.player) || (!this.open.banker && this.squeezer.banker) || null;
+    if (this.step === 'draw') return this.decider;
+    return null;
   }
 
   private get done() { return this.step === 'done'; }
