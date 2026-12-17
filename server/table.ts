@@ -1068,6 +1068,7 @@ export class Room {
   crapsBet(id: string, key: CrapsKey, amount: number) { this.craps().bet(id, String(key), amount); }
   crapsRemove(id: string, key: CrapsKey) { this.craps().remove(id, String(key)); }
   crapsRoll(id: string) { this.craps().roll(id); }
+  crapsStop(id: string) { this.craps().stop(id); }
   bacBet(id: string, bets: Partial<Record<BacSpot, number>>) { this.bac().bet(id, bets); }
   bacAdd(id: string, spot: BacSpot, amount: number) { this.bac().add(id, spot, amount); }
   bacTake(id: string, spot: BacSpot) { this.bac().take(id, spot); }

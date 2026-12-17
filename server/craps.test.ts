@@ -191,3 +191,33 @@ test('craps: bets and take-downs are rate limited per player', () => {
   } finally { Date.now = realNow; }
   room.dispose();
 });
+
+test('craps: the house or the shooter can stop craps between rolls; bets come back and the next dealer picks', () => {
+  const { room, house, a, b, c } = table('CT9');
+  c.rig = [[2, 2]];
+  room.crapsBet(a.id, 'pass', 10);
+  room.crapsBet(b.id, 'field', 20);
+  room.crapsRoll(a.id);
+  assert.throws(() => room.crapsStop(house.id), /land/, 'not while the dice are rolling');
+  room.runTimer(); // point is 4, b loses the field
+  const before = total(room, c);
+  assert.throws(() => room.crapsStop(b.id), /house or the shooter/, 'a bettor cannot stop it');
+  const r0 = room as any;
+  const dealerBefore = r0.dealerId;
+  room.crapsStop(a.id);
+  assert.equal(c.step, 'done');
+  assert.equal(total(room, c), before, 'no chips made or lost by stopping');
+  assert.equal(a.chips, 1000, 'pass bet comes back');
+  room.runTimer(); // the round finishes
+  const r = room as any;
+  assert.equal(r.phase, 'choosing', 'the next dealer picks the next game');
+  assert.notEqual(r.dealerId, dealerBefore, 'the deal moved on');
+  room.dispose();
+});
+
+test('craps: the house can stop craps too', () => {
+  const { room, house, c } = table('CT10');
+  room.crapsStop(house.id);
+  assert.equal(c.step, 'done');
+  room.dispose();
+});

@@ -155,9 +155,11 @@ export function useCrapsTable(s: TableView, c: CrapsView, me: SeatView | undefin
     }
   }
   const roll = () => send({ t: 'craps_roll' });
+  const canStop = betting && (amHouse || amShooter);
+  const stop = () => send({ t: 'craps_stop' });
 
   return {
     you, who, y, amHouse, amShooter, sizes, chip, setChip, down, setDown, betting, done, canRoll, bets, point,
-    tap, open, last, shooterName, rolledLine, outcomeLine, statusLine, rows, roll,
+    tap, open, last, shooterName, rolledLine, outcomeLine, statusLine, rows, roll, canStop, stop,
   };
 }
