@@ -604,3 +604,90 @@ test('practice Free Bet blackjack with every side bet: 200 rounds never create o
     room.dispose();
   }
 });
+
+// ---------- Baccarat ----------
+import { bacValue, bankerDraws, playerDraws, points, spotResult } from './baccarat';
+
+test('baccarat: card values, last-digit totals and the third-card tableau', () => {
+  assert.deepEqual(['As', 'Td', 'Kc', '9h', '5s'].map(bacValue), [1, 0, 0, 9, 5]);
+  assert.equal(points(['7h', '8d']), 5, '7 + 8 = 15 counts as 5');
+  assert.equal(points(['Kh', 'Qd']), 0);
+  assert.equal(playerDraws(['2h', '3d']), true, 'player draws on 5');
+  assert.equal(playerDraws(['3h', '3d']), false, 'player stands on 6');
+  // Banker, player stood: draws on 0-5.
+  assert.equal(bankerDraws(['2h', '3d'], null), true);
+  assert.equal(bankerDraws(['3h', '3d'], null), false);
+  // Banker with the player's third card.
+  assert.equal(bankerDraws(['Kh', '2d'], '9c'), true, '0-2 always draw');
+  assert.equal(bankerDraws(['Kh', '3d'], '8c'), false, '3 stands on an 8');
+  assert.equal(bankerDraws(['Kh', '3d'], '9c'), true, '3 draws on a 9');
+  assert.equal(bankerDraws(['Kh', '4d'], '1c'.replace('1', 'A')), false, '4 stands on an Ace');
+  assert.equal(bankerDraws(['Kh', '4d'], '2c'), true);
+  assert.equal(bankerDraws(['Kh', '5d'], '3c'), false);
+  assert.equal(bankerDraws(['Kh', '5d'], '4c'), true);
+  assert.equal(bankerDraws(['Kh', '6d'], '6c'), true);
+  assert.equal(bankerDraws(['Kh', '6d'], '8c'), false);
+  assert.equal(bankerDraws(['Kh', '7d'], '7c'), false, '7 always stands');
+});
+
+test('baccarat payouts: no commission, EZ push on 3-card 7, Super 6 half, ties push Player/Banker', () => {
+  const bankerWins = { player: ['Kh', '5d', 'Kc'], banker: ['Kd', '7s'] }; // 5 v 7
+  assert.equal(spotResult('banker', 100, bankerWins, 'classic'), 100, 'Banker pays 1:1, no commission');
+  assert.equal(spotResult('player', 100, bankerWins, 'classic'), -100);
+  const tie = { player: ['Kh', '7d'], banker: ['Kd', '7s'] };
+  assert.equal(spotResult('player', 100, tie, 'classic'), 0, 'ties push Player');
+  assert.equal(spotResult('banker', 100, tie, 'classic'), 0, 'ties push Banker');
+  assert.equal(spotResult('tie', 100, tie, 'classic'), 800);
+  const b7three = { player: ['Kh', '2d', 'Kc'], banker: ['3d', '2s', '2c'] }; // 2 v 7 with three cards
+  assert.equal(spotResult('banker', 100, b7three, 'ez'), 0, 'EZ: Banker 3-card 7 pushes');
+  assert.equal(spotResult('dragon7', 20, b7three, 'ez'), 800, 'Dragon 7 pays 40:1');
+  const p8three = { player: ['3h', '2d', '3c'], banker: ['Kd', '6s'] };
+  assert.equal(spotResult('panda8', 20, p8three, 'ez'), 500, 'Panda 8 pays 25:1');
+  const b6 = { player: ['Kh', '5d', 'Kc'], banker: ['Kd', '6s'] };
+  assert.equal(spotResult('banker', 100, b6, 'super6'), 50, 'Super 6: Banker on 6 pays half');
+  assert.equal(spotResult('ppair', 10, { player: ['8h', '8s'], banker: ['Kd', '6s'] }, 'classic'), 110);
+  assert.equal(spotResult('perfect', 10, { player: ['8h', '8h'], banker: ['Kd', '6s'] }, 'classic'), 250);
+  assert.equal(spotResult('dragonP', 10, { player: ['9h', 'Kd'], banker: ['Kd', '7s'] }, 'classic'), 10, 'natural win 1:1');
+  assert.equal(spotResult('dragonP', 10, { player: ['4h', '5d', 'Kc'], banker: ['Kd', 'Ks', 'Kc'] }, 'classic'), 300, 'win by 9: 30:1');
+  assert.equal(spotResult('dragonB', 10, { player: ['4h', '2d', 'Kc'], banker: ['Kd', '3s', '2c'] }, 'classic'), -10, 'win by 1 loses');
+  assert.equal(spotResult('small', 10, { player: ['9h', 'Kd'], banker: ['Kd', '7s'] }, 'classic'), 15);
+  assert.equal(spotResult('big', 100, bankerWins, 'classic'), 54);
+});
+
+test('practice baccarat: every variant with every side bet, 200 coups each, never creates or loses chips', () => {
+  for (const variant of ['classic', 'ez', 'super6', 'chemmy', 'squeeze']) {
+    const room = new Room('BAC', 1000, 20, () => {});
+    const me = room.addPlayer('Me');
+    room.practice = true;
+    room.addBots(5);
+    room.start(me.id);
+    const r = room as any;
+    for (let coup = 0; coup < 200; coup++) {
+      for (const p of room.players) if (p.chips < 200) p.chips = 2000;
+      const before = room.players.reduce((t, p) => t + p.chips, 0);
+      room.choose(me.id, 'baccarat', undefined, undefined, undefined,
+        { min: 20, max: 200, botHouse: coup % 2 === 1, rules: { variant: variant as any, sides: { pairs: true, dragon: true, bigsmall: true } } });
+      const bac = room.house!;
+      for (const y of bac.seats) {
+        const k = coup % 4;
+        const bets: any = variant === 'chemmy' ? { player: 40 } : k === 0 ? { banker: 60 } : k === 1 ? { player: 40, tie: 20 } : k === 2 ? { banker: 20, ppair: 20, dragonB: 20, big: 20 } : {};
+        if (variant === 'ez' && k === 2) { bets.dragon7 = 20; bets.panda8 = 20; }
+        if (variant === 'chemmy' && k === 3) bets.perfect = 20;
+        bac.bet(y.id, bets);
+      }
+      for (let i = 0; i < 20 && bac.step !== 'done'; i++) {
+        if (bac.step === 'squeeze') { if (bac.squeezer.player && !bac.open.player) bac.openHand(bac.squeezer.player); if (bac.squeezer.banker && !bac.open.banker) bac.openHand(bac.squeezer.banker); }
+        else if (bac.step === 'draw') bac.decide(bac.decider!, coup % 2 === 0);
+        else room.runTimer();
+      }
+      assert.equal(bac.step, 'done', `${variant} coup ${coup} did not finish`);
+      assert.equal(room.players.reduce((t, p) => t + p.chips, 0), before, `${variant} coup ${coup} changed the chip total`);
+      const nets = bac.seats.reduce((t, y) => t + (y.net ?? 0), 0) + (bac.bankNet ?? 0);
+      assert.equal(nets, 0, `${variant} coup ${coup}: nets must cancel`);
+      if (bac.player.length) assert.ok(bac.player.length >= 2 && bac.player.length <= 3 && bac.banker.length >= 2 && bac.banker.length <= 3);
+      r.nextHand();
+    }
+    assert.equal(r.bacRoad.length, 72, 'the road keeps the last 72 coups');
+    room.dispose();
+  }
+});

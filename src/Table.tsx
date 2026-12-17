@@ -3,6 +3,7 @@ import { BJ_SIDES, BJ_VARIANTS, GAMES, SPLITS, fmt, isAK47Wild } from '../shared
 import type { Card, ClientMsg, SeatView, TableView, BJRules, BJSide } from '../shared/types';
 import { CardView, ChipStack, FlipCard } from './Card';
 import { BJActions, BJBanner, BJDealer, BJMyHands, BJSeatHands, useBlackjackSounds } from './Blackjack';
+import { BacActions, BacBanner, BacCenter, BacMine, BaccaratSetup, useBaccaratSounds } from './Baccarat';
 import { ChatButton, ChatPanel, SeatBubble, useChat } from './Chat';
 import type { Poker } from './net';
 import { sfx } from './sound';
@@ -172,7 +173,15 @@ export function Table({ poker }: { poker: Poker }) {
         if (g && net && net > 0) add.push({ key: `bj${s.handNo}-${id}`, amount: net, from: potPt, to: g.seat, delay: 0.6 });
       }
     }
-    if (s.toAct === s.you && prev.toAct !== s.you && !s.bj) sfx.turn();
+    const bac = s.bac;
+    if (bac?.step === 'done' && prev.bac?.step !== 'done') {
+      const nets: [string, number | undefined][] = [...bac.seats.map(y => [y.id, y.net] as [string, number | undefined]), [bac.bankerId, bac.bankNet]];
+      for (const [id, net] of nets) {
+        const g = geo.get(id);
+        if (g && net && net > 0) add.push({ key: `bac${s.handNo}-${id}`, amount: net, from: potPt, to: g.seat, delay: 0.6 });
+      }
+    }
+    if (s.toAct === s.you && prev.toAct !== s.you && !s.bj && !s.bac) sfx.turn();
     if (add.length) {
       setGhosts(g => [...g, ...add]);
       const keys = new Set(add.map(a => a.key));
@@ -181,11 +190,13 @@ export function Table({ poker }: { poker: Poker }) {
   }, [s]);
 
   useBlackjackSounds(s.bj, s.you);
+  useBaccaratSounds(s.bac, s.you);
   // Restarts the turn ring after every blackjack move (each one resets the timer).
   const bjMoves = s.bj?.players.map(y => y.hands.map(h => h.cards.length).join('.')).join('|') ?? '';
   const me = s.seats.find(x => x.id === s.you);
-  const dealer = s.bj ? undefined : s.seats.find(x => x.id === s.dealerId);
-  const bankName = s.bj ? (s.bj.bankerId === s.you ? 'You' : s.seats.find(x => x.id === s.bj!.bankerId)?.name ?? '') : '';
+  const dealer = s.bj || s.bac ? undefined : s.seats.find(x => x.id === s.dealerId);
+  const bankId = s.bj?.bankerId ?? s.bac?.bankerId;
+  const bankName = bankId ? (bankId === s.you ? 'You' : s.seats.find(x => x.id === bankId)?.name ?? '') : '';
   const inHandOrder = s.seats.filter(x => x.inHand);
   const dealDelay = (seat: SeatView, i: number) => {
     const n = inHandOrder.length;
@@ -233,7 +244,7 @@ export function Table({ poker }: { poker: Poker }) {
           <div>{gameName(s.game)}</div>
           <small>
             {s.target ? `${s.target.farthest ? 'Farthest from' : 'Closest to'} ${s.target.value} · ` : ''}
-            {s.bj ? `Bets ${fmt(s.bj.min)} to ${fmt(s.bj.max)}` : `Blinds ${fmt(s.blinds.sb)}/${fmt(s.blinds.bb)}`}
+            {s.bj ? `Bets ${fmt(s.bj.min)} to ${fmt(s.bj.max)}` : s.bac ? `Bets ${fmt(s.bac.min)} to ${fmt(s.bac.max)}` : `Blinds ${fmt(s.blinds.sb)}/${fmt(s.blinds.bb)}`}
           </small>
         </div>
         <div className="top-right">
@@ -252,7 +263,9 @@ export function Table({ poker }: { poker: Poker }) {
 
           {s.bj && <BJDealer bj={s.bj} bankName={bankName} width={boardW} x={center.x} y={center.y} />}
 
-          {!s.bj && boards.map((b, bi) => (
+          {s.bac && <BacCenter bac={s.bac} houseName={bankName} width={Math.min(boardW, 56, Math.floor(size.w / 7.5))} x={center.x} y={center.y} />}
+
+          {!s.bj && !s.bac && boards.map((b, bi) => (
           <div key={bi} className={`board ${stacked ? 'stacked' : ''}`} style={{ left: b.x, top: b.y }}>
             {b.label && <span className={`board-label ${b.label === 'LOW' ? 'low' : ''}`}>{b.label}</span>}
             {[0, 1, 2, 3, 4].map(i => b.cards[i]
@@ -318,8 +331,9 @@ export function Table({ poker }: { poker: Poker }) {
                 </div>
                 {seat.handName && !isMe && !s.split && <div className="hand-name">{seat.handName}</div>}
                 {s.bj?.bankerId === seat.id && <div className="bank-tag">BANK</div>}
+                {s.bac?.bankerId === seat.id && <div className="bank-tag">HOUSE</div>}
                 {!seat.connected && <div className="away-tag">away</div>}
-                {seat.waiting && <div className="away-tag">choosing…</div>}
+                {seat.waiting && <div className="away-tag">{s.bac?.step === 'squeeze' ? 'squeezing…' : s.bac?.step === 'draw' ? 'deciding…' : s.bj || s.bac ? 'betting…' : 'choosing…'}</div>}
                 {fresh[seat.id] && <SeatBubble key={fresh[seat.id].id} m={fresh[seat.id]} below={g.seat.y < size.h * 0.3} />}
               </div>
             );
@@ -332,6 +346,7 @@ export function Table({ poker }: { poker: Poker }) {
             <div className="table-banner">{dealer?.name ?? 'Dealer'} is picking the game…</div>
           )}
           {s.bj?.step === 'done' && <BJBanner bj={s.bj} seats={s.seats} you={s.you} />}
+          {s.bac?.step === 'done' && <BacBanner bac={s.bac} seats={s.seats} you={s.you} />}
           {showWinners && <Fireworks key={`fw-${s.handNo}`} seed={s.handNo} big={!!iWon} />}
           {showWinners && jackpot && <div key={`jp-${s.handNo}`} className="jackpot" style={{ fontSize: Math.min(44, Math.floor((size.w + 40) / (Math.min(jackpot.length, 16) * 0.78))) }}>{jackpot}</div>}
           {showWinners && (
@@ -346,7 +361,7 @@ export function Table({ poker }: { poker: Poker }) {
       </div>
 
       <div className="hand-area">
-        {s.bj ? <BJMyHands bj={s.bj} you={s.you} /> : me && me.cards.length > 0
+        {s.bj ? <BJMyHands bj={s.bj} you={s.you} /> : s.bac ? <BacMine bac={s.bac} you={s.you} send={send} /> : me && me.cards.length > 0
           ? s.split
             ? <SplitCards key={s.handNo} s={s} me={me} send={send} delay={dealDelay(me, 0)} />
             : <MyCards key={s.handNo} s={s} me={me} picked={picked} onTap={tapCard} delay={dealDelay(me, 0)} />
@@ -358,6 +373,8 @@ export function Table({ poker }: { poker: Poker }) {
 
       {s.bj
         ? <BJActions s={s} bj={s.bj} me={me} send={send} />
+        : s.bac
+        ? <BacActions s={s} bac={s.bac} me={me} send={send} />
         : choosing && me
         ? <PendingControls s={s} me={me} picked={picked} setPicked={setPicked} send={send} />
         : <Actions s={s} me={me} send={send} />}
@@ -645,6 +662,7 @@ function WaitingRoom({ s, send, toast }: { s: TableView; send: (m: ClientMsg) =>
 function GamePicker({ s, send }: { s: TableView; send: (m: ClientMsg) => void }) {
   const [custom, setCustom] = useState(false);
   const [blackjack, setBlackjack] = useState(false);
+  const [baccarat, setBaccarat] = useState(false);
   const seated = s.seats.filter(x => x.chips > 0).length;
   const myChips = s.seats.find(x => x.id === s.you)?.chips ?? 0;
 
@@ -653,6 +671,7 @@ function GamePicker({ s, send }: { s: TableView; send: (m: ClientMsg) => void })
   const value = Number(target);
   const valid = target.trim() !== '' && Number.isInteger(value) && value >= 0 && value <= 999;
   if (blackjack) return <BlackjackLimits s={s} myChips={myChips} send={send} back={() => setBlackjack(false)} />;
+  if (baccarat) return <BaccaratSetup s={s} myChips={myChips} send={send} back={() => setBaccarat(false)} />;
 
   if (custom) {
     return (
@@ -681,8 +700,8 @@ function GamePicker({ s, send }: { s: TableView; send: (m: ClientMsg) => void })
         {GAMES.map(g => {
           const tooMany = seated > g.maxPlayers;
           return (
-            <button key={g.id} className={`game ${g.ready ? '' : 'soon'} ${g.id === 'blackjack' ? 'bj' : ''}`} disabled={!g.ready || tooMany}
-              onClick={() => (g.id === 'triple9_custom' ? setCustom(true) : g.id === 'blackjack' ? setBlackjack(true) : send({ t: 'choose', game: g.id }))}>
+            <button key={g.id} className={`game ${g.ready ? '' : 'soon'} ${g.id === 'blackjack' || g.id === 'baccarat' ? 'bj' : ''}`} disabled={!g.ready || tooMany}
+              onClick={() => (g.id === 'triple9_custom' ? setCustom(true) : g.id === 'blackjack' ? setBlackjack(true) : g.id === 'baccarat' ? setBaccarat(true) : send({ t: 'choose', game: g.id }))}>
               <strong>{g.name}</strong>
               <span>{!g.ready ? 'Coming soon' : tooMany ? `Max ${g.maxPlayers} players` : g.blurb}</span>
             </button>

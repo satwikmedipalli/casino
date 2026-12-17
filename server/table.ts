@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { CHAT_MAX, EMOTES, GAMES, SPLITS, fmt, isAK47Wild } from '../shared/types';
-import type { Action, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult } from '../shared/types';
+import type { Action, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult, BacRoadCell, BacRules, BacSpot } from '../shared/types';
+import { BaccaratRound, cleanBacRules } from './baccarat';
+import type { Host } from './baccarat';
 import { bankDraws, botMove, busterPay, cardValue, cleanRules, isBlackjack, perfectPairs, settleHand, shoe, total, twentyOnePlus3 } from './blackjack';
 import { newDeck, rankValue } from './cards';
 import { bestHand, bestUsing, bestWild, combinations, triple9Number, worstHand } from './evaluate';
@@ -43,7 +45,8 @@ const RULES: Record<PokerGameId, Rules> = {
   high_low: { hole: 4, split: 'highlow' },
 };
 
-export class GameError extends Error {}
+import { GameError } from './errors';
+export { GameError };
 
 interface Player {
   id: string;
@@ -130,6 +133,18 @@ export class Room {
   private dealerSeat = -1;
   hand: Hand | null = null;
   bj: BJRound | null = null;
+  /** Baccarat (and later Craps): a house game run by its own class. */
+  house: BaccaratRound | null = null;
+  private bacRoad: BacRoadCell[] = [];
+  private hostApi: Host = {
+    player: id => this.player(id),
+    say: msg => this.say(msg),
+    timed: (ms, fn) => this.timed(ms, fn),
+    schedule: (ms, fn) => { this.turnDeadline = null; this.schedule(ms, fn); },
+    bot: fn => this.botSchedule(fn),
+    finish: ms => { this.phase = 'showdown'; this.turnDeadline = null; this.schedule(ms, () => this.nextHand()); },
+    chipStep: 0,
+  };
   handNo = 0;
   log: string[] = [];
   chat: ChatMsg[] = [];
@@ -203,6 +218,15 @@ export class Room {
   leave(id: string) {
     const p = this.player(id);
     if (!p) return;
+    const house = this.house;
+    if (house && (this.phase === 'playing' || this.phase === 'showdown') && house.inRound(id)) {
+      // Stay seated until the round settles; anything still waiting on you goes ahead without you.
+      p.leaving = true;
+      if (this.phase === 'playing') house.leave(id);
+      this.say(`${p.name} left`);
+      if (this.hostId === id) this.hostId = this.players.find(q => !q.leaving)?.id ?? '';
+      return;
+    }
     const bj = this.bj;
     if (bj && (this.phase === 'playing' || this.phase === 'showdown') && (bj.bankerId === id || bj.players.some(y => y.id === id))) {
       // Stay seated until the round settles (the bank's chips still pay out); stand on anything left.
@@ -247,6 +271,7 @@ export class Room {
     const x = this.hand?.hp.get(id);
     if (this.phase === 'playing' && x && !x.folded) throw new GameError('Finish this hand first');
     if (this.phase === 'playing' && this.bj?.players.some(y => y.id === id && y.staked > 0)) throw new GameError('Finish this hand first');
+    if (this.phase === 'playing' && this.house && this.house.staked(id) > 0) throw new GameError('Finish this round first');
     if (p.chips > 0) throw new GameError('You still have chips');
     p.chips = this.startingChips;
     this.say(`${p.name} rebought for ${fmt(this.startingChips)}`);
@@ -316,7 +341,8 @@ export class Room {
     this.beginChoosing(first);
   }
 
-  choose(by: string, game: GameId, target?: number, farthest?: boolean, limits?: { min: number; max: number; rules?: Partial<BJRules> }) {
+  choose(by: string, game: GameId, target?: number, farthest?: boolean, limits?: { min: number; max: number; rules?: Partial<BJRules> },
+    bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean }) {
     if (this.phase !== 'choosing') throw new GameError('Not choosing right now');
     if (by !== this.chooserId) throw new GameError('Only the dealer picks the game');
     const info = GAMES.find(g => g.id === game);
@@ -324,6 +350,7 @@ export class Room {
     const seated = this.players.filter(p => p.chips > 0 && !p.leaving).length;
     if (seated > info.maxPlayers) throw new GameError(`${info.name} fits at most ${info.maxPlayers} players`);
     if (game === 'blackjack') return this.startBlackjack(by, limits);
+    if (game === 'baccarat') return this.startBaccarat(by, bac);
     let t: Target | null = null;
     if (game === 'triple9') t = { value: 999, farthest: false };
     if (game === 'triple9_custom') {
@@ -331,12 +358,13 @@ export class Room {
       if (!Number.isInteger(value) || value < 0 || value > 999) throw new GameError('Pick a number from 0 to 999');
       t = { value, farthest: !!farthest };
     }
-    this.startHand(game, t);
+    this.startHand(game as PokerGameId, t);
   }
 
   private beginChoosing(dealer: Player) {
     this.hand = null;
     this.bj = null;
+    this.house = null;
     this.dealerId = dealer.id;
     this.dealerSeat = dealer.seat;
     this.phase = 'choosing';
@@ -353,6 +381,7 @@ export class Room {
     if (!this.player(this.hostId)) this.hostId = this.players[0]?.id ?? '';
     this.hand = null;
     this.bj = null;
+    this.house = null;
     for (const b of this.players) {
       if (b.bot && b.chips === 0) { b.chips = this.startingChips; this.say(`${b.name} rebought`); }
     }
@@ -506,6 +535,42 @@ export class Room {
     x.acted = true;
     this.proceed(id);
   }
+
+  // ---------- baccarat: the player who picked it is the house ----------
+
+  private startBaccarat(by: string, cfg?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean }) {
+    const min = Math.floor(Number(cfg?.min));
+    const max = Math.floor(Number(cfg?.max));
+    if (!Number.isFinite(min) || !Number.isFinite(max) || min < 1 || max < min) {
+      throw new GameError('Set a min bet, and a max bet at least as big');
+    }
+    // Practice: you can sit as a player and let a bot be the house.
+    let house = this.player(by)!;
+    if (this.practice && cfg?.botHouse) {
+      const bot = this.players.find(p => p.bot && !p.leaving);
+      if (!bot) throw new GameError('No bot to be the house');
+      if (bot.chips < max) bot.chips = Math.max(this.startingChips, max * 10);
+      house = bot;
+    }
+    if (max > house.chips) throw new GameError(`As the house you need at least the max bet (${fmt(max)})`);
+    const left = [...this.players.filter(p => p.seat > house.seat), ...this.players.filter(p => p.seat < house.seat)];
+    const order = left.filter(p => !p.leaving && p.chips >= min).map(p => p.id);
+    if (!order.length) throw new GameError('Nobody else has enough chips for the min bet');
+    this.hand = null;
+    this.bj = null;
+    this.handNo++;
+    this.phase = 'playing';
+    this.hostApi.chipStep = this.sb;
+    this.house = new BaccaratRound(this.hostApi, house.id, min, max, cleanBacRules(cfg?.rules), order, this.bacRoad);
+  }
+
+  private bac() {
+    if (!this.house || this.house.kind !== 'baccarat' || this.phase !== 'playing') throw new GameError('No baccarat round right now');
+    return this.house;
+  }
+  bacBet(id: string, bets: Partial<Record<BacSpot, number>>) { this.bac().bet(id, bets); }
+  bacOpen(id: string) { this.bac().openHand(id); }
+  bacDraw(id: string, draw: boolean) { this.bac().decide(id, !!draw); }
 
   // ---------- blackjack: the player who picked it is the bank ----------
 
@@ -935,10 +1000,22 @@ export class Room {
     if (this.log.length > 40) this.log.shift();
   }
 
+  private timerFn: (() => void) | null = null;
+  /** Tests: run the pending step timer right now instead of waiting for it. */
+  runTimer() {
+    const fn = this.timerFn;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.timerFn = null;
+    fn?.();
+  }
+
   private schedule(ms: number, fn: () => void) {
     if (this.timer) clearTimeout(this.timer);
+    this.timerFn = fn;
     this.timer = setTimeout(() => {
       this.timer = null;
+      this.timerFn = null;
       try { fn(); } catch (e) { console.error(e); }
       this.onChange();
     }, ms);
@@ -1292,8 +1369,17 @@ export class Room {
     const me = h?.hp.get(forId);
     const myChips = this.player(forId)?.chips ?? 0;
     const bj = this.bj;
+    const house = this.house;
     const seats: SeatView[] = this.players.map(p => {
       const x = h?.hp.get(p.id);
+      if (house) {
+        const net = house.net(p.id);
+        return {
+          id: p.id, name: p.name, chips: p.chips, connected: p.connected, bot: p.bot,
+          inHand: house.inRound(p.id), folded: false, allIn: false, bet: house.staked(p.id), cards: [],
+          won: net && net > 0 ? net : undefined, waiting: house.waiting(p.id),
+        };
+      }
       const y = bj?.players.find(z => z.id === p.id);
       if (bj) {
         return {
@@ -1337,7 +1423,7 @@ export class Room {
       you: forId,
       hostId: this.hostId,
       phase: this.phase,
-      game: bj ? 'blackjack' : h?.game ?? null,
+      game: house ? house.kind : bj ? 'blackjack' : h?.game ?? null,
       handNo: this.handNo,
       street: h?.street ?? null,
       dealerId: this.dealerId,
@@ -1369,6 +1455,7 @@ export class Room {
       log: this.log.slice(-12),
       chat: this.chat,
       bj: bj ? this.bjView(forId) : null,
+      bac: house?.kind === 'baccarat' ? house.view(forId) : null,
     };
   }
 }
