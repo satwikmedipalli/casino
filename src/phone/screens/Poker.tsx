@@ -37,9 +37,9 @@ function useSize(ref: RefObject<HTMLElement | null>, fallback: [number, number])
  * Fits the phone column without scrolling: measures the natural height of everything except the
  * This round feed and Last hand strip, then solves the board card width so the rest fits, leaving
  * the feed a few lines when there is room. Your hole cards are 1.25x the board (capped by width).
- * With no room left, the feed and last-hand strip step aside (`tight`) so the actions stay on screen.
+ * With no room left (or while sizing a raise), the feed and last-hand strip step aside (`tight`).
  */
-function usePhoneFit(mainRef: RefObject<HTMLElement | null>, s: TableView, me: SeatView | undefined, colW: number, colH: number) {
+function usePhoneFit(mainRef: RefObject<HTMLElement | null>, s: TableView, me: SeatView | undefined, colW: number, colH: number, raising: boolean) {
   const [board, setBoard] = useState(44);
   const [tight, setTight] = useState(false);
   const two = s.split === 'double' || s.split === 'highlow';
@@ -47,11 +47,16 @@ function usePhoneFit(mainRef: RefObject<HTMLElement | null>, s: TableView, me: S
   const n = me?.cards.length ?? 0;
   const split = !!s.split && n > 0;
   const holeByW = n ? (colW - 16) / ((split ? n + 0.8 : n) * 0.95 + 0.3) : Infinity;
-  const hole = Math.floor(Math.max(30, Math.min(split ? 72 : 84, holeByW, board * 1.25 + 4)));
-  const maxBoard = Math.min(two ? 52 : 64, (colW - 24 - 4 * 6) / 5);
+  const hole = Math.floor(Math.max(30, Math.min(split ? 76 : 88, holeByW, board * 1.25 + 4)));
+  const maxBoard = Math.min(two ? 56 : 72, (colW - 20 - 4 * 6) / 5);
+  // Loop guard: at most a few corrections per layout situation (size, hand, street, step, raising).
+  const key = `${colW}x${colH}|${s.handNo}|${s.street}|${s.pending?.kind}|${n}|${raising}`;
+  const guard = useRef({ key: '', count: 0 });
   useLayoutEffect(() => {
     const el = mainRef.current;
     if (!el || !colH) return;
+    if (guard.current.key !== key) guard.current = { key, count: 0 };
+    if (guard.current.count >= 6) return;
     const cs = getComputedStyle(el);
     const gap = parseFloat(cs.rowGap || '0');
     const flexible = (k: Element) => k.classList.contains('pk-feed') || k.classList.contains('pk-last');
@@ -61,12 +66,16 @@ function usePhoneFit(mainRef: RefObject<HTMLElement | null>, s: TableView, me: S
     const cardsH = rows * Math.round(board * 1.4) + (n ? Math.round(hole * 1.4) : 0);
     const overhead = natural - cardsH;
     const perBoard = rows * 1.4 + (n ? 1.4 * (hole / board) : 0);
-    const want = Math.floor(Math.min(maxBoard, (colH - overhead - gap * flexCount - 64) / perBoard));
-    const fit = Math.max(28, want);
+    // Room for the cards with a few feed lines kept; if that makes the cards too small (or you are sizing
+    // a raise), the feed and last-hand strip step aside and the cards take their room.
+    const roomy = (colH - overhead - gap * flexCount - 64) / perBoard;
+    const limit = two ? 40 : 48;
+    // Hysteresis: once tight, stay tight until there is clearly room again.
+    const nextTight = raising || roomy < (tight ? limit + 6 : limit);
+    const want = nextTight ? (colH - overhead - 6) / perBoard : roomy;
+    const fit = Math.floor(Math.max(28, Math.min(maxBoard, want)));
+    if (Math.abs(fit - board) >= 2 || nextTight !== tight) guard.current.count++;
     if (Math.abs(fit - board) >= 2) setBoard(fit);
-    // Room left for the feed + last-hand strip (their gaps included); under 44px they step aside.
-    const left = colH - overhead - perBoard * fit - gap * flexCount;
-    const nextTight = left < 44;
     if (nextTight !== tight) setTight(nextTight);
   });
   return { board, hole, tight };
@@ -99,7 +108,7 @@ export function PokerTable({ s, send, connected, talk, onSettings, picked, setPi
   const nameOf = (id: string) => (id === s.you ? 'You' : s.seats.find(x => x.id === id)?.name ?? 'Someone');
   const choosing = isChoosing(s, me);
   const [raising, setRaising] = useState(false);
-  const cw = usePhoneFit(mainRef, s, me, mainW, mainH);
+  const cw = usePhoneFit(mainRef, s, me, mainW, mainH, raising && isMyTurn(s, me));
   const canSwap = !!s.split && s.phase === 'playing' && !!me && !me.folded && me.cards.length > 0;
   const swap = useSwap(canSwap, s.handNo);
   const swapBtn = canSwap ? (
@@ -114,7 +123,7 @@ export function PokerTable({ s, send, connected, talk, onSettings, picked, setPi
       <Swirl game="poker" className="pk-bg" crt={false} />
       <CrtOverlay />
       <div className="arcade pk-screen">
-        <PokerSidebar s={s} send={send} talk={talk} onSettings={onSettings} />
+        <PokerStrip s={s} send={send} talk={talk} onSettings={onSettings} />
 
         <main className={`pk-main ${cw.tight ? 'pk-main--tight' : ''}`} ref={mainRef}>
           {!connected && <div className="pk-reconnect px-label" role="status">Reconnecting…</div>}
@@ -150,40 +159,42 @@ export function PokerTable({ s, send, connected, talk, onSettings, picked, setPi
 
 /* ---------------------------------------- Sidebar ---------------------------------------- */
 
-/** Your chips, pot, blinds, hand # + variant, Chat / React, Leave table. */
-export function PokerSidebar({ s, send, talk, onSettings }: {
+/** Top strip: your chips, pot, blinds, hand #; then Chat / React / Host, the variant and Leave. */
+export function PokerStrip({ s, send, talk, onSettings }: {
   s: TableView; send: (m: ClientMsg) => void; talk: Talk; onSettings?: () => void;
 }) {
   const me = s.seats.find(x => x.id === s.you);
   const onLeave = () => { if (confirm('Leave the table?')) send({ t: 'leave' }); };
   return (
-    <Panel className="pk-side" aria-label="Table">
-      <Inset className="pk-stat pk-stat--chips">
-        <div className="px-label">Your chips</div>
-        <div className="pk-stat-num px-num">{me ? (me.allIn && s.phase === 'playing' ? 'ALL IN' : fmt(me.chips)) : '—'}</div>
-      </Inset>
-      <Inset className="pk-stat pk-stat--pot">
-        <div className="px-label">Pot</div>
-        <div className="pk-stat-num px-num">{fmt(potTotalOf(s))}</div>
-      </Inset>
-      <Inset className="pk-stat">
-        <div className="px-label">Blinds</div>
-        <div className="pk-stat-num px-num">{fmt(s.blinds.sb)}/<wbr />{fmt(s.blinds.bb)}</div>
-      </Inset>
-      <Inset className="pk-stat">
-        <div className="px-label">Hand</div>
-        <div className="pk-stat-num px-num">#{s.handNo}</div>
-        <div className="pk-stat-sub">{gameName(s.game)}</div>
-        {s.target && <div className="pk-stat-sub">{s.target.farthest ? 'Farthest from' : 'Closest to'} {s.target.value}</div>}
-      </Inset>
-      <div className="pk-side-fill" />
-      <div className="pk-side-btns">
+    <div className="pk-strip" aria-label="Table">
+      <div className="pk-strip-stats">
+        <Inset className="pk-stat pk-stat--chips">
+          <div className="px-label">Chips</div>
+          <div className="pk-stat-num px-num">{me ? (me.allIn && s.phase === 'playing' ? 'ALL IN' : fmt(me.chips)) : '—'}</div>
+        </Inset>
+        <Inset className="pk-stat pk-stat--pot">
+          <div className="px-label">Pot</div>
+          <div className="pk-stat-num px-num">{fmt(potTotalOf(s))}</div>
+        </Inset>
+        <Inset className="pk-stat">
+          <div className="px-label">Blinds</div>
+          <div className="pk-stat-num px-num">{fmt(s.blinds.sb)}/{fmt(s.blinds.bb)}</div>
+        </Inset>
+        <Inset className="pk-stat">
+          <div className="px-label">Hand</div>
+          <div className="pk-stat-num px-num">#{s.handNo}</div>
+        </Inset>
+      </div>
+      <div className="pk-strip-bar">
         <ChatButton talk={talk} />
         <ReactButton talk={talk} />
         <HostControls s={s} send={send} onSettings={onSettings} />
+        <div className="pk-strip-game">
+          {gameName(s.game)}{s.target ? ` · ${s.target.farthest ? 'Farthest from' : 'Closest to'} ${s.target.value}` : ''}
+        </div>
+        <button type="button" className="pk-leave" onClick={onLeave}>Leave</button>
       </div>
-      <button type="button" className="pk-leave" onClick={onLeave}>Leave table</button>
-    </Panel>
+    </div>
   );
 }
 

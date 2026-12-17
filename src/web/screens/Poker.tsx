@@ -25,6 +25,8 @@ export function WebPoker({ core, overlay, extras }: WebScreenProps) {
   const { s, send, talk, me } = core;
   const docked = useTalkDocked();
   const [raising, setRaising] = useState(false);
+  const canSwap = !!s.split && s.phase === 'playing' && !!me && !me.folded && me.cards.length > 0;
+  const swap = useSwap(canSwap, s.handNo);
   const nameOf = (id: string) => (id === s.you ? 'You' : s.seats.find(x => x.id === id)?.name ?? 'Someone');
   const b = bannerText(s, me, nameOf);
   const sub = `Hand #${s.handNo} · Blinds ${fmt(s.blinds.sb)}/${fmt(s.blinds.bb)}`;
@@ -40,8 +42,8 @@ export function WebPoker({ core, overlay, extras }: WebScreenProps) {
         <Button size="sm" color="panel" onClick={core.onLeave}>Leave</Button>
       </>}
       rail={<PokerRail s={s} me={me} talk={talk} nameOf={nameOf} />}
-      stage={<Felt core={core} />}
-      dock={<Dock core={core} raising={raising} setRaising={setRaising} />}
+      stage={<Felt core={core} swap={swap} />}
+      dock={<Dock core={core} raising={raising} setRaising={setRaising} swap={canSwap ? swap : null} />}
       talk={<TableTalk talk={talk} as="docked" />} talkOpen={talk.open} onTalkClose={() => talk.setOpen(false)}
       overlay={overlay}>
       {extras}
@@ -142,7 +144,7 @@ function useBox(ref: React.RefObject<HTMLElement | null>): [number, number] {
  * fits the felt's height: we measure the height of everything that isn't a card (labels, plates, buttons)
  * and give the rest to the card rows, capped by the felt's width.
  */
-function Felt({ core }: { core: TableCore }) {
+function Felt({ core, swap }: { core: TableCore; swap: Swap }) {
   const { s, send, me, talk, picked } = core;
   const boxRef = useRef<HTMLDivElement>(null);
   const colRef = useRef<HTMLDivElement>(null);
@@ -155,6 +157,7 @@ function Felt({ core }: { core: TableCore }) {
   // Your cards are a touch bigger than the board; with two boards they match it so both boards stay big.
   const HOLE_K = two ? 1 : 1.2;
   const hw = Math.round(bw * HOLE_K);
+  const others = s.seats.filter(x => x.id !== s.you);
   const cardsH = rows * Math.round(bw * 1.4) + (n ? Math.round(hw * 1.4) : 0);
 
   // Widest the cards may be: 5 board cards across, your hand across, and a sane cap for huge screens.
@@ -165,9 +168,14 @@ function Felt({ core }: { core: TableCore }) {
     W / 7.5,
   );
 
+  // Loop guard: at most a few corrections per layout situation.
+  const key = `${W}x${H}|${s.handNo}|${s.street}|${s.pending?.kind}|${n}|${others.length}`;
+  const guard = useRef({ key: '', count: 0 });
   useLayoutEffect(() => {
     const col = colRef.current;
     if (!col || !H) return;
+    if (guard.current.key !== key) guard.current = { key, count: 0 };
+    if (guard.current.count >= 6) return;
     // Natural height of the column (children + gaps + padding), not its stretched box.
     const cs = getComputedStyle(col);
     const kids = [...col.children] as HTMLElement[];
@@ -176,12 +184,9 @@ function Felt({ core }: { core: TableCore }) {
     const overhead = natural - cardsH;
     const perBw = rows * 1.4 + (n ? 1.4 * HOLE_K : 0);
     const fit = Math.floor(Math.max(30, Math.min(maxByW, (H - overhead - 6) / perBw)));
-    if (Math.abs(fit - bw) >= 2 || (natural > H && fit < bw)) setBw(fit);
+    if (Math.abs(fit - bw) >= 2 || (natural > H && fit < bw)) { guard.current.count++; setBw(fit); }
   });
 
-  const others = s.seats.filter(x => x.id !== s.you);
-  const canSwap = s.phase === 'playing' && !!me && !me.folded;
-  const swap = useSwap(canSwap, s.handNo);
   return (
     <div className="wpk-felt" ref={boxRef} style={{ '--wpk-gap': `${gapPx}px` } as React.CSSProperties}>
       <div className="wpk-col" ref={colRef}>
@@ -209,15 +214,8 @@ function Felt({ core }: { core: TableCore }) {
               : <Hand key={s.handNo} s={s} me={me} picked={picked} onTap={core.tapCard} cw={hw} />
             : <div className="wpk-hand-empty px-label">{s.phase === 'choosing' ? 'Next hand coming up' : 'Sitting out this hand'}</div>}
           {me && n > 0 && (
-            <div className="wpk-hand-foot">
-              <div className="wpk-hand-name">
-                {me.folded ? 'Folded' : (s.myHandName ?? '').split(' · ').filter(Boolean).join(' · ') || '\u00a0'}
-              </div>
-              {split && canSwap && (
-                <Button size="sm" color={swap.on ? 'yellow' : 'panel'} className="wpk-swap" onClick={swap.toggle}>
-                  {swap.on ? (swap.sel == null ? 'Done swapping' : 'Pick a card in the other hand') : 'Swap cards'}
-                </Button>
-              )}
+            <div className="wpk-hand-name">
+              {me.folded ? 'Folded' : (s.myHandName ?? '').split(' · ').filter(Boolean).join(' · ') || '\u00a0'}
             </div>
           )}
         </div>
@@ -289,7 +287,7 @@ function Hand({ s, me, picked, onTap, cw }: { s: TableView; me: SeatView; picked
 
 interface Swap { on: boolean; sel: number | null; peek: boolean; setPeek: (f: (v: boolean) => boolean) => void; setSel: (v: number | null) => void; toggle: () => void }
 
-/** Swap mode for split games (the button lives under the hand, the cards in SplitHand). Resets each hand. */
+/** Swap mode for split games (the button lives in the dock, the cards in SplitHand). Resets each hand. */
 function useSwap(canSwap: boolean, handNo: number): Swap {
   const [on, setOn] = useState(false);
   const [sel, setSel] = useState<number | null>(null);
@@ -341,8 +339,13 @@ function SplitHand({ s, me, send, cw, swap }: { s: TableView; me: SeatView; send
 
 /* ---------------------------------------- Dock ---------------------------------------- */
 
-function Dock({ core, raising, setRaising }: { core: TableCore; raising: boolean; setRaising: (v: boolean) => void }) {
+function Dock({ core, raising, setRaising, swap }: { core: TableCore; raising: boolean; setRaising: (v: boolean) => void; swap: Swap | null }) {
   const { s, send, me, picked, setPicked } = core;
+  const swapBtn = swap && (
+    <Button color={swap.on ? 'yellow' : 'panel'} className="wpk-act wpk-act--side" onClick={swap.toggle}>
+      {swap.on ? (swap.sel == null ? 'Done swapping' : 'Other hand') : 'Swap cards'}
+    </Button>
+  );
   const myTurn = isMyTurn(s, me);
   const [amount, setAmount] = useState(s.minRaiseTo);
   useEffect(() => { setRaising(false); setAmount(s.minRaiseTo); }, [s.toAct, s.street, s.handNo, s.currentBet]);
@@ -370,7 +373,7 @@ function Dock({ core, raising, setRaising }: { core: TableCore; raising: boolean
   }
 
   if (!myTurn || !me) {
-    return <div className="wpk-dock"><div className="w-dock-status">{idleText(s, me) || '\u00a0'}</div></div>;
+    return <div className="wpk-dock"><div className="w-dock-status">{idleText(s, me) || '\u00a0'}</div>{swapBtn}</div>;
   }
 
   const { clamp, canRaise, verb, quick } = raiseInfo(s, me);
@@ -379,7 +382,8 @@ function Dock({ core, raising, setRaising }: { core: TableCore; raising: boolean
   if (raising) {
     return (
       <div className="wpk-dock wpk-raise">
-        <div className="wpk-raise-row">
+        <Button color="panel" className="wpk-raise-back" onClick={() => setRaising(false)}>Back</Button>
+        <div className="wpk-raise-mid">
           <div className="wpk-quick" role="group" aria-label="Quick amounts">
             {quick.map(([label, v]) => (
               <Button key={label} size="sm" color={amount === v ? 'yellow' : 'panel'} aria-pressed={amount === v} onClick={() => setAmount(v)}>{label}</Button>
@@ -392,12 +396,9 @@ function Dock({ core, raising, setRaising }: { core: TableCore; raising: boolean
               value={amount} aria-label={`${verb} amount`} onChange={e => setAmount(clamp(Number(e.target.value)))} />
           </label>
         </div>
-        <div className="wpk-raise-row">
-          <Button color="panel" className="wpk-act wpk-act--side" onClick={() => setRaising(false)}>Back</Button>
-          <Button color="orange" className="wpk-act" onClick={() => send(raiseMsg(s, amount))}>
-            {allInAmount ? `All in ${fmt(amount)}` : `${verb} to ${fmt(amount)}`}
-          </Button>
-        </div>
+        <Button color="orange" className="wpk-raise-go" onClick={() => send(raiseMsg(s, amount))}>
+          {allInAmount ? `All in ${fmt(amount)}` : `${verb} to ${fmt(amount)}`}
+        </Button>
       </div>
     );
   }
@@ -411,6 +412,7 @@ function Dock({ core, raising, setRaising }: { core: TableCore; raising: boolean
             {s.callAmount >= me.chips ? `All in ${fmt(me.chips)}` : `Call ${fmt(s.callAmount)}`}
           </Button>}
       {canRaise && <Button color="orange" className="wpk-act" onClick={() => setRaising(true)}>{verb}</Button>}
+      {swapBtn}
     </div>
   );
 }
