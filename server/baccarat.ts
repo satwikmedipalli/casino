@@ -148,7 +148,6 @@ export interface Host {
 
 interface Seat { id: string; bets: Partial<Record<BacSpot, number>>; placed: boolean; staked: number; results?: { spot: BacSpot; win: number }[]; net?: number }
 
-const MINI_STEP_MS = 15_000;
 const CARD_MS = 900;
 const DONE_MS = 7_000;
 const MINI_DONE_MS = 4_000;
@@ -177,7 +176,7 @@ export class BaccaratRound {
     this.seats = order.map(id => ({ id, bets: {}, placed: false, staked: 0 }));
     const kind = { classic: 'Baccarat', ez: 'EZ Baccarat', super6: 'Super 6', chemmy: 'Chemin de Fer', squeeze: 'Squeeze Baccarat' }[rules.variant];
     host.say(`${kind}: ${host.player(bankerId)!.name} is the house (bets ${fmt(min)} to ${fmt(max)})`);
-    host.timed(rules.mini ? MINI_STEP_MS : host.turnMs, () => {
+    host.timed(host.turnMs, () => {
       if (this.step !== 'bet') return;
       for (const y of this.seats) if (!y.placed) y.placed = true;
       this.deal();

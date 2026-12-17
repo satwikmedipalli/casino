@@ -1,6 +1,13 @@
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './table';
+
+/** Every test runs on a frozen fake clock: no real timers fire and deadlines are exact. */
+const T0 = 1_800_000_000_000;
+function frozen(t: TestContext) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: T0 });
+}
 
 const chipsOf = (room: Room) => room.players.reduce((t, p) => t + p.chips, 0);
 /** Chips at the table plus everything in the middle of a poker hand (bets, pot, +30s fees). */
@@ -24,7 +31,8 @@ function startAs(room: Room, id: string) {
   if (room.chooserId !== id) r.beginChoosing(room.player(id));
 }
 
-test('room name: default from the weekday, host-only rename, 1 to 24 characters', () => {
+test('room name: default from the weekday, host-only rename, 1 to 24 characters', (t) => {
+  frozen(t);
   const { room, ps, host } = party(2);
   room.nameRoom('friday');
   assert.equal(room.roomName, "Friday at P0's");
@@ -40,7 +48,8 @@ test('room name: default from the weekday, host-only rename, 1 to 24 characters'
   room.dispose();
 });
 
-test('settings: host only, lobby chips reset everyone, validated, locked after the first hand', () => {
+test('settings: host only, lobby chips reset everyone, validated, locked after the first hand', (t) => {
+  frozen(t);
   const { room, ps, host } = party(3);
   assert.throws(() => room.settings(ps[1].id, { turnSecs: 45 }), /Only the host/);
   ps[1].chips = 400;
@@ -68,7 +77,8 @@ test('settings: host only, lobby chips reset everyone, validated, locked after t
   room.dispose();
 });
 
-test('every decision lasts the turn timer setting (poker, choosing, blackjack, baccarat, craps)', () => {
+test('every decision lasts the turn timer setting (poker, choosing, blackjack, baccarat, craps)', (t) => {
+  frozen(t);
   const { room, host } = party(3);
   room.settings(host.id, { turnSecs: 45 });
   startAs(room, host.id);
@@ -76,7 +86,7 @@ test('every decision lasts the turn timer setting (poker, choosing, blackjack, b
   room.choose(host.id, 'holdem');
   const v = room.view(host.id);
   assert.equal(v.turnMsTotal, 45_000, 'poker turn');
-  assert.ok(v.turnMsLeft! > 44_000 && v.turnMsLeft! <= 45_000);
+  assert.equal(v.turnMsLeft, 45_000);
   (room as any).nextHand();
 
   room.settings(host.id, { turnSecs: 60 });
@@ -92,7 +102,8 @@ test('every decision lasts the turn timer setting (poker, choosing, blackjack, b
   room.dispose();
 });
 
-test('extend: +30s on your own poker turn, small blind into the pot, 5 a night, chips conserved', () => {
+test('extend: +30s on your own poker turn, small blind into the pot, 5 a night, chips conserved', (t) => {
+  frozen(t);
   const { room, ps, host } = party(3);
   startAs(room, host.id);
   room.choose(host.id, 'holdem');
@@ -106,10 +117,14 @@ test('extend: +30s on your own poker turn, small blind into the pot, 5 a night, 
 
   const pot = room.view(actor).pot;
   const chips = room.player(actor)!.chips;
-  const left = room.view(actor).turnMsLeft!;
+  t.mock.timers.tick(5_000);
+  assert.equal(room.view(actor).turnMsLeft, 25_000);
   room.extend(actor);
   const v = room.view(actor);
-  assert.ok(v.turnMsLeft! >= left + 29_000, 'adds 30 seconds');
+  assert.equal(v.turnMsLeft, 55_000, 'what was left, plus 30 seconds');
+  assert.equal(v.turnMsTotal, 55_000);
+  t.mock.timers.tick(54_999);
+  assert.equal(room.hand!.toAct, actor, 'the clock really moved back');
   assert.equal(room.player(actor)!.chips, chips - room.sb, 'costs the small blind');
   assert.equal(v.pot, pot + room.sb, 'into the pot');
   assert.equal(v.seats.find(s => s.id === actor)!.extensionsLeft, 4);
@@ -130,7 +145,8 @@ test('extend: +30s on your own poker turn, small blind into the pot, 5 a night, 
   room.dispose();
 });
 
-test('extend: fees stay in the main pot through a showdown with side pots', () => {
+test('extend: fees stay in the main pot through a showdown with side pots', (t) => {
+  frozen(t);
   const { room, ps, host } = party(3);
   ps[0].chips = 300; ps[1].chips = 600; ps[2].chips = 1000;
   startAs(room, host.id);
@@ -145,7 +161,8 @@ test('extend: fees stay in the main pot through a showdown with side pots', () =
   room.dispose();
 });
 
-test('extend: house games pay the table min to the bank, Craps refuses, choosing refuses', () => {
+test('extend: house games pay the table min to the bank, Craps refuses, choosing refuses', (t) => {
+  frozen(t);
   const { room, ps, host } = party(3);
   startAs(room, host.id);
   assert.throws(() => room.extend(host.id), /No clock|own turn/, 'not while picking');
@@ -177,7 +194,8 @@ test('extend: house games pay the table min to the bank, Craps refuses, choosing
   room.dispose();
 });
 
-test('limits step: Keep on timeout, Change applies, bad changes are refused', () => {
+test('limits step: Keep on timeout, Change applies, bad changes are refused', (t) => {
+  frozen(t);
   const { room, ps, host } = party(3, { confirm: true });
   startAs(room, host.id);
   room.choose(host.id, 'holdem');
@@ -185,11 +203,13 @@ test('limits step: Keep on timeout, Change applies, bad changes are refused', ()
   const c = room.view(ps[1].id).confirm!;
   assert.equal(c.game, 'holdem');
   assert.equal(c.bb, 20);
-  assert.ok(c.deadlineMs - Date.now() <= 10_000 && c.deadlineMs - Date.now() > 9_000);
+  assert.equal(c.deadlineMs, T0 + 10_000);
   assert.equal(room.view(host.id).turnMsTotal, 10_000);
   assert.throws(() => room.choose(host.id, 'irish'), /Keep or change/);
   assert.throws(() => room.limits(ps[1].id, true), /Only the dealer/);
-  room.runTimer(); // nobody answered: Keep
+  t.mock.timers.tick(9_999);
+  assert.equal(room.phase, 'choosing');
+  t.mock.timers.tick(1); // nobody answered in 10s: Keep
   assert.equal(room.phase, 'playing');
   assert.equal(room.hand!.game, 'holdem');
   assert.equal(room.hand!.currentBet, 20);
@@ -216,7 +236,8 @@ test('limits step: Keep on timeout, Change applies, bad changes are refused', ()
   room.dispose();
 });
 
-test('house limits: first pick needs the setup sheet, later picks get Keep/Change', () => {
+test('house limits: first pick needs the setup sheet, later picks get Keep/Change', (t) => {
+  frozen(t);
   const { room, ps, host } = party(3, { confirm: true });
   startAs(room, host.id);
   assert.throws(() => room.choose(host.id, 'blackjack'), /Set up the Blackjack table first/);
@@ -254,7 +275,8 @@ test('house limits: first pick needs the setup sheet, later picks get Keep/Chang
   room.dispose();
 });
 
-test('lastPick: Same again remembers the last game dealt (with the Triple 9 target)', () => {
+test('lastPick: Same again remembers the last game dealt (with the Triple 9 target)', (t) => {
+  frozen(t);
   const { room, host } = party(3, { confirm: true });
   startAs(room, host.id);
   assert.equal(room.view(host.id).lastPick, null);
@@ -275,7 +297,8 @@ test('lastPick: Same again remembers the last game dealt (with the Triple 9 targ
   room.dispose();
 });
 
-test('practice: bot dealers keep the limits by themselves; a bot bank deals and settles Blackjack', () => {
+test('practice: bot dealers keep the limits by themselves; a bot bank deals and settles Blackjack', (t) => {
+  frozen(t);
   const room = new Room('PBJ', 1000, 20, () => {});
   room.confirmLimits = true;
   const me = room.addPlayer('Me');
@@ -311,7 +334,8 @@ test('practice: bot dealers keep the limits by themselves; a bot bank deals and 
   room.dispose();
 });
 
-test('joining mid-hand: sits out this round, is dealt into the next', () => {
+test('joining mid-hand: sits out this round, is dealt into the next', (t) => {
+  frozen(t);
   const { room, host } = party(2);
   startAs(room, host.id);
   room.choose(host.id, 'holdem');
@@ -327,7 +351,8 @@ test('joining mid-hand: sits out this round, is dealt into the next', () => {
   room.dispose();
 });
 
-test('joining during a house round: not added to the running round (Craps until the seven-out)', () => {
+test('joining during a house round: not added to the running round (Craps until the seven-out)', (t) => {
+  frozen(t);
   const { room, host } = party(2);
   startAs(room, host.id);
   room.choose(host.id, 'craps', undefined, undefined, undefined, undefined, { min: 20, max: 100 });
@@ -338,7 +363,8 @@ test('joining during a house round: not added to the running round (Craps until 
   room.dispose();
 });
 
-test('practice tables refuse new joiners but let their own player back in', () => {
+test('practice tables refuse new joiners but let their own player back in', (t) => {
+  frozen(t);
   const room = new Room('PJ', 1000, 20, () => {});
   const me = room.addPlayer('Me');
   room.practice = true;
@@ -350,4 +376,99 @@ test('practice tables refuse new joiners but let their own player back in', () =
   assert.doesNotThrow(() => open.checkJoin());
   room.dispose();
   open.dispose();
+});
+
+test('review fixes: the auto room name fits in 24 characters; new starting chips clamp the big blind', (t) => {
+  frozen(t);
+  const room = new Room('LONG', 1000, 500, () => {});
+  const host = room.addPlayer('Bartholomew-Jo'); // 14 characters, the most a name can have
+  room.addPlayer('P1');
+  room.nameRoom('Wednesday');
+  assert.ok(room.roomName.length <= 24, room.roomName);
+  assert.match(room.roomName, /^Wednesday at Bart.*'s$/);
+  room.nameRoom('Friday');
+  assert.equal(room.roomName, "Friday at Bartholomew-'s");
+
+  room.settings(host.id, { startingChips: 300 });
+  assert.equal(room.bb, 300, 'the big blind never sits above the new starting chips');
+  room.settings(host.id, { startingChips: 2000 });
+  assert.equal(room.bb, 300, 'raising the chips leaves the blind alone');
+  room.dispose();
+});
+
+test('review fixes: house-game +30s fees show in that round\'s nets (payer down, bank up)', (t) => {
+  frozen(t);
+  const { room, ps, host } = party(3);
+  startAs(room, host.id);
+  room.choose(host.id, 'blackjack', undefined, undefined, { min: 30, max: 100 });
+  const bj = room.bj!;
+  const start = chipsOf(room);
+  room.extend(ps[1].id);
+  room.extend(ps[1].id);
+  for (const y of bj.players) room.bjBet(y.id, 30);
+  for (const y of bj.players) if ((bj.step as string) === 'insurance' && y.insurance === null) room.bjInsure(y.id, false);
+  for (let step = 0; step < 100 && bj.step === 'play'; step++) room.bjAct(bj.players[bj.active!.i].id, 'stand');
+  for (let step = 0; step < 20 && bj.step === 'bank'; step++) (room as any).bjBankStep();
+  assert.equal(bj.step, 'done');
+  const nets = room.lastResult!.nets;
+  const y1 = bj.players.find(y => y.id === ps[1].id)!;
+  assert.equal(nets[ps[1].id], y1.net! - 60);
+  assert.equal(nets[host.id], bj.bankNet! + 60);
+  assert.equal(Object.values(nets).reduce((a, b) => a + b, 0), 0);
+  assert.equal(chipsOf(room), start);
+  // The next round starts with no fees carried over.
+  (room as any).nextHand();
+  (room as any).beginChoosing(host);
+  room.choose(host.id, 'blackjack', undefined, undefined, { min: 30, max: 100 });
+  for (const y of room.bj!.players) room.bjBet(y.id, 30);
+  const b2 = room.bj!;
+  for (const y of b2.players) if ((b2.step as string) === 'insurance' && y.insurance === null) room.bjInsure(y.id, false);
+  for (let step = 0; step < 100 && b2.step === 'play'; step++) room.bjAct(b2.players[b2.active!.i].id, 'stand');
+  for (let step = 0; step < 20 && b2.step === 'bank'; step++) (room as any).bjBankStep();
+  assert.equal(room.lastResult!.nets[ps[1].id], b2.players.find(y => y.id === ps[1].id)!.net);
+  room.dispose();
+});
+
+test('fee + folded-to raise: the uncalled part comes back, the fee stays in the pot, counted once', (t) => {
+  frozen(t);
+  const { room, host } = party(3);
+  startAs(room, host.id);
+  room.choose(host.id, 'holdem');
+  const h = room.hand!;
+  const start = inPlay(room);
+  const raiser = h.toAct!; // 3-handed: the button acts first preflop
+  const p = room.player(raiser)!;
+  const before = p.chips;
+  room.extend(raiser); // 0.10 dead money
+  room.act(raiser, 'raise', 200);
+  while (room.phase === 'playing') room.act(room.hand!.toAct!, 'fold');
+  assert.equal(chipsOf(room), start, 'no chip created or lost');
+  const r = room.lastResult!;
+  assert.equal(r.winners[0].id, raiser);
+  assert.equal(r.winners[0].amount, 10 + 20 + 20 + 10, 'blinds, the called 0.20 and the fee; the uncalled 1.80 is a refund');
+  assert.equal(r.nets[raiser], 30, 'won the blinds; the fee came back in the pot');
+  assert.equal(p.chips, before + 30);
+  assert.equal(Object.values(r.nets).reduce((a, b) => a + b, 0), 0);
+  room.dispose();
+});
+
+test('fee paid by a player who later folds: the winner takes it, nets add up', (t) => {
+  frozen(t);
+  const { room, host } = party(3);
+  startAs(room, host.id);
+  room.choose(host.id, 'holdem');
+  const start = inPlay(room);
+  const first = room.hand!.toAct!;
+  room.extend(first);
+  room.act(first, 'fold');
+  const second = room.hand!.toAct!;
+  room.act(second, 'fold'); // the big blind wins the small blind and the fee; its unmatched 0.10 is a refund
+  const r = room.lastResult!;
+  assert.equal(r.nets[first], -10);
+  assert.equal(r.nets[second], -10);
+  assert.equal(r.winners[0].amount, 10 + 10 + 10);
+  assert.equal(r.nets[r.winners[0].id], 20);
+  assert.equal(Object.values(r.nets).reduce((a, b) => a + b, 0), 0);
+  assert.equal(chipsOf(room), start);
+  room.dispose();
 });

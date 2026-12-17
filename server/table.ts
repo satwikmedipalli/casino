@@ -6,7 +6,7 @@ import type { Host } from './baccarat';
 import { CrapsRound } from './craps';
 import { bankDraws, botMove, busterPay, cardValue, cleanRules, isBlackjack, perfectPairs, settleHand, shoe, total, twentyOnePlus3 } from './blackjack';
 import { newDeck, rankValue } from './cards';
-import { FULL_HOUSE, bestHand, bestUsing, bestWild, categoryOf, combinations, triple9Number, worstHand } from './evaluate';
+import { FULL_HOUSE, best5Wild, bestHand, bestUsing, bestWild, categoryOf, combinations, triple9Number, worstHand } from './evaluate';
 import { SessionStats } from './session';
 import type { PlayerFacts, RoundFacts, RoundResultInput, RoundWinnerInput } from './session';
 import type { HandScore } from './evaluate';
@@ -87,6 +87,7 @@ interface HandPlayer {
   liveName?: string;
   handName?: string;
   won: number;
+  refund?: number; // chips nobody matched, handed back (not a win)
 }
 
 interface Hand {
@@ -206,8 +207,10 @@ export class Room {
   nameRoom(weekday?: string) {
     const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const day = days.find(d => d.toLowerCase() === String(weekday ?? '').trim().toLowerCase()) ?? days[new Date().getDay()];
-    const host = this.player(this.hostId);
-    this.roomName = `${day} at ${host?.name ?? 'the host'}'s`;
+    const host = this.player(this.hostId)?.name ?? 'the host';
+    // Trim the host's name so the whole name fits in ROOM_NAME_MAX.
+    const room = ROOM_NAME_MAX - `${day} at 's`.length;
+    this.roomName = `${day} at ${host.slice(0, room).trim()}'s`;
   }
 
   rename(by: string, name: string) {
@@ -250,6 +253,7 @@ export class Room {
     }
     if (secs !== undefined) { this.turnSecs = secs; this.hostApi.turnMs = this.turnMs; }
     if (bb !== undefined) this.bb = bb;
+    else if (this.bb > this.startingChips) this.bb = this.startingChips; // never a big blind above the stack
     if (secret) this.secretBets = secret;
   }
 
@@ -296,10 +300,16 @@ export class Room {
     p.chips -= cost;
     p.extUsed++;
     if (this.hand) this.hand.hp.get(id)!.fee += cost;
-    else this.player(this.houseOwner()!)!.chips += cost;
+    else {
+      this.player(this.houseOwner()!)!.chips += cost;
+      this.houseFees.set(id, (this.houseFees.get(id) ?? 0) + cost);
+    }
     this.rearm(EXTEND_MS);
     this.say(`${p.name} buys 30 more seconds for ${fmt(cost)}`);
   }
+
+  /** +30s fees paid to the bank/house this round; recordResult folds them into the round's nets. */
+  private houseFees = new Map<string, number>();
 
   /** Why you can't buy +30s right now, or null if you can. */
   private extendBlock(id: string): string | null {
@@ -450,6 +460,7 @@ export class Room {
         else {
           x.folded = true;
           this.say(`${p.name} folds`);
+          this.event({ who: id, kind: 'fold' });
           const live = this.live();
           if (live.length === 1) this.winByFold(live[0]);
           else if (h.pending && live.every(l => l.ready)) this.finishPending();
@@ -549,6 +560,16 @@ export class Room {
    * updates the session stats, posts the chat system line and runs the secret-bet check.
    */
   recordResult(r: RoundResultInput) {
+    if (r.houseId !== undefined && this.houseFees.size) {
+      // +30s fees went from the payer to the bank/house during the round.
+      const nets = { ...r.nets };
+      for (const [id, fee] of this.houseFees) {
+        nets[id] = (nets[id] ?? 0) - fee;
+        nets[r.houseId] = (nets[r.houseId] ?? 0) + fee;
+      }
+      r = { ...r, nets };
+    }
+    this.houseFees.clear();
     const big = new Set<string>();
     if (r.houseId !== undefined) {
       const min = r.min ?? this.bb;
@@ -926,6 +947,7 @@ export class Room {
     this.handNo++;
     this.phase = 'playing';
     this.events = [];
+    this.houseFees.clear();
     this.hostApi.chipStep = this.sb;
     return { house, min, max, order };
   }
@@ -989,6 +1011,7 @@ export class Room {
     this.handNo++;
     this.phase = 'playing';
     this.events = [];
+    this.houseFees.clear();
     const rules = cleanRules(limits?.rules);
     const bj: BJRound = {
       min, max, rules, bankerId, step: 'bet', deck: shoe(rules.decks), dealer: [], holeShown: false, active: null,
@@ -1715,7 +1738,9 @@ export class Room {
         const best = this.evaluate(x);
         x.score = best.score;
         x.handName = best.name;
-        high.set(x.id, [best]);
+        // Wild hands come back with every card: report the 5 that make the hand.
+        const cards = RULES[h.game].wild ? best5Wild([...x.hole, ...h.board], isAK47Wild, best.score) : best.cards;
+        high.set(x.id, [{ ...best, cards }]);
       }
     }
 
@@ -1725,16 +1750,24 @@ export class Room {
     const byPart = new Map<string, number[]>(); // what each player won from each half
     const why = new Map<string, Set<string>>();
     let prev = 0;
-    let dead = all.reduce((n, x) => n + x.fee, 0); // +30s fees go to the main pot
-    if (!levels.length && dead) levels.push(1);
+    let dead = all.reduce((n, x) => n + x.fee, 0); // +30s fees: dead money in the main (first contested) pot
     for (const level of levels) {
-      let amount = dead;
-      dead = 0;
+      let amount = 0;
       for (const x of all) amount += Math.min(x.total, level) - Math.min(x.total, prev);
       prev = level;
       let eligible = live.filter(x => x.total >= level);
       if (eligible.length === 0) eligible = live;
       if (amount === 0) continue;
+      // Only one player put chips in at this level: nobody matched them, so they just come back.
+      const contributors = all.filter(x => x.total >= level);
+      if (contributors.length === 1 && !contributors[0].folded) {
+        const x = contributors[0];
+        x.refund = (x.refund ?? 0) + amount;
+        this.player(x.id)!.chips += amount;
+        continue;
+      }
+      amount += dead;
+      dead = 0;
       // Split games pay half to each hand; the odd cent goes to the first half.
       const shares = kind ? [Math.ceil(amount / 2), Math.floor(amount / 2)] : [amount];
       shares.forEach((share, part) => {
@@ -1756,6 +1789,7 @@ export class Room {
         }
       });
     }
+    if (dead) for (const x of all) if (x.fee) { x.refund = (x.refund ?? 0) + x.fee; this.player(x.id)!.chips += x.fee; }
     for (const [id, amount] of winnings) {
       this.player(id)!.chips += amount;
       const x = h.hp.get(id)!;
@@ -1776,7 +1810,7 @@ export class Room {
       return {
         ...w,
         ...(cards?.length ? { cards: [...cards] } : {}),
-        counted: kind === 'triple9' ? parts[1] : w.amount,
+        counted: w.amount, // both halves count toward the 10 BB test
         highHand: wonParts.some(i => hs[i] && categoryOf(hs[i].score) >= FULL_HOUSE),
       };
     });
@@ -1787,7 +1821,7 @@ export class Room {
       const b = x.folded ? undefined : pick(high.get(x.id) ?? [], highParts);
       if (b) { f.highScore = b.score; f.highName = b.name; f.highCards = [...b.cards]; }
       facts[x.id] = f;
-      nets[x.id] = x.won - x.total - x.fee;
+      nets[x.id] = x.won + (x.refund ?? 0) - x.total - x.fee;
     }
     this.recordResult({ game: h.game, winners, nets, facts });
     this.botReact(false);
@@ -1797,8 +1831,13 @@ export class Room {
   private winByFold(w: HandPlayer) {
     const h = this.hand!;
     let total = 0;
-    for (const x of h.hp.values()) { total += x.total + x.fee; x.bet = 0; }
-    this.player(w.id)!.chips += total;
+    let matched = 0; // the most anyone else put in: the winner's chips above that were never called
+    // +30s fees are dead money: always part of the pot, never refunded.
+    for (const x of h.hp.values()) { total += x.total + x.fee; x.bet = 0; if (x !== w) matched = Math.max(matched, x.total); }
+    const uncalled = Math.max(0, w.total - matched);
+    w.refund = uncalled;
+    total -= uncalled;
+    this.player(w.id)!.chips += total + uncalled;
     w.won = total;
     h.winners = [{ id: w.id, amount: total }];
     h.street = 'showdown';
@@ -1810,7 +1849,7 @@ export class Room {
     const nets: Record<string, number> = {};
     for (const x of h.hp.values()) {
       facts[x.id] = { won: x.won, holeCards: [...x.hole], showdown: false };
-      nets[x.id] = x.won - x.total - x.fee;
+      nets[x.id] = x.won + (x.refund ?? 0) - x.total - x.fee;
     }
     this.recordResult({ game: h.game, winners: [{ id: w.id, amount: total }], nets, facts, foldWin: true });
     this.botReact(true);
