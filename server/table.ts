@@ -385,6 +385,7 @@ export class Room {
 
   addPlayer(name: string): Player {
     if (this.players.length >= MAX_PLAYERS) throw new GameError('Table is full');
+    if (isBlocked(name)) throw new GameError('That name is not allowed');
     const used = new Set(this.players.map(p => p.seat));
     let seat = 0;
     while (used.has(seat)) seat++;
@@ -494,9 +495,9 @@ export class Room {
     const clean = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
     if (!clean) return;
     // Blocked text is dropped here: never stored, logged or broadcast.
+    this.lastChat.set(id, now); // set first so blocked retries are rate-limited too
     if (isBlocked(clean)) throw new GameError('Message not allowed');
     this.postChat(p, { text: clean });
-    this.lastChat.set(id, now);
   }
 
   /** A reaction: checked, limited to one per 2s, logged in chat. index.ts broadcasts the returned event. */
@@ -972,6 +973,9 @@ export class Room {
   crapsRemove(id: string, key: CrapsKey) { this.craps().remove(id, String(key)); }
   crapsRoll(id: string) { this.craps().roll(id); }
   bacBet(id: string, bets: Partial<Record<BacSpot, number>>) { this.bac().bet(id, bets); }
+  bacAdd(id: string, spot: BacSpot, amount: number) { this.bac().add(id, spot, amount); }
+  bacTake(id: string, spot: BacSpot) { this.bac().take(id, spot); }
+  bacDone(id: string) { this.bac().lockIn(id); }
   bacOpen(id: string) { this.bac().openHand(id); }
   bacDraw(id: string, draw: boolean) { this.bac().decide(id, !!draw); }
 

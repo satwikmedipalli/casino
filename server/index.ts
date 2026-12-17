@@ -4,6 +4,7 @@ import path from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { ClientMsg, ReactKind, ServerMsg } from '../shared/types';
 import { GameError, Room } from './table';
+import { isBlocked } from './safety';
 
 const PORT = Number(process.env.PORT ?? 3001);
 const rooms = new Map<string, Room>();
@@ -53,6 +54,7 @@ function handle(ws: WebSocket, msg: ClientMsg) {
   if (msg.t === 'create') {
     const startingChips = Math.max(1, Math.min(1_000_000, Math.floor(msg.startingChips)));
     const bb = Math.max(2, Math.min(startingChips, Math.floor(msg.bb)));
+    if (isBlocked(String(msg.name ?? ''))) return send(ws, { t: 'error', message: 'That name is not allowed' });
     const code = newCode();
     const room: Room = new Room(code, startingChips, bb, () => broadcast(room));
     room.onReaction = r => fanOutReaction(room, r);
@@ -98,6 +100,9 @@ function handle(ws: WebSocket, msg: ClientMsg) {
     case 'craps_remove': room.crapsRemove(s.playerId, msg.key); break;
     case 'craps_roll': room.crapsRoll(s.playerId); break;
     case 'bac_bet': room.bacBet(s.playerId, msg.bets); break;
+    case 'bac_add': room.bacAdd(s.playerId, msg.spot, msg.amount); break;
+    case 'bac_take': room.bacTake(s.playerId, msg.spot); break;
+    case 'bac_done': room.bacDone(s.playerId); break;
     case 'bac_open': room.bacOpen(s.playerId); break;
     case 'bac_draw': room.bacDraw(s.playerId, msg.draw); break;
     case 'act': room.act(s.playerId, msg.action, msg.amount); break;
