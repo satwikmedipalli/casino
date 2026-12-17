@@ -82,7 +82,7 @@ function SqueezeFace({ card, width }: { card: Card; width: number }) {
 }
 
 const TAP_STEPS = [0.3, 0.55]; // how far each tap peels the bottom-right corner (share of the diagonal)
-const REVEAL_AT = 0.42;       // let go past this much of the card open and it turns over
+const REVEAL_AT = 0.6;        // let go past this share of the diagonal and it turns over
 
 /** One face-down card you can peel from any corner, or tap to peel step by step. */
 export function PeelCard({ card, width, revealed, onReveal, label }: {
@@ -99,6 +99,7 @@ export function PeelCard({ card, width, revealed, onReveal, label }: {
   const box = useRef<HTMLDivElement>(null);
   const down = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const anim = useRef(0);
+  const latest = useRef<Pt>(corners[2]); // newest finger position, so onUp never reads a stale render
 
   useEffect(() => () => cancelAnimationFrame(anim.current), []);
 
@@ -109,13 +110,15 @@ export function PeelCard({ card, width, revealed, onReveal, label }: {
   /** Glide the fold to a target (instant with reduced motion). */
   const glide = (to: Pt, ms = 170) => {
     cancelAnimationFrame(anim.current);
-    if (reduced) { setP(to); return; }
+    if (reduced) { latest.current = to; setP(to); return; }
     const from = p;
     const t0 = performance.now();
     const step = (t: number) => {
       const k = Math.min(1, (t - t0) / ms);
       const e = 1 - (1 - k) ** 3;
-      setP({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e });
+      const np = { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e };
+      latest.current = np;
+      setP(np);
       if (k < 1) anim.current = requestAnimationFrame(step);
     };
     anim.current = requestAnimationFrame(step);
@@ -145,6 +148,7 @@ export function PeelCard({ card, width, revealed, onReveal, label }: {
     // Grab the nearest corner.
     let best = corners[0];
     for (const c of corners) if (Math.hypot(c.x - q.x, c.y - q.y) < Math.hypot(best.x - q.x, best.y - q.y)) best = c;
+    latest.current = best;
     if (best.x !== corner.x || best.y !== corner.y) { setCorner(best); setP(best); setTaps(0); }
     cancelAnimationFrame(anim.current);
   };
@@ -156,7 +160,9 @@ export function PeelCard({ card, width, revealed, onReveal, label }: {
     d.moved = true;
     setDragging(true);
     // The finger holds the lifted corner, so the corner follows it.
-    setP({ x: Math.max(-w * 0.6, Math.min(w * 1.6, q.x)), y: Math.max(-h * 0.6, Math.min(h * 1.6, q.y)) });
+    const np = { x: Math.max(-w * 0.6, Math.min(w * 1.6, q.x)), y: Math.max(-h * 0.6, Math.min(h * 1.6, q.y)) };
+    latest.current = np;
+    setP(np);
   };
   const onUp = () => {
     const d = down.current;
@@ -164,7 +170,10 @@ export function PeelCard({ card, width, revealed, onReveal, label }: {
     setDragging(false);
     if (!d || revealed) return;
     if (!d.moved) { tapPeel(); return; }
-    if (fold(w, h, corner, p).open >= REVEAL_AT) { reveal(); return; }
+    // Peel progress = how far the corner travelled along the diagonal; a fast release always flips at 100%+.
+    const diag = Math.hypot(w, h);
+    const travelled = Math.hypot(latest.current.x - corner.x, latest.current.y - corner.y) / diag;
+    if (travelled >= REVEAL_AT) { reveal(); return; }
     // Let go too early: the card falls flat again. Peek again.
     setTaps(0);
     glide(corner);
