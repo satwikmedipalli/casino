@@ -12,7 +12,8 @@ import { BigWin } from './screens/BigWin';
 import { WinToast } from './screens/Toast';
 import { EndNight } from './screens/EndNight';
 import { isNightOver } from './screens/nightApi';
-import { ChatButton, ChatPanel, SeatBubble, useChat } from './Chat';
+import { ChatButton, FeedBubble, ReactButton, ReactionLayer, TableTalk, useTableTalk } from './TableTalk';
+import { LayoutShell, useLayoutMode } from './ui/layout';
 import type { Poker } from './net';
 import { sfx } from './sound';
 import { hueOf, initials, shareTable } from './util';
@@ -43,8 +44,8 @@ export function GameShell({ poker }: { poker: Poker }) {
   const send = poker.send;
   const [toast, setToast] = useState<string | null>(null);
   const shownToast = poker.error ?? toast;
-  const [chatOpen, setChatOpen] = useState(false);
-  const { fresh, unread } = useChat(s.chat, s.you, chatOpen);
+  const talk = useTableTalk(s, send, poker.onReaction);
+  const layout = useLayoutMode();
   useEffect(() => {
     if (!shownToast) return;
     const t = setTimeout(() => { poker.clearError(); setToast(null); }, 2500);
@@ -240,7 +241,12 @@ export function GameShell({ poker }: { poker: Poker }) {
   const toastFn = (m: string) => setToast(m);
 
   return (
-    <div className={`screen ${chatOpen && size.wide ? 'chat-side' : ''}`}>
+    <LayoutShell
+      mode={layout}
+      talkOpen={talk.open} onTalkClose={() => talk.setOpen(false)}
+      sidebar={<TableSidebar s={s} />}
+      talk={as => <TableTalk talk={talk} as={as} />}
+    >
       <header className="topbar">
         {s.practice
           ? <span className="pill gold">Practice</span>
@@ -253,10 +259,11 @@ export function GameShell({ poker }: { poker: Poker }) {
           </small>
         </div>
         <div className="top-right">
-          <ChatButton unread={unread} onClick={() => setChatOpen(o => !o)} />
           {s.hostId === s.you && !s.practice && s.phase !== 'lobby' && !isNightOver(s) && (
             <button className="pill" onClick={() => { if (confirm('End the night for everyone?')) send({ t: 'end_night', tz: new Date().getTimezoneOffset() }); }}>End night</button>
           )}
+          {layout !== 'three' && <ChatButton talk={talk} />}
+          <ReactButton talk={talk} />
           <button className="pill" onClick={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }}>Leave</button>
         </div>
       </header>
@@ -346,7 +353,7 @@ export function GameShell({ poker }: { poker: Poker }) {
                 {s.craps?.shooterId === seat.id && s.craps.step !== 'done' && <div className="bank-tag shooter">🎲 SHOOTER</div>}
                 {!seat.connected && <div className="away-tag">away</div>}
                 {seat.waiting && !s.craps && <div className="away-tag">{s.bac?.step === 'squeeze' ? 'squeezing…' : s.bac?.step === 'draw' ? 'deciding…' : s.bj || s.bac ? 'betting…' : 'choosing…'}</div>}
-                {fresh[seat.id] && <SeatBubble key={fresh[seat.id].id} m={fresh[seat.id]} below={g.seat.y < size.h * 0.3} />}
+                <FeedBubble talk={talk} playerId={seat.id} below={g.seat.y < size.h * 0.3} />
               </div>
             );
           })}
@@ -396,11 +403,30 @@ export function GameShell({ poker }: { poker: Poker }) {
 
       {s.phase === 'lobby' && <PartyRoom s={s} send={send} toast={toastFn} />}
       {s.phase === 'choosing' && s.chooserId === s.you && <Picker s={s} send={send} />}
-      {chatOpen && <ChatPanel s={s} send={send} wide={size.wide} onClose={() => setChatOpen(false)} />}
       <WinToast s={s} />
       {!isNightOver(s) && <BigWin s={s} send={send} />}
       {isNightOver(s) && <EndNight s={s} send={send} toast={toastFn} />}
+      <ReactionLayer talk={talk} />
       {shownToast && <div className="toast">{shownToast}</div>}
-    </div>
+    </LayoutShell>
+  );
+}
+
+/** Placeholder sidebar slot content (laptop only): game, code and players. Game screens replace it with their own. */
+function TableSidebar({ s }: { s: TableView }) {
+  return (
+    <>
+      <div className="sidebar-block">
+        <div className="sidebar-title">{gameName(s.game)}</div>
+        {!s.practice && <small>Table {s.code}</small>}
+      </div>
+      <ul className="sidebar-players">
+        {s.seats.map(x => (
+          <li key={x.id} className={x.id === s.toAct ? 'acting' : ''}>
+            <span>{x.id === s.you ? 'You' : x.name}</span><b>{fmt(x.chips)}</b>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
