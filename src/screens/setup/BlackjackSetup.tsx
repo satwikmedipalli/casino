@@ -12,22 +12,24 @@ export function BlackjackSetup({ s, myChips, send, back }: { s: TableView; myChi
   const [rules, setRules] = useState<BJRules>({ variant: 'classic', decks: 2, h17: false, das: true, surrender: false, sides: { pp: false, t213: false, buster: false } });
   const set = (r: Partial<BJRules>) => setRules(v => ({ ...v, ...r }));
   const freebet = rules.variant === 'freebet';
+  const [botHouse, setBotHouse] = useState(false);
   const Toggle = ({ on, label, flip }: { on: boolean; label: string; flip: () => void }) => (
     <button className={`chip-btn ${on ? 'on' : ''}`} onClick={flip}>{label}</button>
   );
   const problem = !(lo > 0) ? 'Set a min bet'
     : !(hi >= lo) ? 'Max bet must be at least the min bet'
-    : hi > myChips ? `As the bank you need the max bet in chips (you have ${fmt(myChips)})`
+    : !botHouse && hi > myChips ? `As the bank you need the max bet in chips (you have ${fmt(myChips)})`
     : null;
   return (
     <div className="sheet">
       <div className="sheet-title">Blackjack</div>
-      <p className="muted">You're the bank: everyone else plays against your chips. Set the table limits.</p>
+      <p className="muted">{botHouse ? 'A bot is the bank: you play against it.' : "You're the bank: everyone else plays against your chips."} Set the table limits.</p>
       <div className="row">
         <label className="field"><span>Min bet</span><input inputMode="decimal" value={min} onChange={e => setMin(e.target.value)} /></label>
         <label className="field"><span>Max bet</span><input inputMode="decimal" value={max} onChange={e => setMax(e.target.value)} /></label>
       </div>
       <div className="bj-opts">
+        {s.practice && <div className="bj-opt"><span>Bank</span><div className="row quick"><Toggle on={!botHouse} label="You" flip={() => setBotHouse(false)} /><Toggle on={botHouse} label="A bot" flip={() => setBotHouse(true)} /></div></div>}
         <div className="row">
           {BJ_VARIANTS.map(v => <Toggle key={v.id} on={rules.variant === v.id} label={v.name} flip={() => set({ variant: v.id, surrender: v.id === 'freebet' ? false : rules.surrender })} />)}
         </div>
@@ -49,7 +51,7 @@ export function BlackjackSetup({ s, myChips, send, back }: { s: TableView; myChi
       {problem && <p className="muted bj-problem">{problem}</p>}
       <div className="row">
         <button className="btn" onClick={back}>Back</button>
-        <button className="btn primary" disabled={!!problem} onClick={() => send({ t: 'choose', game: 'blackjack', bj: { min: lo, max: hi, rules } })}>Deal</button>
+        <button className="btn primary" disabled={!!problem} onClick={() => send({ t: 'choose', game: 'blackjack', bj: { min: lo, max: hi, rules, botHouse: s.practice && botHouse } })}>Deal</button>
       </div>
     </div>
   );
