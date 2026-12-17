@@ -41,7 +41,7 @@
 .bac-status.player { background: var(--blue); }
 .bac-status.banker { background: var(--red); }
 .bac-status.tie { background: var(--green-win); color: var(--ink); }
-.bac-status-sub { font-family: var(--font-pixel); font-size: 11px; text-transform: uppercase; opacity: 0.85; }
+.bac-status-sub { font-family: var(--font-pixel); font-size: 11px; text-transform: uppercase; }
 .bac-status-main { font-family: var(--font-pixel); font-weight: 700; font-size: 18px; margin-top: 4px; }
 
 /* ---------- hands ---------- */
