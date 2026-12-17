@@ -47,15 +47,17 @@ const SUIT_DIAMOND: Grid = [
   '....xx....',
 ];
 const SUIT_CLUB: Grid = [
-  '...xxxx...',
-  '..xxxxxx..',
-  '..xxxxxx..',
-  'xxxxxxxxxx',
-  'xxxxxxxxxx',
-  'xxxxxxxxxx',
-  '.xx.xx.xx.',
-  '....xx....',
-  '...xxxx...',
+  '....xxx....',
+  '...xxxxx...',
+  '...xxxxx...',
+  '....xxx....',
+  '.xxx.x.xxx.',
+  'xxxxxxxxxxx',
+  'xxxxxxxxxxx',
+  '.xxx.x.xxx.',
+  '.....x.....',
+  '....xxx....',
+  '...xxxxx...',
 ];
 
 const CRY: Grid = [
