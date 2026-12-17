@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { CHAT_MAX, EMOTES, QUICK_CHAT } from '../shared/types';
-import type { ChatMsg, ClientMsg, TableView } from '../shared/types';
+import { CHAT_MAX, QUICK_CHAT, REACTIONS } from '../shared/types';
+import type { ChatMsg, ClientMsg, ReactKind, TableView } from '../shared/types';
 import { sfx } from './sound';
 
 const BUBBLE_MS = 4000;
 const EMOTE_MS = 2600;
-const emoteOf = (id?: string) => EMOTES.find(e => e.id === id);
+const reactionOf = (kind?: string) => REACTIONS.find(r => r.kind === kind);
 
 /**
  * Tracks which chat lines are new: the latest one per player is "fresh" for a few seconds
@@ -18,7 +18,7 @@ export function useChat(chat: ChatMsg[], you: string, open: boolean) {
   const [fresh, setFresh] = useState<Record<string, ChatMsg>>({});
 
   useEffect(() => {
-    const added = chat.filter(m => m.id > seen.current);
+    const added = chat.filter(m => m.id > seen.current && !m.system);
     if (!added.length) return;
     seen.current = lastId;
     setFresh(f => {
@@ -27,32 +27,23 @@ export function useChat(chat: ChatMsg[], you: string, open: boolean) {
       return next;
     });
     for (const m of added) {
-      if (m.emote) sfx.emote();
+      if (m.reaction) sfx.emote();
       else if (m.from !== you) sfx.message();
       window.setTimeout(() => setFresh(f => (f[m.from]?.id === m.id ? (({ [m.from]: _, ...rest }) => rest)(f) : f)),
-        m.emote ? EMOTE_MS : BUBBLE_MS);
+        m.reaction ? EMOTE_MS : BUBBLE_MS);
     }
   }, [lastId]);
 
   useEffect(() => { if (open) setReadId(lastId); }, [open, lastId]);
-  const unread = open ? 0 : chat.filter(m => m.id > readId && m.from !== you).length;
+  // Only other people's text messages count as unread.
+  const unread = open ? 0 : chat.filter(m => m.id > readId && m.from !== you && m.text && !m.system).length;
   return { fresh, unread };
 }
 
-/** A speech bubble or an animated emote above a player's seat. */
-const RAIN_DELAYS = [0, 0.35, 0.15, 0.5, 0.05, 0.4, 0.2, 0.55, 0.1];
-
+/** A speech bubble above a player's seat (a reaction shows as its label until the new table talk lands). */
 export function SeatBubble({ m, below }: { m: ChatMsg; below?: boolean }) {
-  const e = emoteOf(m.emote);
-  if (!e) return <div key={m.id} className={`bubble ${below ? 'below' : ''}`}>{m.text}</div>;
-  return (
-    <div key={m.id} className={`emote-fx ${e.anim}`}>
-      <span className="emote-main">{e.e}</span>
-      {e.anim === 'rain' && Array.from({ length: 9 }, (_, i) => (
-        <span key={i} className="drop" style={{ left: `${(i - 4) * 16}px`, animationDelay: `${RAIN_DELAYS[i]}s` }}>{e.e}</span>
-      ))}
-    </div>
-  );
+  const r = reactionOf(m.reaction);
+  return <div key={m.id} className={`bubble ${below ? 'below' : ''}`}>{r ? r.label : m.text}</div>;
 }
 
 export function ChatButton({ unread, onClick }: { unread: number; onClick: () => void }) {
@@ -72,8 +63,8 @@ export function ChatPanel({ s, send, wide, onClose }: {
   useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight }); }, [lastId]);
 
   const say = (t: string) => { if (t.trim()) send({ t: 'chat', text: t }); };
-  const emote = (id: string) => {
-    send({ t: 'chat', emote: id });
+  const react = (kind: ReactKind) => {
+    send({ t: 'react', kind });
     if (!wide) onClose(); // on a phone the sheet hides the table, so close it to watch the emote land
   };
 
@@ -84,22 +75,23 @@ export function ChatPanel({ s, send, wide, onClose }: {
         <button className="pill" onClick={onClose} aria-label="Close chat">✕</button>
       </div>
       <div className="chat-list" ref={listRef}>
-        {s.chat.length === 0 && <p className="muted center">No messages yet. Say something, or throw an emote.</p>}
+        {s.chat.length === 0 && <p className="muted center">No messages yet. Say something, or react.</p>}
         {s.chat.map(m => {
-          const e = emoteOf(m.emote);
+          const r = reactionOf(m.reaction);
           const mine = m.from === s.you;
+          if (m.system) return <div key={m.id} className="chat-line muted"><span>{m.text}</span></div>;
           return (
             <div key={m.id} className={`chat-line ${mine ? 'mine' : ''}`}>
               {!mine && <b>{m.name}</b>}
-              {e ? <span className="chat-emote">{e.e} <small>{e.label}</small></span> : <span>{m.text}</span>}
+              {r ? <span className="chat-emote"><small>{r.label}</small></span> : <span>{m.text}</span>}
             </div>
           );
         })}
       </div>
       <div className="emote-grid">
-        {EMOTES.map(e => (
-          <button key={e.id} className="emote-btn" onClick={() => emote(e.id)} title={e.label}>
-            <span>{e.e}</span><small>{e.label}</small>
+        {REACTIONS.map(r => (
+          <button key={r.kind} className="emote-btn" onClick={() => react(r.kind)} title={r.label}>
+            <small>{r.label}</small>
           </button>
         ))}
       </div>
