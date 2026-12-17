@@ -229,7 +229,8 @@ export class Room {
     if (s.startingChips !== undefined) {
       chips = Number(s.startingChips);
       if (!Number.isInteger(chips) || chips < 100 || chips > 1_000_000) throw new GameError('Starting chips: 1.00 to 10000.00');
-      if (this.phase !== 'lobby' || this.handNo > 0) throw new GameError('Starting chips can only change before the first hand');
+      // The settings sheet always sends the current value: only a real change is locked after the first hand.
+      if (chips !== this.startingChips && (this.phase !== 'lobby' || this.handNo > 0)) throw new GameError('Starting chips can only change before the first hand');
     }
     let secs: TurnSecs | undefined;
     if (s.turnSecs !== undefined) {

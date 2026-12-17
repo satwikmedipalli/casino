@@ -74,6 +74,7 @@ test('settings: host only, lobby chips reset everyone, validated, locked after t
   assert.throws(() => room.settings(host.id, { startingChips: 5000 }), /before the first hand/);
   assert.throws(() => room.settings(host.id, { bb: 100 }), /dealer sets the blinds/);
   room.settings(host.id, { turnSecs: 20 }); // the timer can change any time
+  room.settings(host.id, { startingChips: 2500, turnSecs: 20 }); // the sheet resends the unchanged chips: fine
   assert.equal(room.view(host.id).settings.turnSecs, 20);
   room.dispose();
 });
