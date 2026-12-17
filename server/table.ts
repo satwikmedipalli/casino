@@ -6,7 +6,7 @@ import type { Host } from './baccarat';
 import { CrapsRound } from './craps';
 import { bankDraws, botMove, busterPay, cardValue, cleanRules, isBlackjack, perfectPairs, settleHand, shoe, total, twentyOnePlus3 } from './blackjack';
 import { newDeck, rankValue } from './cards';
-import { FULL_HOUSE, bestHand, bestUsing, bestWild, categoryOf, combinations, triple9Number, worstHand } from './evaluate';
+import { FULL_HOUSE, best5Wild, bestHand, bestUsing, bestWild, categoryOf, combinations, triple9Number, worstHand } from './evaluate';
 import { SessionStats } from './session';
 import { isBlocked } from './safety';
 import type { PlayerFacts, RoundFacts, RoundResultInput, RoundWinnerInput } from './session';
@@ -84,6 +84,7 @@ interface HandPlayer {
   liveName?: string;
   handName?: string;
   won: number;
+  refund?: number; // chips nobody matched, handed back (not a win)
 }
 
 interface Hand {
@@ -275,6 +276,7 @@ export class Room {
         else {
           x.folded = true;
           this.say(`${p.name} folds`);
+          this.event({ who: id, kind: 'fold' });
           const live = this.live();
           if (live.length === 1) this.winByFold(live[0]);
           else if (h.pending && live.every(l => l.ready)) this.finishPending();
@@ -729,6 +731,13 @@ export class Room {
   bacBet(id: string, bets: Partial<Record<BacSpot, number>>) { this.bac().bet(id, bets); }
   bacOpen(id: string) { this.bac().openHand(id); }
   bacDraw(id: string, draw: boolean) { this.bac().decide(id, !!draw); }
+
+  /** Who the table is waiting on: house game turn, blackjack active seat, or the poker actor. */
+  whoseTurn(): string | null {
+    if (this.house) return this.house.turn();
+    if (this.bj) return this.bj.active ? this.bj.players[this.bj.active.i].id : null;
+    return this.hand?.toAct ?? null;
+  }
 
   // ---------- blackjack: the player who picked it is the bank ----------
 
@@ -1474,7 +1483,9 @@ export class Room {
         const best = this.evaluate(x);
         x.score = best.score;
         x.handName = best.name;
-        high.set(x.id, [best]);
+        // Wild hands come back with every card: report the 5 that make the hand.
+        const cards = RULES[h.game].wild ? best5Wild([...x.hole, ...h.board], isAK47Wild, best.score) : best.cards;
+        high.set(x.id, [{ ...best, cards }]);
       }
     }
 
@@ -1491,6 +1502,14 @@ export class Room {
       let eligible = live.filter(x => x.total >= level);
       if (eligible.length === 0) eligible = live;
       if (amount === 0) continue;
+      // Only one player put chips in at this level: nobody matched them, so they just come back.
+      const contributors = all.filter(x => x.total >= level);
+      if (contributors.length === 1 && !contributors[0].folded) {
+        const x = contributors[0];
+        x.refund = (x.refund ?? 0) + amount;
+        this.player(x.id)!.chips += amount;
+        continue;
+      }
       // Split games pay half to each hand; the odd cent goes to the first half.
       const shares = kind ? [Math.ceil(amount / 2), Math.floor(amount / 2)] : [amount];
       shares.forEach((share, part) => {
@@ -1532,7 +1551,7 @@ export class Room {
       return {
         ...w,
         ...(cards?.length ? { cards: [...cards] } : {}),
-        counted: kind === 'triple9' ? parts[1] : w.amount,
+        counted: w.amount, // both halves count toward the 10 BB test
         highHand: wonParts.some(i => hs[i] && categoryOf(hs[i].score) >= FULL_HOUSE),
       };
     });
@@ -1543,7 +1562,7 @@ export class Room {
       const b = x.folded ? undefined : pick(high.get(x.id) ?? [], highParts);
       if (b) { f.highScore = b.score; f.highName = b.name; f.highCards = [...b.cards]; }
       facts[x.id] = f;
-      nets[x.id] = x.won - x.total;
+      nets[x.id] = x.won + (x.refund ?? 0) - x.total;
     }
     this.recordResult({ game: h.game, winners, nets, facts });
     this.botReact(false);
@@ -1553,8 +1572,12 @@ export class Room {
   private winByFold(w: HandPlayer) {
     const h = this.hand!;
     let total = 0;
-    for (const x of h.hp.values()) { total += x.total; x.bet = 0; }
-    this.player(w.id)!.chips += total;
+    let matched = 0; // the most anyone else put in: the winner's chips above that were never called
+    for (const x of h.hp.values()) { total += x.total; x.bet = 0; if (x !== w) matched = Math.max(matched, x.total); }
+    const uncalled = Math.max(0, w.total - matched);
+    w.refund = uncalled;
+    total -= uncalled;
+    this.player(w.id)!.chips += total + uncalled;
     w.won = total;
     h.winners = [{ id: w.id, amount: total }];
     h.street = 'showdown';
@@ -1566,7 +1589,7 @@ export class Room {
     const nets: Record<string, number> = {};
     for (const x of h.hp.values()) {
       facts[x.id] = { won: x.won, holeCards: [...x.hole], showdown: false };
-      nets[x.id] = x.won - x.total;
+      nets[x.id] = x.won + (x.refund ?? 0) - x.total;
     }
     this.recordResult({ game: h.game, winners: [{ id: w.id, amount: total }], nets, facts, foldWin: true });
     this.botReact(true);
@@ -1648,7 +1671,7 @@ export class Room {
       split: split ?? null,
       target: h?.target ?? null,
       pot,
-      toAct: house?.kind === 'craps' ? (house.step === 'bet' ? house.shooterId : null) : bj ? bj.active && bj.players[bj.active.i].id : h?.toAct ?? null,
+      toAct: this.whoseTurn(),
       turnMsLeft: this.turnDeadline ? Math.max(0, this.turnDeadline - Date.now()) : null,
       turnMsTotal: this.turnTotal,
       currentBet,
