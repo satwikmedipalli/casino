@@ -614,7 +614,7 @@ export class Room {
     this.checkSecrets(r);
   }
 
-  /** Secret bets hook: a no-op until Secret bets land (reads r.facts). */
+  /** Secret bets: pays any live bet this round hit (reads r.facts) and announces it. */
   private checkSecrets(r: RoundResultInput) {
     for (const { hit } of this.secrets.check(this, r)) {
       const who = hit.payers.length >= 2 ? 'everyone' : hit.payers.length === 1 ? this.nameOf(hit.payers[0]) : 'nobody';
