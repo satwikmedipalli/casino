@@ -15,7 +15,7 @@ export const duration = (ms: number) => {
 
 export function shareText(sm: NightSummary): string {
   return [
-    `${sm.roomName} · ${sm.hands} {sm.hands === 1 ? 'hand' : 'hands'} · ${duration(sm.ms)}`,
+    `${sm.roomName} · ${sm.hands} ${sm.hands === 1 ? 'hand' : 'hands'} · ${duration(sm.ms)}`,
     ...sm.ranking.map((r, i) => `${i + 1}. ${r.name} ${fmtNet(r.net).text}`),
     ...(sm.transfers.length ? ['Settle up:', ...sm.transfers.map(t => `${t.fromName} → ${t.toName} ${fmt(t.amount)}`)] : []),
   ].join('\n');

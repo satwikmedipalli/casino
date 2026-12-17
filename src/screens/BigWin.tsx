@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fmt, GAMES } from '../../shared/types';
-import type { TableView } from '../../shared/types';
+import type { ClientMsg, TableView } from '../../shared/types';
 import { Button } from '../ui/Button';
 import { CardView } from '../ui/Card';
 import { Panel } from '../ui/Panel';
@@ -41,7 +41,7 @@ function Confetti() {
 }
 
 /** Full-screen celebration for the player whose win is in lastResult.big. Others get WinToast. */
-export function BigWin({ s }: { s: TableView }) {
+export function BigWin({ s, send }: { s: TableView; send: (m: ClientMsg) => void }) {
   const lr = lastResultOf(s);
   const reduced = useReducedMotion();
   const [dismissed, setDismissed] = useState<number>(-1);
@@ -56,7 +56,11 @@ export function BigWin({ s }: { s: TableView }) {
 
   const me = s.seats.find(x => x.id === s.you);
   const myHole = me?.cards.filter((c): c is string => !!c) ?? [];
-  const [hand, detail] = (w?.handName ?? '').split(' · ');
+  const full = w?.handName ?? '';
+  const cut = full.indexOf(', ');
+  const hand = cut < 0 ? full : full.slice(0, cut);
+  const detail = cut < 0 ? undefined : full.slice(cut + 2);
+  const name = me?.name ?? 'You';
   const showCards = !house && !lr.foldWin && !!w?.cards?.length;
   const gameName = GAMES.find(g => g.id === lr.game)?.name ?? 'Casino';
   const pots = lr.pots?.[s.you]?.length ? lr.pots[s.you] : [{ label: 'Pot', amount: total }];
@@ -66,7 +70,7 @@ export function BigWin({ s }: { s: TableView }) {
     <Swirl game="win" className="win-screen" fixed>
       <Confetti />
       <div role="dialog" aria-modal="true" aria-label="Big win" style={{ display: 'contents' }}>
-        <h2 className="win-title">{house ? `You beat the house` : `You take the pot`}</h2>
+        <h2 className="win-title">{house ? `${name} beats the house` : `${name} takes the pot`}</h2>
         {hand && !lr.foldWin && <div className="win-title win-title--hand">{hand.toUpperCase()}</div>}
         <div className="win-sub">{house ? gameName : detail ?? (lr.foldWin ? 'Everyone folded' : '')}</div>
         {showCards && (
@@ -87,6 +91,9 @@ export function BigWin({ s }: { s: TableView }) {
         <div className="win-total px-num" aria-label={`Total won ${fmt(total)}`}>+{fmt(shown)}</div>
         <div className="win-now">You now have <b>{fmt(me?.chips ?? 0)}</b>{best ? ' · best hand tonight' : ''}</div>
         <div className="win-actions"><Button block color="blue" onClick={() => setDismissed(lr.handNo)}>Next hand</Button></div>
+        {s.hostId === s.you && !s.practice && (
+          <div className="win-actions"><Button block size="sm" color="panel" onClick={() => { if (confirm('End the night for everyone?')) send({ t: 'end_night', tz: new Date().getTimezoneOffset() }); }}>End the night</Button></div>
+        )}
       </div>
     </Swirl>
   );

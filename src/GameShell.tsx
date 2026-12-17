@@ -398,7 +398,7 @@ export function GameShell({ poker }: { poker: Poker }) {
       {s.phase === 'choosing' && s.chooserId === s.you && <Picker s={s} send={send} />}
       {chatOpen && <ChatPanel s={s} send={send} wide={size.wide} onClose={() => setChatOpen(false)} />}
       <WinToast s={s} />
-      {!isNightOver(s) && <BigWin s={s} />}
+      {!isNightOver(s) && <BigWin s={s} send={send} />}
       {isNightOver(s) && <EndNight s={s} send={send} toast={toastFn} />}
       {shownToast && <div className="toast">{shownToast}</div>}
     </div>
