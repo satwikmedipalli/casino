@@ -192,3 +192,9 @@ export function sideGrid(n: number, rows: number) {
   const cols = rows === 1 || second === first ? first : first * second;
   return { cols, span: (i: number) => (i < first * (rows - 1) ? cols / first : cols / second) };
 }
+
+/** Who has chips on a spot, yours first: up to `max` shown as chip tags, the rest folded into "+N". */
+export function spotBettors(bac: BacView, spot: BacSpot, you: string, max = 2) {
+  const all = bac.seats.filter(y => y.bets[spot]).sort((a, c) => Number(c.id === you) - Number(a.id === you));
+  return { shown: all.slice(0, max), rest: all.slice(max) };
+}

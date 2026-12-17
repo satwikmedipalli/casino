@@ -13,7 +13,7 @@ import { Swirl } from '../../ui/Swirl';
 import { fmtNet } from '../../ui/format';
 import { useReducedMotion } from '../../ui/motion';
 import { SqueezeStage, squeezeDone, type SqueezeOpen } from '../../common/BaccaratSqueeze';
-import { ROAD_ROWS, bacBanner, bacEventText, bacSubtitle, points, sideGrid, spotInfo, useBaccarat, useBox } from '../../common/baccarat';
+import { ROAD_ROWS, bacBanner, bacEventText, bacSubtitle, points, sideGrid, spotBettors, spotInfo, useBaccarat, useBox } from '../../common/baccarat';
 import { FeedBubble, ReactionLayer, TableTalk } from '../../TableTalk';
 import type { Talk } from '../../TableTalk';
 import { HostControls } from './HostControls';
@@ -89,9 +89,20 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
   };
 
   // ---------- bet spots ----------
-  const tagsOn = (spot: BacSpot) => bac.seats.filter(y => y.bets[spot]).map(y => (
-    <ChipTag key={y.id} name={b.youOr(y.id)} seat={b.seatNo(y.id)} amount={y.bets[spot]!} className={y.id === s.you ? 'mine' : ''} />
-  ));
+  const tagsOn = (spot: BacSpot) => {
+    const { shown, rest } = spotBettors(bac, spot, s.you, 1);
+    return (
+      <>
+        {shown.map(y => <ChipTag key={y.id} name={b.youOr(y.id)} seat={b.seatNo(y.id)} amount={y.bets[spot]!} className={y.id === s.you ? 'mine' : ''} />)}
+        {rest.length > 0 && (
+          <span className="px-chiptag bac-more" title={rest.map(y => `${b.youOr(y.id)} ${fmt(y.bets[spot]!)}`).join(', ')}
+            aria-label={rest.map(y => `${b.youOr(y.id)} ${fmt(y.bets[spot]!)}`).join(', ')}>
+            <span className="px-num">+{rest.length}</span>
+          </span>
+        )}
+      </>
+    );
+  };
   const canBet = b.betting && !!b.chipNow;
   const sides = sideGrid(b.sideSpots.length, b.sideSpots.length <= 4 ? 1 : 2);
   const spots = (

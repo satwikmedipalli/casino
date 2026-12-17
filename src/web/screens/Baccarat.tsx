@@ -11,7 +11,7 @@ import { TurnBanner } from '../../ui/TurnBanner';
 import { fmtNet } from '../../ui/format';
 import { useReducedMotion } from '../../ui/motion';
 import { FeedBubble, ReactionLayer, TableTalk } from '../../TableTalk';
-import { ROAD_ROWS, bacBanner, bacEventText, bacStake, bacSubtitle, points, sideGrid, spotInfo, useBaccarat, useBox, type Bac } from '../../common/baccarat';
+import { ROAD_ROWS, bacBanner, bacEventText, bacStake, bacSubtitle, points, sideGrid, spotBettors, spotInfo, useBaccarat, useBox, type Bac } from '../../common/baccarat';
 import { SqueezeStage, squeezeDone, type SqueezeOpen } from '../../common/BaccaratSqueeze';
 import { WebShell, useTalkDocked } from '../WebShell';
 import type { WebScreenProps } from '../types';
@@ -103,9 +103,21 @@ function Felt({ b, handNo, sqOpen, setSqOpen, send }: {
     );
   };
 
-  const tagsOn = (spot: BacSpot) => bac.seats.filter(y => y.bets[spot]).map(y => (
-    <ChipTag key={y.id} name={b.youOr(y.id)} seat={b.seatNo(y.id)} amount={y.bets[spot]!} className={y.id === b.me?.id ? 'mine' : ''} />
-  ));
+  const you = b.me?.id ?? '';
+  const tagsOn = (spot: BacSpot) => {
+    const { shown, rest } = spotBettors(bac, spot, you);
+    return (
+      <>
+        {shown.map(y => <ChipTag key={y.id} name={b.youOr(y.id)} seat={b.seatNo(y.id)} amount={y.bets[spot]!} className={y.id === you ? 'mine' : ''} />)}
+        {rest.length > 0 && (
+          <span className="px-chiptag bac-more" title={rest.map(y => `${b.youOr(y.id)} ${fmt(y.bets[spot]!)}`).join(', ')}
+            aria-label={rest.map(y => `${b.youOr(y.id)} ${fmt(y.bets[spot]!)}`).join(', ')}>
+            <span className="px-num">+{rest.length}</span>
+          </span>
+        )}
+      </>
+    );
+  };
   const canBet = b.betting && !!b.chipNow;
   const sides = sideGrid(b.sideSpots.length, b.sideSpots.length <= 5 ? 1 : 2); // one row up to 5, else two full rows
 

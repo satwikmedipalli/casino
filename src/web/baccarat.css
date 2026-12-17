@@ -104,7 +104,7 @@
 
 /* ---------- rail ---------- */
 .wb-players {
-  list-style: none; margin: 0; padding: 0; flex: none; max-height: 42%; overflow: auto;
+  list-style: none; margin: 0; padding: 0; flex: 0 1 auto; min-height: calc(var(--avatar) + var(--gap) * 1.6); overflow: auto;
   display: flex; flex-direction: column; gap: calc(var(--gap) * 0.6);
 }
 .wb-players li { display: flex; align-items: center; gap: calc(var(--gap) * 0.8); padding: calc(var(--gap) * 0.5) var(--gap); min-width: 0; }
@@ -118,7 +118,7 @@
 .wb-p-right .px-num { font-size: var(--fs-num); font-weight: 400; }
 .wb-p-bet { font-size: max(16px, calc(var(--fs-body) * 0.9)); color: var(--muted); white-space: nowrap; }
 
-.wb-feed { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--gap); }
+.wb-feed { flex: 1 0 auto; min-height: calc(var(--fs-body) * 1.15 * 4 + var(--fs-label) * 1.4 + var(--gap) * 2.6); height: 0; display: flex; flex-direction: column; padding: var(--gap); }
 .wb-feed .px-label { margin: 0 0 calc(var(--gap) * 0.6); }
 .wb-feed-list {
   list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow: auto;
@@ -163,3 +163,6 @@
   .wb-hand-cards.squeezing .px-card, .bac-deal, .wb-tags .px-chiptag { animation: none; }
   .wb-hand { transition: none; }
 }
+
+.wb-tags { flex-wrap: nowrap; }
+.bac-more { padding: 2px 8px; }

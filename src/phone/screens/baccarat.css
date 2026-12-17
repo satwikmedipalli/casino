@@ -208,3 +208,8 @@
 .bac-layout.short .bac-actions { padding: 8px; gap: 6px; }
 .bac-mine .bac-sq-help { font-size: 18px; }
 .bac-layout.short .bac-hand-cards:empty { display: none; }
+
+/* Host button in the phone header: tighter, so BACCARAT shows in full at 375. */
+.bac-head .px-header { gap: 4px; }
+.bac-head .host-btn { padding: 0 8px 4px; min-width: 44px; }
+.bac-more { padding: 2px 8px; }
