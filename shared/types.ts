@@ -180,6 +180,8 @@ export interface BacView {
   myCards: { player: Card[]; banker: Card[] }; // the hand you're squeezing, before it's open to everyone
   road: BacRoadCell[];
   bankNet?: number;
+  /** Coup number within this baccarat session (1-based). */
+  coupNo?: number;
 }
 
 // ---------- Craps: the player who picks it is the house; the dice pass to the left ----------
