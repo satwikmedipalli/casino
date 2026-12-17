@@ -197,12 +197,14 @@ function Rail({ s, bj, v, talk }: { s: TableView; bj: BJView; v: View; talk: Tal
             return (
               <li key={id} className={`${bj.active?.id === id ? 'acting' : ''} ${id === s.you ? 'you' : ''}`}>
                 <AvatarTile name={seat.name} seat={v.seatOf(id)} size={28} house={bank} />
-                <span className="bjw-pl-name">{id === s.you ? 'You' : seat.name}</span>
-                {bank ? <span className="bjw-tag">bank</span>
-                  : st === 'done' && y?.net !== undefined ? <span className={`px-num ${fmtNet(y.net).cls}`}>{fmtNet(y.net).text}</span>
-                  : stake > 0 ? <span className="px-num bjw-pl-bet">{fmt(stake)}</span>
-                  : st ? <span className="bjw-pl-st">{STATUS_LABEL[st]}</span>
-                  : <span className="bjw-pl-st">next round</span>}
+                <span className="bjw-pl-who">
+                  <span className="bjw-pl-name">{id === s.you ? 'You' : seat.name}</span>
+                  {bank ? <span className="bjw-tag">bank</span>
+                    : st === 'done' && y?.net !== undefined ? <span className={`px-num ${fmtNet(y.net).cls}`}>{fmtNet(y.net).text}</span>
+                    : stake > 0 ? <span className="px-num bjw-pl-bet">bet {fmt(stake)}</span>
+                    : st ? <span className="bjw-pl-st">{STATUS_LABEL[st]}</span>
+                    : <span className="bjw-pl-st">next round</span>}
+                </span>
                 <b className="px-num bjw-pl-chips">{fmt(seat.chips)}</b>
               </li>
             );

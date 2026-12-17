@@ -27,6 +27,10 @@
 .w-head-banner .px-banner-detail { overflow: hidden; text-overflow: ellipsis; }
 .w-head-banner .px-extend { min-height: 0; flex-direction: row; gap: 6px; }
 .w-head-banner .px-extend-chip { width: calc(var(--h-head) * 0.55); height: calc(var(--h-head) * 0.55); min-width: 44px; min-height: 44px; }
+/* The +30s coin must hold its 14px label (Silkscreen "+30s" is ~46px wide) and never run into "N left". */
+.w-head-banner .px-extend { gap: 8px; }
+.w-head-banner .px-extend-chip { flex-shrink: 0; font-size: var(--fs-min); width: min(calc(var(--h-head) - 6px), max(52px, var(--h-head) * 0.62)); height: min(calc(var(--h-head) - 6px), max(52px, var(--h-head) * 0.62)); }
+.w-head-banner .px-extend-left { margin-top: 0; white-space: nowrap; }
 .w-head-tools { display: flex; justify-content: flex-end; align-items: center; gap: var(--gap); min-width: 0; white-space: nowrap; }
 
 .w-rail {
