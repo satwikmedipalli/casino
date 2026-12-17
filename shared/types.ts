@@ -59,15 +59,38 @@ export interface SeatView {
 }
 
 // ---------- Blackjack: the player who picks it is the bank ----------
-export type BJAction = 'hit' | 'stand' | 'double' | 'split';
+export type BJAction = 'hit' | 'stand' | 'double' | 'split' | 'surrender';
 export type BJStep = 'bet' | 'insurance' | 'play' | 'bank' | 'done';
-export type BJResult = 'blackjack' | 'win' | 'push' | 'lose' | 'bust';
-export interface BJHandView { cards: Card[]; bet: number; total: number; soft: boolean; doubled: boolean; done: boolean; result?: BJResult }
+export type BJResult = 'blackjack' | 'win' | 'push' | 'lose' | 'bust' | 'surrender';
+export type BJVariant = 'classic' | 'freebet';
+export type BJSide = 'pp' | 't213' | 'buster';
+/** House rules the bank picks when it deals Blackjack. */
+export interface BJRules {
+  variant: BJVariant;
+  decks: number;      // 2, 4, 6 or 8
+  h17: boolean;       // bank hits soft 17
+  das: boolean;       // double after split
+  surrender: boolean; // late surrender (Classic only)
+  sides: Record<BJSide, boolean>;
+}
+export const BJ_VARIANTS: { id: BJVariant; name: string; blurb: string }[] = [
+  { id: 'classic', name: 'Classic', blurb: 'Blackjack pays 3 to 2. Double, split and insurance.' },
+  { id: 'freebet', name: 'Free Bet', blurb: 'Free doubles on hard 9, 10, 11 and free splits on every pair but 10s. The catch: if the bank finishes on 22, every hand still in pushes.' },
+];
+export const BJ_SIDES: { id: BJSide; name: string; blurb: string; pays: string }[] = [
+  { id: 'pp', name: 'Perfect Pairs', blurb: 'Your first two cards are a pair', pays: 'Mixed 6:1 · Coloured 12:1 · Perfect 25:1' },
+  { id: 't213', name: '21+3', blurb: 'Your two cards + the bank\'s up card make a poker hand', pays: 'Flush 5:1 · Straight 10:1 · Trips 30:1 · Straight flush 40:1 · Suited trips 100:1' },
+  { id: 'buster', name: 'Buster', blurb: 'The bank busts: more cards, bigger pay', pays: '3 cards 1:1 · 4 2:1 · 5 9:1 · 6 50:1 · 7 100:1 · 8+ 250:1' },
+];
+export interface BJHandView { cards: Card[]; bet: number; free: number; total: number; soft: boolean; doubled: boolean; done: boolean; result?: BJResult }
+export interface BJSideResult { id: BJSide; stake: number; name: string | null; win: number } // win: profit, or −stake when it lost
 export interface BJSeatView {
   id: string;
   bet: number | null; // null = hasn't bet yet; 0 = sitting out
   hands: BJHandView[];
   insurance: number | null; // null = hasn't decided
+  sides: Partial<Record<BJSide, number>>;
+  sideResults: BJSideResult[];
   net?: number; // after settling: what this player won (+) or lost (-)
 }
 export interface BJView {
@@ -82,7 +105,11 @@ export interface BJView {
   active: { id: string; hand: number } | null;
   canDouble: boolean;
   canSplit: boolean;
+  canSurrender: boolean;
+  freeDouble: boolean; // Free Bet: this double is on the house
+  freeSplit: boolean;
   insuranceCost: number;
+  rules: BJRules;
 }
 
 export interface TableView {
@@ -148,12 +175,12 @@ export type ClientMsg =
   | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number }
   | { t: 'join'; code: string; name: string; token?: string }
   | { t: 'start' }
-  | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number } }
+  | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number; rules?: Partial<BJRules> } }
   | { t: 'act'; action: Action; amount?: number }
   | { t: 'discard'; cards: Card[] }
   | { t: 'arrange'; cards: Card[] }
   | { t: 'rebuy' }
-  | { t: 'bj_bet'; amount: number } // 0 = sit this round out
+  | { t: 'bj_bet'; amount: number; sides?: Partial<Record<BJSide, number>> } // 0 = sit this round out
   | { t: 'bj_insure'; take: boolean }
   | { t: 'bj_act'; action: BJAction }
   | { t: 'chat'; text?: string; emote?: string }
