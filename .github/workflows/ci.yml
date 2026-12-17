@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [arcade, main]
+    branches: [arcade, web-split, main]
   push:
-    branches: [arcade]
+    branches: [arcade, web-split]
 
 jobs:
   check:

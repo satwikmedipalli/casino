@@ -50,4 +50,7 @@
   --scanlines: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 2px, transparent 2px 4px);
   --vignette: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
   --touch: 44px;
+
+  /* Type floor (WEB-SPLIT rule 4): no text anywhere under 14px, web or phone. */
+  --fs-min: 14px;
 }

@@ -1,0 +1,29 @@
+/* Web (>= 900px) size + type scale. Everything grows with the window (vmin), nothing under 14px.
+   vmin = 7.2 at 1280x720, 9 at 1440x900, 10.8 at 1920x1080, 14.4 at 2560x1440. */
+.w-root {
+  --gap: clamp(10px, 1.1vmin, 20px);
+  --w-rail: clamp(240px, 18vw, 380px);
+  --w-talk: clamp(300px, 21vw, 440px);
+  --h-head: clamp(56px, 7.5vmin, 96px);
+  --h-btn: clamp(52px, 6.8vmin, 84px);
+  --fs-label: clamp(14px, max(1.3vmin, 0.69vw + 5.1px), 20px);  /* Silkscreen labels, tags: 14 at 1280, ~15 at 1440, ~16 at 1536-1600, 20 from ~2150 */
+  --fs-btn: clamp(14px, 1.6vmin, 24px);    /* Silkscreen buttons */
+  --fs-title: clamp(18px, 2.2vmin, 32px);  /* Silkscreen headings */
+  --fs-body: clamp(20px, 2.6vmin, 36px);   /* VT323 body, chat, feed */
+  --fs-num: clamp(24px, 3.4vmin, 52px);    /* VT323 chips, pot, totals */
+  --avatar: clamp(28px, 3.6vmin, 48px);
+  --chip-rack: clamp(44px, 6vmin, 80px);
+  --touch: max(44px, var(--h-btn) * 0.8);
+  font-size: var(--fs-body);
+}
+/* Shared building blocks pick up the scale inside the web front end. */
+.w-root .px-label { font-size: var(--fs-label); }
+.w-root .px-title { font-size: var(--fs-title); }
+.w-root .px-btn { font-size: var(--fs-btn); }
+.w-root .px-btn--md { min-height: var(--h-btn); }
+.w-root .px-btn--sm { font-size: var(--fs-label); }
+.w-root .px-header-sub { font-size: var(--fs-label); }
+.w-root .px-banner-title { font-size: var(--fs-label); }
+.w-root .px-banner-detail { font-size: var(--fs-body); }
+.w-root .px-timer { font-size: var(--fs-num); }
+.w-root input.px-inset { font-size: var(--fs-body); min-height: var(--h-btn); }

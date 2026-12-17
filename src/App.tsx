@@ -1,9 +1,13 @@
-import { GameShell } from './GameShell';
 import { usePoker } from './net';
-import { Page480 } from './ui/layout';
-import { Home } from './screens/Home';
+import { useFormFactor } from './common/formFactor';
+import { PhoneApp } from './phone/PhoneApp';
+import { WebApp } from './web/WebApp';
 
+/**
+ * One connection for both front ends: usePoker() lives here, above the switch, so crossing
+ * 900px (resize, rotate) only swaps the view and never drops the socket or the session.
+ */
 export function App() {
   const poker = usePoker();
-  return poker.state ? <GameShell poker={poker} /> : <Page480><Home poker={poker} /></Page480>;
+  return useFormFactor() === 'web' ? <WebApp poker={poker} /> : <PhoneApp poker={poker} />;
 }

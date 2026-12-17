@@ -1,0 +1,215 @@
+/* Baccarat party layout (SPEC 4.7). Colours only from tokens.css. */
+.bac-screen.px-swirl--fixed { z-index: 15; }
+/* Phone: header, banner, table (scrolls only below the bet spots), action bar pinned at the bottom. */
+.bac-screen.px-swirl--fixed > .px-swirl-content { overflow: hidden; }
+.bac-layout {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  height: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: env(safe-area-inset-top) 12px calc(10px + env(safe-area-inset-bottom));
+}
+.bac-main { min-height: 0; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 6px 4px 8px; }
+.bac-actions {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px; border-radius: var(--radius); background: var(--panel); box-shadow: var(--ring), var(--bevel);
+}
+/* ---------- status banner ---------- */
+.bac-status {
+  padding: 10px 14px 14px;
+  border-radius: var(--radius);
+  box-shadow: var(--ring), var(--bevel);
+  background: var(--panel);
+}
+.bac-status.player { background: var(--blue); }
+.bac-status.banker { background: var(--red); }
+.bac-status.tie { background: var(--green-win); color: var(--ink); }
+.bac-status-sub { font-family: var(--font-pixel); font-size: 14px; text-transform: uppercase; }
+.bac-status-main { font-family: var(--font-pixel); font-weight: 700; font-size: 18px; margin-top: 4px; }
+
+/* ---------- hands ---------- */
+.bac-hands { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.bac-hand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 6px 10px;
+  border-radius: var(--radius);
+  background: var(--inset);
+  box-shadow: var(--ring);
+  transition: opacity 0.3s;
+}
+.bac-hand.won { box-shadow: var(--ring), 0 0 0 6px var(--yellow); }
+.bac-hand.lost .bac-hand-cards { opacity: 0.45; } /* dim the cards, keep the text readable */
+.bac-hand-head { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0 4px; }
+.bac-points { font-size: 44px; line-height: 0.9; color: var(--yellow); }
+.bac-hand.lost .bac-points { color: var(--muted); }
+.bac-hand-cards { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 80px; }
+.bac-hand-cards.three { gap: 0; }
+.bac-hand-cards.squeezing .px-card { animation: bac-wiggle 1.4s ease-in-out infinite; }
+.bac-hand-cards.squeezing .px-card:nth-child(2) { animation-delay: -0.7s; }
+@keyframes bac-wiggle {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  30% { transform: translateY(-3px) rotate(-2deg); }
+  60% { transform: translateY(-1px) rotate(1.5deg); }
+}
+.bac-hand-note { font-size: 18px; color: var(--muted); }
+.bac-slot { border-radius: var(--radius); box-shadow: inset 0 0 0 2px var(--panel); }
+.bac-deal { animation: bac-deal 0.35s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+@keyframes bac-deal { from { transform: translateY(-24px) scale(0.8); opacity: 0; } }
+
+/* ---------- felt and spots ---------- */
+.bac-felt { display: flex; flex-direction: column; gap: 10px; }
+.bac-spots { display: grid; grid-template-columns: 1fr 0.8fr 1fr; gap: 8px; }
+.bac-spots.n1 { grid-template-columns: 1fr; }
+.bac-spot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 84px;
+  padding: 8px 4px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  color: var(--text);
+  box-shadow: var(--ring), var(--bevel-btn);
+  cursor: pointer;
+  font: inherit;
+}
+.bac-spot.player { background: var(--blue); }
+.bac-spot.tie { background: var(--green-win); color: var(--ink); }
+.bac-spot .px-chiptag { color: var(--text); }
+.bac-spot.banker { background: var(--red); }
+.bac-spot:active:not(:disabled) { transform: translateY(2px); box-shadow: var(--ring), var(--bevel-btn-pressed); }
+.bac-spot:disabled { cursor: default; opacity: 1; filter: none; }
+.bac-spot:focus-visible, .bac-side:focus-visible, .bac-chip-btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+.bac-spot.winner { box-shadow: var(--ring), 0 0 0 6px var(--yellow); }
+.bac-spot.miss { background: var(--inset); color: var(--muted); } /* dimmed, text still >= 4.5:1 */
+.bac-spot-name { font-family: var(--font-pixel); font-weight: 700; font-size: 14px; text-transform: uppercase; }
+.bac-spot-pays { font-size: 22px; line-height: 1; }
+.bac-spot-tags, .bac-side-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 4px; }
+.bac-spot .px-chiptag, .bac-side .px-chiptag { animation: bac-tag 0.3s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.px-chiptag.mine { box-shadow: 0 0 0 2px var(--yellow); }
+@keyframes bac-tag { from { transform: scale(0.3); opacity: 0; } }
+.bac-sides { display: grid; gap: 6px; }
+.bac-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--touch);
+  padding: 4px 2px 5px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--inset);
+  color: var(--text);
+  box-shadow: var(--ring);
+  font: inherit;
+  cursor: pointer;
+}
+.bac-side.on { background: var(--purple); }
+.bac-side.hit { box-shadow: var(--ring), 0 0 0 4px var(--yellow); }
+.bac-side:disabled { cursor: default; opacity: 1; filter: none; }
+.bac-side-name { font-family: var(--font-pixel); font-size: 14px; text-transform: uppercase; text-align: center; line-height: 1.05; }
+.bac-side-pays { font-size: 18px; line-height: 1; color: var(--muted); }
+
+/* ---------- your controls ---------- */
+.bac-mine { display: flex; flex-direction: column; gap: 12px; }
+.bac-mine-row { display: flex; gap: 10px; align-items: stretch; }
+.bac-chips { display: flex; justify-content: space-between; gap: 4px; }
+.bac-chip-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+  gap: 10px;
+  min-height: var(--touch);
+  padding: 6px 4px 4px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+.bac-chip-btn.on .px-chip { box-shadow: 0 0 0 3px var(--ink), 0 0 0 6px var(--yellow); }
+.bac-chip-btn.on { color: var(--yellow); }
+.bac-note { font-size: 20px; text-align: center; }
+
+/* ---------- feed ---------- */
+.bac-feed-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 20px; }
+.bac-feed-list li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bac-feed-list li > span:not(.px-avatar) { min-width: 0; }
+.bac-results .px-results { margin-top: 8px; }
+
+/* ---------- bead road ---------- */
+.bac-road-head { display: flex; align-items: center; gap: 12px; }
+.bac-road-head .px-label { flex: 1; margin: 0; }
+.bac-road-count { font-family: var(--font-pixel); font-size: 14px; padding: 2px 6px 3px; border-radius: 4px; box-shadow: 0 0 0 2px var(--ink); }
+.bac-road-count.P { background: var(--blue); }
+.bac-road-count.B { background: var(--red); }
+.bac-road-count.T { background: var(--green-win); color: var(--ink); }
+.bac-road {
+  display: grid;
+  grid-template-rows: repeat(6, auto);
+  grid-auto-flow: column;
+  gap: 3px;
+  margin-top: 10px;
+  padding: 6px;
+  border-radius: var(--radius);
+  background: var(--inset);
+  box-shadow: var(--ring);
+}
+.bac-bead {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  font-size: 16px;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.bac-bead.P { background: var(--blue); }
+.bac-bead.B { background: var(--red); }
+.bac-bead.T { background: var(--green-win); color: var(--ink); }
+.bac-bead.empty { box-shadow: inset 0 0 0 1px var(--panel); }
+.bac-bead i { position: absolute; width: 6px; height: 6px; border-radius: 50%; box-shadow: 0 0 0 1px var(--ink); }
+.bac-bead i.bp { top: 0; left: 0; background: var(--red-loss); }
+.bac-bead i.pp { bottom: 0; right: 0; background: var(--player-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  .bac-hand-cards.squeezing .px-card, .bac-deal, .bac-spot .px-chiptag, .bac-side .px-chiptag { animation: none; }
+  .bac-hand { transition: none; }
+}
+.bac-head .px-header-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* The title never truncates (only the subtitle may): the subtitle adds nothing to the column's
+   own width, so the text column is always at least as wide as "Baccarat". */
+.bac-head .px-header { gap: 6px; }
+.bac-head .px-header-text { flex: 1 0 auto; }
+.bac-head .px-header .px-title { overflow: visible; text-overflow: clip; }
+.bac-head .px-header-sub { width: 0; min-width: 100%; }
+
+/* Short phones (375x667): tighter hands and spots so the spots and the action bar share the screen. */
+.bac-layout.short .bac-hand { padding: 4px 6px 6px; gap: 4px; }
+.bac-layout.short .bac-points { font-size: 34px; }
+.bac-layout.short .bac-hand-cards { min-height: 0; }
+.bac-layout.short .bac-spot { min-height: 60px; padding: 4px; }
+.bac-layout.short .bac-points { font-size: 30px; }
+.bac-layout.short .bac-side { padding: 3px 2px 4px; }
+.bac-layout.short .bac-felt { gap: 6px; }
+.bac-layout.short .bac-actions { padding: 8px; gap: 6px; }
+.bac-mine .bac-sq-help { font-size: 18px; }
+.bac-layout.short .bac-hand-cards:empty { display: none; }
+
+/* Host button in the phone header: tighter, so BACCARAT shows in full at 375. */
+.bac-head .px-header { gap: 4px; }
+.bac-head .host-btn { padding: 0 8px 4px; min-width: 44px; }
+.bac-more { padding: 2px 8px; }

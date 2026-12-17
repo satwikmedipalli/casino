@@ -1,0 +1,36 @@
+.pr-top { display: flex; align-items: center; gap: 12px; }
+.pr-name { flex: 1; min-width: 0; }
+.pr-name h1 { margin: 0; font-family: var(--font-pixel); font-weight: 700; font-size: 18px; line-height: 1.2; overflow-wrap: anywhere; }
+.pr-name button.pr-rename {
+  all: unset; box-sizing: border-box; display: block; width: 100%; min-height: var(--touch); cursor: pointer;
+  font-family: var(--font-pixel); font-weight: 700; font-size: 18px; line-height: 1.2; color: var(--text); overflow-wrap: anywhere;
+  display: flex; align-items: center;
+}
+.pr-name button.pr-rename:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.pr-who { font-family: var(--font-num); font-size: 20px; color: var(--muted); }
+.pr-codes { display: flex; gap: 8px; justify-content: center; }
+.pr-tile {
+  width: 56px; height: 68px; display: grid; place-items: center; background: var(--yellow); color: var(--ink);
+  font-family: var(--font-pixel); font-weight: 700; font-size: 32px; border-radius: var(--radius); box-shadow: var(--ring), var(--bevel);
+}
+.pr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pr-list li { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.pr-list .pr-pname { flex: 1; min-width: 0; font-family: var(--font-pixel); font-size: var(--fs-min); overflow-wrap: anywhere; }
+.pr-list .pr-chips { font-family: var(--font-num); font-size: 22px; color: var(--yellow); }
+.pr-tag {
+  font-family: var(--font-pixel); font-size: var(--fs-min); text-transform: uppercase; padding: 3px 5px; border-radius: 3px;
+  background: var(--inset); color: var(--muted); box-shadow: 0 0 0 2px var(--ink); white-space: nowrap;
+}
+.pr-tag.host { background: var(--yellow); color: var(--ink); }
+.pr-waiting { color: var(--muted); font-family: var(--font-num); font-size: 20px; }
+.pr-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.pr-strip {
+  all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; width: 100%; min-height: var(--touch);
+  padding: 10px 12px; border-radius: var(--radius); background: var(--inset); box-shadow: var(--ring);
+  font-family: var(--font-num); font-size: 22px;
+}
+button.pr-strip { cursor: pointer; }
+button.pr-strip:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+.pr-strip .pr-edit { font-family: var(--font-pixel); font-size: var(--fs-min); color: var(--yellow); }
+.pr-confirm-row { display: flex; gap: 10px; margin-top: 8px; }
+.pr-confirm-row > * { flex: 1; }

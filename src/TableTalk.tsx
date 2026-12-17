@@ -9,7 +9,7 @@ import { SpeechBubble } from './ui/SpeechBubble';
 import { Switch } from './ui/Switch';
 import { useReducedMotion } from './ui/motion';
 import { sfx } from './sound';
-import './styles/talk.css';
+import './phone/styles/talk.css';
 
 const BUBBLE_MS = 4000;
 const POP_MS = 2400;
