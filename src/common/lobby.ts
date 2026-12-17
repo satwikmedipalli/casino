@@ -25,6 +25,12 @@ export const CATEGORY_ICON: Record<GameCategory, IconName> = { poker: 'spade', b
 export const HOUSE_ROLE: Record<House, string> = { blackjack: 'bank', baccarat: 'house', craps: 'house' };
 export const gameName = (id: GameId) => GAMES.find(g => g.id === id)?.name ?? id;
 export const POKER_VARIANTS = GAMES.filter(g => categoryOf(g.id) === 'poker');
+/** Hole cards dealt per poker variant and how many boards (mirrors the server's RULES table in server/table.ts). */
+export const VARIANT_DEAL: Partial<Record<GameId, { hole: number; boards: number }>> = {
+  holdem: { hole: 2, boards: 1 }, irish: { hole: 3, boards: 1 }, three_card: { hole: 3, boards: 1 }, ak47: { hole: 2, boards: 1 },
+  triple9: { hole: 5, boards: 1 }, triple9_custom: { hole: 5, boards: 1 }, omaha5: { hole: 5, boards: 1 }, omaha6: { hole: 6, boards: 1 },
+  double_board: { hole: 4, boards: 2 }, high_low: { hole: 4, boards: 1 },
+};
 export { CATEGORIES };
 
 export type PickerView = 'tiles' | 'poker' | 'custom' | House;

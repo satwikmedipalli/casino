@@ -13,6 +13,7 @@ import { Icon } from '../../ui/Icon';
 import { WebPage } from '../WebPage';
 import { useViewport } from './lobbyKit';
 
+const STEPS = ['Start a party', 'Send friends the code', 'The dealer picks the game each round'];
 const GAME_TAG: Record<string, string> = { poker: '10 ways to play', blackjack: 'One of you is the bank', baccarat: 'One of you is the house', craps: 'One of you is the house' };
 
 function Hero() {
@@ -34,6 +35,9 @@ function Hero() {
         <Chip cents={100} size={chip} className="c1" />
         <Chip cents={500} size={chip} className="c2" />
       </div>
+      <ol className="wh-steps" aria-label="How a night works">
+        {STEPS.map((t, i) => <li key={t} className="wh-step"><span className="wh-step-n" aria-hidden="true">{i + 1}</span>{t}</li>)}
+      </ol>
     </section>
   );
 }

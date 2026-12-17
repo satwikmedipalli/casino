@@ -56,3 +56,11 @@
 }
 .m2-foot-col { width: min(100%, 448px); margin: 0 auto; }
 .m2-page--foot .m2-col { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+
+/* Short phones (375x667): tighter Home so the credits and links fit without scrolling. */
+@media (max-height: 700px) {
+  .m2-col { gap: 10px; padding-top: 12px; }
+  .m2-hero { gap: 6px; padding-top: 0; }
+  .m2-hero-art { scale: 0.8; margin: -13px 0; }
+  .m2-credits { line-height: 1.5; }
+}

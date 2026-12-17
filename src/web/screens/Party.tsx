@@ -10,6 +10,8 @@ import type { WebScreenProps } from '../types';
 import { WebSettings } from './Overlays';
 import { LobbyModal, useViewport } from './lobbyKit';
 
+const JOIN_STEPS = ['Open the invite link, or type the code on the front page', 'Pick a name and Join', 'The host deals once 2 or more are in'];
+
 export function WebParty({ core, overlay, extras }: WebScreenProps) {
   const { s, send, toast } = core;
   const isHost = s.hostId === s.you;
@@ -65,7 +67,9 @@ export function WebParty({ core, overlay, extras }: WebScreenProps) {
             </div>
             <Button color="orange" block icon="chat" onClick={() => shareTable(s.code, toast)}>Send invite link</Button>
             <p className="wp-who">{isHost ? "You're the host" : `Hosted by ${host?.name ?? '…'}`}</p>
-            <p className="wp-help">They open the link, or type the code on the front page.</p>
+            <ol className="wp-steps" aria-label="How friends join">
+              {JOIN_STEPS.map((t, i) => <li key={t} className="wh-step"><span className="wh-step-n" aria-hidden="true">{i + 1}</span>{t}</li>)}
+            </ol>
           </section>
 
           <section className="wp-table px-panel" aria-label="At the table">
@@ -97,8 +101,8 @@ export function WebParty({ core, overlay, extras }: WebScreenProps) {
             <dl className="wp-rows">
               {rows.map(([k, v]) => <div key={k} className="wp-row"><dt>{k}</dt><dd>{v}</dd></div>)}
             </dl>
-            {isHost && <Button size="sm" color="panel" block onClick={() => setSettings(true)}>Change settings</Button>}
             <div className="wp-go">
+              {isHost && <Button color="panel" block onClick={() => setSettings(true)}>Change settings</Button>}
               {isHost
                 ? <Button color="blue" block disabled={!ready} onClick={() => send({ t: 'start' })}>{ready ? 'Deal the first hand' : 'Need 2 players'}</Button>
                 : <p className="wp-wait" role="status">Waiting for the host to deal…</p>}

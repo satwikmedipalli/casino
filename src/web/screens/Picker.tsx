@@ -1,7 +1,9 @@
+import type { CSSProperties } from 'react';
 // Web dealer's pick: a header band, the four games in one row filling the width, and a footer row.
 // Poker opens the 10 variants as a 5x2 grid; house games open the setup modal; stored limits open Keep / Change.
-import { CATEGORIES, CATEGORY_ICON, POKER_VARIANTS, gameName, useCustomTarget, usePicker, type House } from '../../common/lobby';
+import { CATEGORIES, CATEGORY_ICON, POKER_VARIANTS, VARIANT_DEAL, gameName, useCustomTarget, usePicker, type House } from '../../common/lobby';
 import { Button } from '../../ui/Button';
+import { CardBack } from '../../ui/Card';
 import { CountdownBar, Timer } from '../../ui/Countdown';
 import { Icon } from '../../ui/Icon';
 import { Segmented } from '../../ui/Switch';
@@ -18,6 +20,7 @@ export function WebPicker({ core, poker, overlay, extras }: WebScreenProps) {
   const custom = useCustomTarget(send);
   const { h } = useViewport();
   const scale = Math.max(5, Math.min(12, Math.round(h / 95)));
+  const backW = Math.round(Math.max(20, Math.min(48, h * 0.034)));
   const { view, setView, mine } = pk;
 
   const clock = pk.auto && (
@@ -67,12 +70,18 @@ export function WebPicker({ core, poker, overlay, extras }: WebScreenProps) {
   if (mine && !s.confirm && view === 'poker') {
     main = (
       <div className="wk-variants">
-        {POKER_VARIANTS.map(g => {
+        {POKER_VARIANTS.map((g, i) => {
           const tooMany = pk.tooMany(g.maxPlayers);
+          const deal = VARIANT_DEAL[g.id];
           return (
-            <button key={g.id} className="wk-variant pk-variant" disabled={!g.ready || tooMany} onClick={() => pk.pick(g.id)}>
+            <button key={g.id} className="wk-variant pk-variant" style={{ '--accent': `var(--player-${i % 9})` } as CSSProperties}
+              disabled={!g.ready || tooMany} onClick={() => pk.pick(g.id)}>
+              {deal && <span className="wk-v-cards" aria-hidden="true">
+                {Array.from({ length: deal.hole }, (_, k) => <CardBack key={k} width={backW} />)}
+              </span>}
               <strong>{g.name}</strong>
-              <span>{!g.ready ? 'Coming soon' : tooMany ? `Needs ${g.maxPlayers} players or fewer` : g.blurb}</span>
+              <span className="wk-v-blurb">{!g.ready ? 'Coming soon' : tooMany ? `Needs ${g.maxPlayers} players or fewer` : g.blurb}</span>
+              {deal && <span className="wk-v-meta">{deal.hole} cards{deal.boards > 1 ? ` · ${deal.boards} boards` : ''} · up to {g.maxPlayers} players</span>}
             </button>
           );
         })}

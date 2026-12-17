@@ -29,3 +29,15 @@ export function MoneyField({ label, value, onChange, hint }: { label: string; va
     </label>
   );
 }
+
+/** Credits + profile links (Home and Party room). */
+export function Credits() {
+  return (
+    <footer className="m2-credits">
+      Made by Satwik Medipalli<br />
+      <a href="https://satwikmedipalli.dev" target="_blank" rel="noreferrer">Portfolio</a> ·{' '}
+      <a href="https://github.com/satwikmedipalli" target="_blank" rel="noreferrer">GitHub</a> ·{' '}
+      <a href="https://linkedin.com/in/medipalli-satwik" target="_blank" rel="noreferrer">LinkedIn</a>
+    </footer>
+  );
+}

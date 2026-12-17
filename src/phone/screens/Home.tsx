@@ -5,7 +5,7 @@ import { Chip } from '../../ui/Chip';
 import { Button } from '../../ui/Button';
 import { Panel } from '../../ui/Panel';
 import { fmt } from '../../../shared/types';
-import { Page } from './Page';
+import { Credits, Page } from './Page';
 import { PRACTICE_BOTS, START_BB, START_CHIPS, cleanCode, codeFromLink, readName, saveName, startOver } from '../../common/lobby';
 
 
@@ -79,12 +79,7 @@ export function Home({ poker }: { poker: Poker }) {
 
       <p className="m2-muted m2-center">Everyone starts with {fmt(START_CHIPS)} in chips</p>
 
-      <footer className="m2-credits">
-        Made by Satwik Medipalli<br />
-        <a href="https://satwikmedipalli.dev" target="_blank" rel="noreferrer">Portfolio</a> ·{' '}
-        <a href="https://github.com/satwikmedipalli" target="_blank" rel="noreferrer">GitHub</a> ·{' '}
-        <a href="https://linkedin.com/in/medipalli-satwik" target="_blank" rel="noreferrer">LinkedIn</a>
-      </footer>
+      <Credits />
 
       {poker.error && <div className="m2-toast" role="alert" onClick={poker.clearError}>{poker.error}</div>}
     </Page>
