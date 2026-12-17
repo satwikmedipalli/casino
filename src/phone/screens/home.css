@@ -64,3 +64,28 @@
   .m2-hero-art { scale: 0.8; margin: -13px 0; }
   .m2-credits { line-height: 1.5; }
 }
+
+/* Landscape phones (short and wide): Home in two columns, hero + credits left, name + Start / Join right,
+   so every action is on screen without scrolling. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .m2-home .m2-col {
+    width: min(100%, 860px);
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-areas: "hero name" "hero stack" "chips stack" "credits stack";
+    grid-template-rows: auto auto auto 1fr;
+    column-gap: 20px; row-gap: 8px; align-content: center; min-height: 100dvh;
+    padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+  }
+  .m2-home .m2-col > .m2-hero { grid-area: hero; align-self: end; gap: 4px; padding-top: 0; }
+  .m2-home .m2-col > .px-panel { grid-area: name; }
+  .m2-home .m2-col > .m2-stack { grid-area: stack; }
+  .m2-home .m2-col > .m2-muted { grid-area: chips; }
+  .m2-home .m2-col > .m2-credits { grid-area: credits; line-height: 1.4; }
+  .m2-home .m2-hero-art { scale: 0.7; margin: -20px 0; }
+  .m2-home .m2-logo { font-size: 44px; }
+}
+
+/* Tablets (phone front end scaled up, about 540-620 wide): lobby pages sit in the middle of the screen. */
+@media (min-width: 500px) and (min-height: 760px) {
+  .m2-col { min-height: 100%; justify-content: center; }
+}

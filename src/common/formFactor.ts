@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 
-/** 'web' at 900px and wider (desktop / laptop), 'phone' below. */
+/** 'web' at 900px and wider (desktop / laptop), 'phone' below. Landscape phones (900+ wide but under 500 tall,
+ * e.g. iPhone Pro Max sideways at 932x430) stay on the phone front end, which has a landscape layout. */
 export type FormFactor = 'web' | 'phone';
 export const WEB_MIN_WIDTH = 900;
+export const WEB_MIN_HEIGHT = 500;
 
-const QUERY = `(min-width: ${WEB_MIN_WIDTH}px)`;
+const QUERY = `(min-width: ${WEB_MIN_WIDTH}px) and (min-height: ${WEB_MIN_HEIGHT}px)`;
 const now = (): FormFactor =>
   typeof window !== 'undefined' && window.matchMedia(QUERY).matches ? 'web' : 'phone';
 

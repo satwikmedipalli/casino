@@ -52,7 +52,7 @@ export function Home({ poker }: { poker: Poker }) {
   };
 
   return (
-    <Page>
+    <Page className="m2-home">
       <Hero />
 
       <Panel>

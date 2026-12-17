@@ -543,3 +543,26 @@ button.px-react:focus-visible { outline: 3px solid var(--yellow); outline-offset
   .px-pop, .px-tumble { animation: none; }
   .px-flip-inner, .px-count-fill, .px-btn { transition: none; }
 }
+
+/* TapTip (ui/TapTip.tsx): detail that opens on tap as well as hover. */
+.px-taptip { position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.px-taptip-pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  width: max-content;
+  max-width: 220px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--text);
+  box-shadow: var(--ring);
+  font-family: var(--font-num);
+  font-size: 16px;
+  line-height: 1.2;
+  white-space: normal;
+  text-align: center;
+  pointer-events: none;
+}

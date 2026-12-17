@@ -48,3 +48,36 @@
 .seat .talk-feed-bubble { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin: 0 0 8px; z-index: 7; width: max-content; max-width: 200px; white-space: normal; overflow-wrap: break-word; }
 .seat .talk-feed-bubble.below { bottom: auto; top: 100%; margin: 8px 0 0; }
 .seat:has(.talk-feed-bubble) { z-index: 7; }
+
+/* Narrowest phones (320): four reactions still fit the row. */
+.talk-reacts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.talk-reacts .px-react { min-width: 0; padding-left: 2px; padding-right: 2px; }
+@media (max-width: 360px) { .talk-reacts .px-react-label { letter-spacing: 0; } }
+
+/* Short portrait phones (iPhone SE): quick lines scroll sideways in one row, tighter tiles, Send stays on screen. */
+@media (orientation: portrait) and (max-height: 600px) {
+  .talk-body { gap: 8px; }
+  .talk-reacts .px-react { min-height: 56px; padding-top: 4px; padding-bottom: 6px; gap: 2px; }
+  .talk-log { min-height: 64px; }
+  .talk-quick { flex-wrap: nowrap; overflow-x: auto; padding: 3px; margin: -3px; }
+  .talk-quick > * { flex: none; }
+}
+
+/* Landscape phones: reactions on the left, messages + quick lines + message box on the right, all on screen. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .talk-sheet { width: min(100%, 760px); height: 96dvh; max-height: 96dvh; padding-top: 8px; }
+  .talk-sheet .px-sheet-head { margin-bottom: 4px; }
+  .talk-body {
+    display: grid; gap: 8px 12px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "mute log" "reacts log" "reacts log" "reacts quick" "reacts input";
+  }
+  .talk-body > :first-child { grid-area: mute; }
+  .talk-reacts { grid-area: reacts; align-content: start; gap: 6px; }
+  .talk-reacts .px-react { min-height: 60px; padding-top: 4px; padding-bottom: 6px; gap: 2px; }
+  .talk-log { grid-area: log; min-height: 48px; }
+  .talk-quick { grid-area: quick; flex-wrap: nowrap; overflow-x: auto; padding: 3px; margin: -3px; }
+  .talk-quick > * { flex: none; }
+  .talk-input { grid-area: input; }
+}

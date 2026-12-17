@@ -38,7 +38,9 @@ export function PartyRoom({ s, send, toast }: { s: TableView; send: (m: ClientMs
   );
 
   return (
-    <Page overlay label="Party room">
+    <Page overlay label="Party room" foot={isHost
+      ? <Button color="blue" block disabled={!ready} onClick={() => send({ t: 'start' })}>{ready ? 'Deal the first hand' : 'Need 2 players'}</Button>
+      : undefined}>
       <div className="pr-top">
         <IconButton icon="back" label="Leave the party" onClick={() => setLeaving(true)} />
         <div className="pr-name">
@@ -87,9 +89,7 @@ export function PartyRoom({ s, send, toast }: { s: TableView; send: (m: ClientMs
         ? <button className="pr-strip" onClick={() => setSettings(true)} aria-label="Open settings">{strip}</button>
         : <div className="pr-strip">{strip}</div>}
 
-      {isHost
-        ? <Button color="blue" block disabled={!ready} onClick={() => send({ t: 'start' })}>{ready ? 'Deal the first hand' : 'Need 2 players'}</Button>
-        : <p className="m2-muted m2-center">Waiting for the host to deal…</p>}
+      {!isHost && <p className="m2-muted m2-center">Waiting for the host to deal…</p>}
 
       <Credits />
 

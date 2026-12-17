@@ -25,7 +25,7 @@
 
 /* ---------- Top strip (chips, pot, blinds, hand; Chat / React / Host / Leave) ---------- */
 .pk-strip { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.pk-strip-stats { display: grid; grid-template-columns: 1fr 1fr 1.35fr 0.75fr; gap: 6px; }
+.pk-strip-stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 0.75fr); gap: 6px; }
 .pk-stat { padding: 3px 7px 5px; min-width: 0; }
 .pk-stat-num { font-size: 20px; line-height: 1; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pk-strip-bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -226,4 +226,42 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pk-card { transition: none; }
+}
+
+/* ---------- Landscape phones (short and wide) ---------- */
+/* Two columns: board + your cards on the left; turn banner, This round and the actions on the right.
+   The top strip folds into one row. Every action stays on screen with no scrolling. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .pk-screen { gap: 6px; padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  .pk-strip { flex-direction: row; align-items: center; gap: 6px; }
+  .pk-strip-stats { flex: 1 1 auto; min-width: 0; }
+  .pk-strip-bar { flex: 0 1 auto; }
+  .pk-strip-game { display: none; }
+  .pk-stat { padding: 2px 6px 3px; }
+  .pk-stat-num { font-size: 18px; }
+  .pk-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "board banner" "hand feed" "hand actions";
+    column-gap: 10px; row-gap: 6px;
+  }
+  .pk-main > .pk-reconnect { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); z-index: 3; }
+  .pk-main > .px-banner { grid-area: banner; align-self: start; }
+  .pk-main > .pk-board-wrap { grid-area: board; align-self: start; }
+  .pk-main > .pk-feed { grid-area: feed; }
+  .pk-main > .pk-last { display: none; }
+  .pk-main > .pk-hand { grid-area: hand; align-self: center; }
+  .pk-main > .pk-actions { grid-area: actions; align-self: end; }
+  .pk-main.pk-main--tight > .pk-feed { display: flex; }
+}
+
+/* Short portrait phones (iPhone SE 320x568): the Board 1 / Board 2 labels step aside (the boards stay in
+   order, top = 1) and the banner tightens, so Fold / Call / Raise stay on screen in Double Board. */
+@media (orientation: portrait) and (max-height: 600px) {
+  .pk-board-wrap .pk-board-label:not(.pk-low) { display: none; }
+  .pk-board-wrap { padding-top: 4px; padding-bottom: 4px; }
+  .pk-main .px-banner { padding-top: 4px; padding-bottom: 6px; }
+  .pk-main .px-extend-chip { width: 44px; height: 44px; min-width: 44px; }
+  .pk-actions, .pk-row { gap: 6px; }
 }

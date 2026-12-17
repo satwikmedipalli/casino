@@ -5,6 +5,9 @@ import './ui/fonts';
 import './ui/tokens.css';
 import './ui/blocks.css';
 import './styles.css';
+import { installTabletViewport } from './common/tabletViewport';
+
+installTabletViewport();
 
 // /preview shows the Arcade design system. It ships in production but nothing links to it.
 const Preview = lazy(() => import('./phone/screens/Preview').then((m) => ({ default: m.Preview })));
