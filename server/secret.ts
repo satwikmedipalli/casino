@@ -156,7 +156,7 @@ export function secretPayout(hitter: string, amount: number, players: Payer[]): 
 export interface SecretRoom {
   practice: boolean;
   players: { id: string; name: string; chips: number; leaving: boolean }[];
-  settings?: { secretBets?: { on: boolean; amount: number } };
+  secretBets?: { on: boolean; amount: number }; // the host's setting (Settings menu)
 }
 
 export interface SecretPaid { hit: SecretHit; transfers: Transfer[] }
@@ -191,7 +191,7 @@ export class SecretState {
         streakAfter.set(id, s);
       }
     }
-    const cfg = room.settings?.secretBets;
+    const cfg = room.secretBets;
     if (room.practice || !cfg?.on || !(cfg.amount > 0)) return [];
     this.lock();
     const live = new Set(this.live);

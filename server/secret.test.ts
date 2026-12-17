@@ -179,12 +179,12 @@ test('payout: min(amount, chips), hitter excluded, balances to zero', () => {
   assert.deepEqual(t, [{ from: 'b', amount: 100 }, { from: 'c', amount: 30 }]);
 });
 
-/** A party room with the secret-bet setting on (reads settings.secretBets like A's Settings will). */
+/** A party room with the host's Secret bets setting on. */
 function partyRoom(n: number, amount = 100, live: SecretId[] = SECRET_IDS) {
   const room = new Room('SEC', 1000, 20, () => {});
   const ps = Array.from({ length: n }, (_, i) => room.addPlayer(`P${i}`));
   const r = room as any;
-  r.settings = { ...(r.settings ?? {}), secretBets: { on: true, amount } };
+  room.secretBets = { on: true, amount };
   room.secrets.force(live);
   const hits: SecretHit[] = [];
   room.onSecret = h => hits.push(h);
@@ -225,7 +225,7 @@ test('not live, setting off, or practice: nothing happens', () => {
   }
   {
     const { room, ps, r, hits } = partyRoom(3);
-    r.settings.secretBets = { on: false, amount: 100 };
+    room.secretBets = { on: false, amount: 100 };
     room.recordResult(facts(ps[1].id));
     assert.equal(hits.length, 0, 'setting off');
     room.dispose();
