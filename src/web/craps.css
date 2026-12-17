@@ -9,14 +9,15 @@
   display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
   gap: calc(var(--gap) * 1.2); padding: calc(var(--gap) * 1.4);
   --die: clamp(48px, calc(var(--stage-h) * 1px * 0.12), 150px);
+  --tagh: clamp(28px, 3.2vmin, 44px); /* one row of chip tags */
 }
 .wcx-main {
   min-height: 0; min-width: 0; display: grid; gap: var(--gap);
-  grid-template-rows: auto minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
 }
 .wcx-side {
   min-height: 0; min-width: 0; display: grid; gap: var(--gap);
-  grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr);
   padding-left: calc(var(--gap) * 1.2);
   border-left: 3px dashed rgba(255, 255, 255, 0.18);
 }
@@ -40,12 +41,13 @@
 .wcx-points { min-height: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--gap); }
 .wcx-point {
   position: relative; min-height: 0; min-width: 0;
-  display: flex; flex-direction: column; gap: calc(var(--gap) * 0.5);
+  display: grid; grid-template-rows: minmax(var(--touch), 1fr) auto var(--tagh); gap: calc(var(--gap) * 0.5);
 }
-.wcx-point > .wcx-spot { flex: 1 1 0; }
-.wcx-point-odds { flex: none; display: flex; gap: calc(var(--gap) * 0.5); }
-.wcx-point-odds > .wcx-spot { flex: 1; }
-.wcx-point > .wcx-tags { flex: none; }
+.wcx-point-odds { height: var(--touch); display: flex; gap: calc(var(--gap) * 0.5); min-width: 0; }
+.wcx-point-odds > .wcx-spot { flex: 1; min-width: 0; }
+.wcx-point-odds > .wcx-spot > .wcx-tags { display: none; } /* shown in the tags row below */
+.wcx-point-tags { min-width: 0; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.wcx-point-tags > .wcx-tags { max-height: var(--tagh); }
 .wcx-puck {
   position: absolute; top: calc(var(--gap) * -0.6); right: calc(var(--gap) * -0.4); z-index: 2;
   font-family: var(--font-pixel); font-size: var(--fs-label); font-weight: 700; line-height: 1;
@@ -73,7 +75,8 @@
 .wcx-spot-btn:not(:disabled):hover { background: color-mix(in srgb, var(--ink) 20%, transparent); }
 .wcx-spot-btn:not(:disabled):active { transform: translateY(2px); }
 .wcx-spot-btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
-.wcx-spot:has(.wcx-tags) .wcx-spot-btn { justify-content: flex-start; padding-top: calc(var(--gap) * 0.6); }
+/* A spot with chips on it keeps its bottom free for the tags, so the pay text is never covered. */
+.wcx-spot:has(> .wcx-tags) .wcx-spot-btn { justify-content: flex-start; gap: 0; padding-top: 4px; padding-bottom: calc(var(--tagh) + 6px); }
 .wcx-spot.mine .wcx-spot-btn { background: color-mix(in srgb, var(--yellow) 18%, transparent); }
 .wcx-spot-label {
   font-family: var(--font-pixel); font-weight: 700; font-size: var(--fs-btn); line-height: 1.15;
@@ -95,16 +98,10 @@
 .wcx-spot.mini .wcx-spot-sub { font-size: var(--fs-label); }
 
 /* Who has chips where: avatar + amount, one line, inside the spot's bottom edge. */
-.wcx-tags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; overflow: hidden; max-height: calc(var(--avatar) + 8px); }
+.wcx-tags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; overflow: hidden; max-height: var(--tagh); }
 .wcx-spot > .wcx-tags { position: absolute; left: 4px; right: 4px; bottom: 4px; pointer-events: none; }
-.wcx-tags .px-chiptag { font-size: clamp(16px, 2vmin, 26px); padding: 1px 6px 1px 2px; gap: 4px; }
+.wcx-tags .px-chiptag { height: var(--tagh); box-sizing: border-box; font-size: clamp(16px, calc(var(--tagh) * 0.62), 28px); padding: 1px 6px 1px 2px; gap: 4px; }
 .wcx-tags .px-chiptag .px-chip { display: none; }
-
-.wcx-link {
-  align-self: end; justify-self: center; min-height: var(--touch); padding: 0 8px; border: 0; background: none;
-  color: var(--yellow); text-decoration: underline; cursor: pointer; text-align: center;
-}
-.wcx-link:focus-visible { outline: 3px solid var(--yellow); }
 
 /* Rules panel over the felt */
 .wcx-help {

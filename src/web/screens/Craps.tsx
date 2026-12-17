@@ -140,14 +140,16 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
             <div key={n} className={`wcx-point ${point === n ? 'on' : ''}`}>
               {point === n && <span className="wcx-puck" aria-label={`Point is ${n}`}>ON</span>}
               {spot(`place${n}`, `${n}`, PLACE_PAY[n], 'num')}
-              {(bets[`come${n}`] || bets[`dc${n}`]) && (
+              {/* Odds on your come / don't come bet here: their own fixed row under the number. */}
+              {point !== null && (
                 <div className="wcx-point-odds">
                   {bets[`come${n}`] ? spot(`comeodds${n}`, 'Odds', ODDS_PAY[n], 'odds mini') : null}
                   {bets[`dc${n}`] ? spot(`dcodds${n}`, 'Lay', LAY_PAY[n], 'odds mini') : null}
                 </div>
               )}
-              <Tags c={c} k={`come${n}`} who={who} />
-              <Tags c={c} k={`dc${n}`} who={who} />
+              <div className="wcx-point-tags">
+                {[`come${n}`, `dc${n}`, `comeodds${n}`, `dcodds${n}`].map(k => <Tags key={k} c={c} k={k} who={who} />)}
+              </div>
             </div>
           ))}
         </div>
@@ -172,7 +174,6 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
         <div className="wcx-grid">{HARD_WAYS.map(([k, l, p]) => spot(k, l, p, 'prop'))}</div>
         <h2 className="px-label">One roll</h2>
         <div className="wcx-grid">{ONE_ROLL.map(([k, l, p]) => spot(k, l, p, 'prop'))}</div>
-        <button type="button" className="wcx-link px-label" aria-expanded={help} onClick={() => setHelp(true)}>How the bets work</button>
       </div>
 
       {help && (
@@ -227,6 +228,7 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
       sub={<>{t.amHouse ? "You're the house" : `${who.full(c.bankerId)} is the house`} · <span className="px-num">{fmt(c.min)}–{fmt(c.max)}</span></>}
       banner={banner}
       tools={<>
+        <Button size="sm" color="panel" aria-expanded={help} onClick={() => setHelp(h => !h)}>How the bets work</Button>
         <WebHostMenu s={s} send={send} onSettings={core.onSettings} />
         {!docked && <IconButton icon="chat" label="Chat" color="purple" badge={talk.unread} onClick={talk.toggle} />}
         <Button size="sm" color="panel" onClick={core.onLeave}>Leave</Button>
