@@ -20,7 +20,7 @@ import { WinToast } from '../../phone/screens/Toast';
 import { SittingOutNote } from '../../phone/screens/SittingOutNote';
 import { SecretBanner } from '../../phone/components/SecretBanner';
 import { useBlackjackSounds } from '../../phone/screens/Blackjack';
-import { useBaccaratSounds } from '../../phone/screens/Baccarat';
+import { useBaccaratSounds } from '../../common/baccarat';
 import { useCrapsSounds } from '../../phone/screens/Craps';
 import { ReactionLayer } from '../../TableTalk';
 import '../../phone/styles/win.css';

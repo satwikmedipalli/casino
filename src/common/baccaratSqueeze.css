@@ -1,0 +1,65 @@
+/* Squeeze (peel your face-down cards), shared by the web and phone Baccarat screens. Colours only from tokens.css. */
+.bac-side-tag {
+  font-family: var(--font-pixel);
+  font-weight: 700;
+  font-size: 14px;
+  text-transform: uppercase;
+  padding: 3px 8px 4px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.bac-side-tag.player { background: var(--blue); }
+.bac-side-tag.banker { background: var(--red); }
+.bac-squeeze { display: flex; flex-direction: column; gap: 12px; }
+.bac-sq-sides { display: flex; flex-direction: column; gap: 12px; }
+.bac-sq-side { display: flex; flex-direction: column; gap: 8px; }
+.bac-sq-head { display: flex; align-items: center; justify-content: space-between; }
+.bac-sq-points { font-size: 44px; line-height: 0.9; color: var(--yellow); min-height: 40px; }
+.bac-sq-cards { display: flex; justify-content: center; gap: 16px; padding: 8px 0 4px; }
+.bac-sq-help { margin: 0; text-align: center; font-size: 20px; color: var(--muted); }
+.bac-peel {
+  position: relative;
+  flex: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  border-radius: var(--radius);
+}
+.bac-peel.dragging { cursor: grabbing; }
+.bac-peel.done { cursor: default; }
+.bac-peel:focus-visible { outline: 3px solid var(--yellow); outline-offset: 4px; }
+.bac-peel-under, .bac-peel-back { position: absolute; inset: 0; }
+.bac-peel-back { filter: drop-shadow(0 0 0 var(--ink)); }
+.bac-peel-flap { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.bac-peel-shadow { fill: var(--ink); opacity: 0.35; transform: translate(4px, 6px); }
+.bac-peel-crease { stroke: var(--ink); stroke-width: 1; opacity: 0.4; }
+.bac-peel-hint {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 0 0 var(--radius) 0;
+  background: linear-gradient(135deg, transparent 50%, var(--card) 50%);
+  box-shadow: 2px 2px 0 var(--ink);
+  animation: bac-hint 1.6s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes bac-hint { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); transform-origin: 100% 100%; } }
+.bac-sq-face { position: relative; width: 100%; height: 100%; }
+.bac-sq-face > .px-card { position: absolute; inset: 0; }
+.bac-sq-index {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-family: var(--font-num);
+  line-height: 0.85;
+  color: var(--ink);
+}
+.bac-sq-face.red .bac-sq-index { color: var(--card-rank-red); }
+.bac-sq-index.tl { left: 6%; top: 4%; }
+.bac-sq-index.br { right: 6%; bottom: 4%; }
+
+@media (prefers-reduced-motion: reduce) { .bac-peel-hint { animation: none; } }
