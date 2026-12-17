@@ -12,6 +12,8 @@ import { BigWin } from './screens/BigWin';
 import { WinToast } from './screens/Toast';
 import { EndNight } from './screens/EndNight';
 import { isNightOver } from './screens/nightApi';
+import { SettingsSheet } from './screens/SettingsSheet';
+import { SittingOutNote } from './screens/SittingOutNote';
 import { ChatButton, FeedBubble, ReactButton, ReactionLayer, TableTalk, useTableTalk } from './TableTalk';
 import { LayoutShell, useLayoutMode } from './ui/layout';
 import type { Poker } from './net';
@@ -44,6 +46,7 @@ export function GameShell({ poker }: { poker: Poker }) {
   const send = poker.send;
   const [toast, setToast] = useState<string | null>(null);
   const shownToast = poker.error ?? toast;
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const talk = useTableTalk(s, send, poker.onReaction);
   const layout = useLayoutMode();
   useEffect(() => {
@@ -264,6 +267,7 @@ export function GameShell({ poker }: { poker: Poker }) {
           )}
           {layout !== 'three' && <ChatButton talk={talk} />}
           <ReactButton talk={talk} />
+          {s.hostId === s.you && s.phase !== 'lobby' && <button className="pill" onClick={() => setSettingsOpen(true)}>Settings</button>}
           <button className="pill" onClick={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }}>Leave</button>
         </div>
       </header>
@@ -402,11 +406,13 @@ export function GameShell({ poker }: { poker: Poker }) {
         : <PokerActions s={s} me={me} send={send} />}
 
       {s.phase === 'lobby' && <PartyRoom s={s} send={send} toast={toastFn} />}
-      {s.phase === 'choosing' && s.chooserId === s.you && <Picker s={s} send={send} />}
+      {s.phase === 'choosing' && <Picker s={s} send={send} error={poker.error} />}
+      {s.hostId === s.you && s.phase !== 'lobby' && <SettingsSheet s={s} send={send} open={settingsOpen} onClose={() => setSettingsOpen(false)} />}
       <WinToast s={s} />
       {!isNightOver(s) && <BigWin s={s} send={send} />}
       {isNightOver(s) && <EndNight s={s} send={send} toast={toastFn} />}
       <ReactionLayer talk={talk} />
+      <SittingOutNote s={s} />
       {shownToast && <div className="toast">{shownToast}</div>}
     </LayoutShell>
   );

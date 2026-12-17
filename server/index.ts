@@ -59,10 +59,13 @@ function handle(ws: WebSocket, msg: ClientMsg) {
     const room: Room = new Room(code, startingChips, bb, () => broadcast(room));
     room.onReaction = r => fanOutReaction(room, r);
     rooms.set(code, room);
+    room.confirmLimits = true;
     const p = room.addPlayer(msg.name);
+    room.nameRoom(msg.weekday);
     if (msg.bots) {
+      // Practice is always 4 bots.
       room.practice = true;
-      room.addBots(msg.bots);
+      room.addBots(4);
     }
     attach(ws, room, p.id);
     send(ws, { t: 'joined', code, token: p.token });
@@ -73,7 +76,7 @@ function handle(ws: WebSocket, msg: ClientMsg) {
   if (msg.t === 'join') {
     const room = rooms.get(String(msg.code).toUpperCase());
     if (!room) return send(ws, { t: 'error', message: 'Table not found', fatal: true });
-    if (room.practice && !msg.token) return send(ws, { t: 'error', message: "That's a practice table" });
+    room.checkJoin(msg.token);
     const existing = msg.token ? room.byToken(msg.token) : undefined;
     const p = existing ?? room.addPlayer(msg.name);
     attach(ws, room, p.id);
@@ -87,6 +90,10 @@ function handle(ws: WebSocket, msg: ClientMsg) {
   if (!s || !room) return send(ws, { t: 'error', message: 'Not at a table', fatal: true });
   switch (msg.t) {
     case 'start': room.start(s.playerId); break;
+    case 'rename': room.rename(s.playerId, msg.name); break;
+    case 'settings': room.settings(s.playerId, msg); break;
+    case 'limits': room.limits(s.playerId, msg.keep === true, msg.keep === true ? undefined : msg); break;
+    case 'extend': room.extend(s.playerId); break;
     case 'choose': room.choose(s.playerId, msg.game, msg.target, msg.farthest, msg.bj, msg.bac, msg.craps); break;
     case 'craps_bet': room.crapsBet(s.playerId, msg.key, msg.amount); break;
     case 'craps_remove': room.crapsRemove(s.playerId, msg.key); break;
