@@ -58,6 +58,7 @@ function handle(ws: WebSocket, msg: ClientMsg) {
     const code = newCode();
     const room: Room = new Room(code, startingChips, bb, () => broadcast(room));
     room.onReaction = r => fanOutReaction(room, r);
+    room.onSecret = hit => { for (const [ws, s] of sockets) if (s.code === room.code) send(ws, { t: 'secret', hit }); };
     rooms.set(code, room);
     room.confirmLimits = true;
     const p = room.addPlayer(msg.name);

@@ -11,6 +11,7 @@ import { Picker } from './screens/Picker';
 import { BigWin } from './screens/BigWin';
 import { WinToast } from './screens/Toast';
 import { EndNight } from './screens/EndNight';
+import { SecretBanner } from './components/SecretBanner';
 import { isNightOver } from './screens/nightApi';
 import { SettingsSheet } from './screens/SettingsSheet';
 import { SittingOutNote } from './screens/SittingOutNote';
@@ -261,6 +262,7 @@ export function GameShell({ poker }: { poker: Poker }) {
             onSettings={s.hostId === s.you ? () => setSettingsOpen(true) : undefined}
             onLeave={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }} />
           {!poker.connected && <div className="reconnecting">Reconnecting…</div>}
+          <SecretBanner poker={poker} me={s.you} />
           {s.hostId === s.you && <SettingsSheet s={s} send={send} open={settingsOpen} onClose={() => setSettingsOpen(false)} />}
           <WinToast s={s} />
           {!isNightOver(s) && <BigWin s={s} send={send} />}
@@ -431,6 +433,7 @@ export function GameShell({ poker }: { poker: Poker }) {
       {s.craps && <CrapsScreen s={s} c={s.craps} me={me} send={send} talk={talk} docked={layout === 'three'}
         onLeave={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }} />}
       {s.bac && <BaccaratScreen s={s} send={send} talk={talk} />}
+      <SecretBanner poker={poker} me={s.you} />
       <WinToast s={s} />
       {!isNightOver(s) && <BigWin s={s} send={send} />}
       {isNightOver(s) && <EndNight s={s} send={send} toast={toastFn} />}

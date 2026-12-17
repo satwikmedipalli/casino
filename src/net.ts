@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ClientMsg, ReactKind, ServerMsg, TableView } from '../shared/types';
+import type { ClientMsg, ReactKind, SecretHit, ServerMsg, TableView } from '../shared/types';
 
 export interface ReactionEvent { from: string; kind: ReactKind; at: number }
 
@@ -25,6 +25,8 @@ export interface Poker {
   join: (code: string, name: string) => void;
   /** Listen for reactions as they arrive (they pop for everyone). Returns an unsubscribe. */
   onReaction: (fn: (r: ReactionEvent) => void) => () => void;
+  /** Listen for secret-bet hits (the reveal banner). Returns an unsubscribe. */
+  onSecret: (fn: (hit: SecretHit) => void) => () => void;
 }
 
 export function usePoker(): Poker {
@@ -38,6 +40,7 @@ export function usePoker(): Poker {
   const session = useRef<Session | null>(loadSession());
   const pendingName = useRef('');
   const reactionListeners = useRef(new Set<(r: ReactionEvent) => void>());
+  const secretListeners = useRef(new Set<(hit: SecretHit) => void>());
 
   useEffect(() => {
     let stopped = false;
@@ -69,6 +72,8 @@ export function usePoker(): Poker {
         } else if (msg.t === 'reaction') {
           const r = { from: msg.from, kind: msg.kind, at: msg.at };
           for (const fn of reactionListeners.current) fn(r);
+        } else if (msg.t === 'secret') {
+          for (const fn of secretListeners.current) fn(msg.hit);
         } else if (msg.t === 'left') {
           session.current = null; saveSession(null); setHasSession(false); setState(null);
         }
@@ -105,12 +110,18 @@ export function usePoker(): Poker {
     return () => { reactionListeners.current.delete(fn); };
   }, []);
 
+  const onSecret = useCallback((fn: (hit: SecretHit) => void) => {
+    secretListeners.current.add(fn);
+    return () => { secretListeners.current.delete(fn); };
+  }, []);
+
   return {
     onReaction,
+    onSecret,
     state, receivedAt, connected, hasSession, error,
     clearError: () => setError(null),
     send,
-    create: (name, startingChips, bb, bots) => { pendingName.current = name; send({ t: 'create', name, startingChips, bb, bots, weekday: new Date().toLocaleDateString('en-US', { weekday: 'long' }) }); },
+    create: (name, startingChips, bb, bots) => { pendingName.current = name; send({ t: 'create', name, startingChips, bb, bots }); },
     join: (code, name) => { pendingName.current = name; send({ t: 'join', code: code.trim().toUpperCase(), name }); },
   };
 }

@@ -351,7 +351,14 @@ export const QUICK_CHAT = ['Nice hand', 'Hurry up', 'All in?', 'GG'];
 export const CHAT_MAX = 120;
 
 /** A secret bet someone just hit (the live set itself is never sent). Filled in by Secret bets. */
-export interface SecretHit { id: string; name: string; hitter: string; amount: number; payers: string[] }
+export interface SecretHit {
+  id: string; name: string; hitter: string; amount: number; payers: string[];
+  text: string;       // what they did, e.g. "Won a pot holding a 7 and a 2"
+  hitterName: string;
+  total: number;      // what the hitter collected (each payer pays min(amount, their chips))
+  paid: Record<string, number>; // payer id -> what they paid
+  payerName?: string;  // set when exactly one player paid
+}
 
 export type ClientMsg =
   | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number; weekday?: string } // any bots = practice with 4
