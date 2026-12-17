@@ -47,7 +47,9 @@ export function BigWin({ s, send }: { s: TableView; send: (m: ClientMsg) => void
   const [dismissed, setDismissed] = useState<number>(-1);
   const active = !!lr && lr.big.includes(s.you) && dismissed < lr.handNo
     // A new deal ends it by itself.
-    && !(s.phase === 'playing' && s.handNo > lr.handNo);
+    && !(s.phase === 'playing' && s.handNo > lr.handNo)
+    // Never cover the Picker: when it's your pick, the Big win steps aside.
+    && !(s.phase === 'choosing' && s.chooserId === s.you);
   const w = lr?.winners.find(x => x.id === s.you);
   // House games: the server fills winners too, so tell them apart by game. Their total is the round net.
   const house = !!lr && isHouseGame(lr.game);
