@@ -8,7 +8,7 @@
 .sidebar-players li.acting { border-color: var(--pink); }
 
 @media (min-width: 900px) {
-  .screen.l-shell { display: grid; grid-template-columns: 240px minmax(0, 640px); justify-content: center; column-gap: 24px; grid-template-rows: minmax(0, 1fr); }
+  .screen.l-shell { display: grid; grid-template-columns: 240px minmax(0, 640px); justify-content: center; column-gap: 16px; grid-template-rows: minmax(0, 1fr); }
   .l-shell > .l-sidebar { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; overflow-y: auto; min-height: 0; }
   .l-shell > .l-center { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
   /* The existing topbar chat button is replaced by the docked panel on three columns. */
