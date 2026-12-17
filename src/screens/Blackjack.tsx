@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { BJ_SIDES, fmt } from '../shared/types';
-import type { BJHandView, BJResult, BJSide, BJView, ClientMsg, SeatView, TableView } from '../shared/types';
-import { CardView } from './Card';
-import { sfx } from './sound';
+import { BJ_SIDES, fmt } from '../../shared/types';
+import type { BJHandView, BJResult, BJSide, BJView, ClientMsg, SeatView, TableView } from '../../shared/types';
+import { CardView } from '../Card';
+import { sfx } from '../sound';
 
 const RESULT: Record<BJResult, string> = { blackjack: 'Blackjack!', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust', surrender: 'Surrendered' };
 const signed = (n: number) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `−${fmt(-n)}` : 'even');

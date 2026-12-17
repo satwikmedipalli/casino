@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { CardView } from './Card';
-import type { Poker } from './net';
+import { CardView } from '../Card';
+import type { Poker } from '../net';
 
 const NAME_KEY = 'poker.name';
 const readName = () => { try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; } };
@@ -25,7 +25,7 @@ function Hero() {
   );
 }
 
-export function Lobby({ poker }: { poker: Poker }) {
+export function Home({ poker }: { poker: Poker }) {
   const [name, setName] = useState(readName);
   const [code, setCode] = useState(() => new URLSearchParams(location.search).get('code')?.toUpperCase() ?? '');
   const [chips, setChips] = useState('10');
