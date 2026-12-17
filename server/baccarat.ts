@@ -153,6 +153,7 @@ interface Seat { id: string; bets: Partial<Record<BacSpot, number>>; placed: boo
 
 /** Every decision window (bets, squeeze, Chemmy draw) is the room's turn timer. */
 const TURN_MS = 30_000;
+const MAX_TAPS_PER_SEC = 10;
 const CARD_MS = 900;
 const DONE_MS = 7_000;
 const MINI_DONE_MS = 4_000;
@@ -207,7 +208,10 @@ export class BaccaratRound {
 
   staked(id: string) { return this.done ? 0 : this.seats.find(y => y.id === id)?.staked ?? 0; }
   net(id: string) { return id === this.bankerId ? this.bankNet : this.seats.find(y => y.id === id)?.net; }
-  inRound(id: string) { return id === this.bankerId || this.seats.some(y => y.id === id && y.staked > 0); }
+  /** In this coup: the house, anyone with chips down, and (while bets are open) anyone still to bet. */
+  inRound(id: string) {
+    return id === this.bankerId || this.seats.some(y => y.id === id && (y.staked > 0 || (this.step === 'bet' && !y.placed)));
+  }
   waiting(id: string) {
     const y = this.seats.find(z => z.id === id);
     if (this.step === 'bet') return !!y && !y.placed;
@@ -234,7 +238,7 @@ export class BaccaratRound {
     for (const [spot, v] of Object.entries(bets ?? {}) as [BacSpot, number][]) {
       const n = Math.floor(Number(v));
       if (!n) continue;
-      if (!open.includes(spot)) throw new GameError("That bet isn't open at this table");
+      if (!this.validSpot(spot)) throw new GameError("That bet isn't open at this table");
       if (!Number.isFinite(n) || n < this.min || n > this.max) throw new GameError(`Each bet from ${fmt(this.min)} to ${fmt(this.max)}`);
       clean[spot] = n;
       sum += n;
@@ -247,17 +251,33 @@ export class BaccaratRound {
     this.finishBetting(y);
   }
 
+  /** Live taps per player in the last second (bac_add / bac_take), so nobody can flood the table. */
+  private taps = new Map<string, number[]>();
+  private limitTaps(id: string) {
+    const now = Date.now();
+    const recent = (this.taps.get(id) ?? []).filter(t => now - t < 1000);
+    if (recent.length >= MAX_TAPS_PER_SEC) throw new GameError('Slow down a little');
+    recent.push(now);
+    this.taps.set(id, recent);
+  }
+
+  /** A spot from the client: must be one this table takes (never a prototype name like "__proto__"). */
+  private validSpot(spot: unknown): spot is BacSpot {
+    return typeof spot === 'string' && openSpots(this.rules).includes(spot as BacSpot);
+  }
+
   /** Live betting: one chip onto a spot. It leaves your stack straight away and everyone sees it. */
   add(id: string, spot: BacSpot, amount: number) {
     const y = this.openSeat(id);
     const p = this.host.player(id)!;
-    if (!openSpots(this.rules).includes(spot)) throw new GameError("That bet isn't open at this table");
+    if (!this.validSpot(spot)) throw new GameError("That bet isn't open at this table");
     const n = Number(amount);
     if (!Number.isInteger(n) || n < 1) throw new GameError('Pick a chip');
     const now = y.bets[spot] ?? 0;
     if (now + n > this.max) throw new GameError(`Max ${fmt(this.max)} on one spot`);
     if (now + n < this.min) throw new GameError(`Min ${fmt(this.min)} on one spot`);
     if (n > p.chips) throw new GameError('Not enough chips');
+    this.limitTaps(id);
     p.chips -= n;
     y.bets[spot] = now + n;
     y.staked += n;
@@ -267,8 +287,10 @@ export class BaccaratRound {
   /** Live betting: take all your chips back off one spot (only until Done). */
   take(id: string, spot: BacSpot) {
     const y = this.openSeat(id);
+    if (!this.validSpot(spot) || !Object.hasOwn(y.bets, spot)) throw new GameError('None of your chips are on that spot');
     const n = y.bets[spot] ?? 0;
     if (!n) throw new GameError('None of your chips are on that spot');
+    this.limitTaps(id);
     this.host.player(id)!.chips += n;
     delete y.bets[spot];
     y.staked -= n;
