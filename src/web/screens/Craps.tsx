@@ -224,6 +224,7 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
       {!t.done && y && !t.sizes.length && !Object.keys(bets).length && (
         <Button color="blue" className="wcx-dock-btn" onClick={() => send({ t: 'rebuy' })}>Rebuy {fmt(s.startingChips)}</Button>
       )}
+      {t.canStop && <Button color="red" className="wcx-dock-btn" onClick={t.stop}>Stop craps</Button>}
       {t.canRoll
         ? <Button color="yellow" className="wcx-dock-btn wcx-roll" onClick={t.roll}>Roll</Button>
         : <div className="w-dock-status">{t.done ? t.statusLine

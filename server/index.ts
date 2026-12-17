@@ -99,6 +99,7 @@ function handle(ws: WebSocket, msg: ClientMsg) {
     case 'craps_bet': room.crapsBet(s.playerId, msg.key, msg.amount); break;
     case 'craps_remove': room.crapsRemove(s.playerId, msg.key); break;
     case 'craps_roll': room.crapsRoll(s.playerId); break;
+    case 'craps_stop': room.crapsStop(s.playerId); break;
     case 'bac_bet': room.bacBet(s.playerId, msg.bets); break;
     case 'bac_add': room.bacAdd(s.playerId, msg.spot, msg.amount); break;
     case 'bac_take': room.bacTake(s.playerId, msg.spot); break;
