@@ -110,7 +110,7 @@ export function usePoker(): Poker {
     state, receivedAt, connected, hasSession, error,
     clearError: () => setError(null),
     send,
-    create: (name, startingChips, bb, bots) => { pendingName.current = name; send({ t: 'create', name, startingChips, bb, bots }); },
+    create: (name, startingChips, bb, bots) => { pendingName.current = name; send({ t: 'create', name, startingChips, bb, bots, weekday: new Date().toLocaleDateString('en-US', { weekday: 'long' }) }); },
     join: (code, name) => { pendingName.current = name; send({ t: 'join', code: code.trim().toUpperCase(), name }); },
   };
 }

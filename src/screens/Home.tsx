@@ -1,121 +1,98 @@
 import { useState } from 'react';
-import { CardView } from '../Card';
 import type { Poker } from '../net';
+import { CardView } from '../ui/Card';
+import { Chip } from '../ui/Chip';
+import { Button } from '../ui/Button';
+import { Panel } from '../ui/Panel';
+import { fmt } from '../../shared/types';
+import { Page } from './Page';
 
 const NAME_KEY = 'poker.name';
 const readName = () => { try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; } };
 const saveName = (n: string) => { try { localStorage.setItem(NAME_KEY, n); } catch { /* private mode */ } };
-const toCents = (s: string) => Math.round(parseFloat(s) * 100);
+
+const START_CHIPS = 1000; // 10.00, the default; the host changes it in Settings
+const START_BB = 20;
+const PRACTICE_BOTS = 4;
 
 function Hero() {
   return (
-    <div className="hero">
-      <div className="hero-cards">
-        <CardView card="Qh" width={78} className="fan f1" />
-        <CardView card="As" width={78} className="fan f2" />
-        <CardView card="Kd" width={78} className="fan f3" />
+    <header className="m2-hero">
+      <div className="m2-hero-art" aria-hidden="true">
+        <CardView card="As" width={70} className="h1" tilt={false} />
+        <CardView card="Qc" width={78} className="h2" ring tilt={false} />
+        <CardView card="Kh" width={70} className="h3" tilt={false} />
+        <Chip cents={100} size={34} className="c1" />
+        <Chip cents={500} size={34} className="c2" />
       </div>
-      <div className="sign">
-        <h1 aria-label="Casino">
-          {'CASINO'.split('').map((ch, i) => <span key={i} className={i === 3 ? 'flick' : undefined}>{ch}</span>)}
-        </h1>
-      </div>
-      <p className="tagline">Poker · Blackjack · your crew</p>
-    </div>
+      <h1 className="m2-logo" aria-label="Casino">CASINO</h1>
+      <p className="m2-tagline">Cards and dice with your crew</p>
+    </header>
   );
 }
 
 export function Home({ poker }: { poker: Poker }) {
   const [name, setName] = useState(readName);
-  const [code, setCode] = useState(() => new URLSearchParams(location.search).get('code')?.toUpperCase() ?? '');
-  const [chips, setChips] = useState('10');
-  const [bb, setBb] = useState('0.20');
-  const [bots, setBots] = useState(4);
-  const [showSettings, setShowSettings] = useState(false);
+  const [code, setCode] = useState(() => (new URLSearchParams(location.search).get('code') ?? '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4));
 
   if (poker.hasSession && !poker.state) {
     return (
-      <div className="lobby">
+      <Page>
         <Hero />
-        <p className="muted center">{poker.connected ? 'Rejoining your table…' : 'Connecting…'}</p>
-        <button className="link" onClick={() => { localStorage.removeItem('poker.session'); location.reload(); }}>
-          Start over
-        </button>
-      </div>
+        <p className="m2-muted m2-center" role="status">{poker.connected ? 'Rejoining your table…' : 'Connecting…'}</p>
+        <button className="m2-link" onClick={() => { localStorage.removeItem('poker.session'); location.reload(); }}>Start over</button>
+      </Page>
     );
   }
 
   const nameOk = name.trim().length > 0;
-  const go = (botCount?: number) => {
+  const go = (bots?: number) => {
     if (!nameOk) return;
     saveName(name.trim());
-    poker.create(name.trim(), toCents(chips) || 1000, toCents(bb) || 20, botCount);
+    poker.create(name.trim(), START_CHIPS, START_BB, bots);
   };
   const join = () => {
-    if (!nameOk || code.trim().length !== 4) return;
+    if (!nameOk || code.length !== 4) return;
     saveName(name.trim());
     poker.join(code, name.trim());
   };
 
   return (
-    <div className="lobby">
+    <Page>
       <Hero />
 
-      <label className="field">
-        <span>Your name</span>
-        <input value={name} maxLength={14} placeholder="What should the table call you?" onChange={e => setName(e.target.value)} />
-      </label>
+      <Panel>
+        <label className="m2-field">
+          <span className="px-label">Your name</span>
+          <input className="px-inset" value={name} maxLength={14} autoComplete="nickname" placeholder="What should the table call you?"
+            onChange={e => setName(e.target.value)} />
+        </label>
+      </Panel>
 
-      <section className="panel">
-        <div className="panel-title">Join friends</div>
-        <div className="row">
-          <input className="code-input" value={code} maxLength={4} placeholder="CODE" aria-label="Table code"
-            autoCapitalize="characters" onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} />
-          <button className="btn gold" disabled={!nameOk || code.length !== 4} onClick={join}>Join</button>
+      <div className="m2-stack">
+        <Button color="blue" block disabled={!nameOk} onClick={() => go()}>Start a party</Button>
+        <div className="m2-row">
+          <label className="m2-field" style={{ flex: '1 1 auto' }}>
+            <span className="px-label" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>Party code</span>
+            <input className="px-inset m2-code-input" value={code} maxLength={4} placeholder="CODE" autoCapitalize="characters" autoComplete="off"
+              onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
+              onKeyDown={e => { if (e.key === 'Enter') join(); }} />
+          </label>
+          <Button color="orange" disabled={!nameOk || code.length !== 4} onClick={join}>Join</Button>
         </div>
-      </section>
+        <Button color="panel" block disabled={!nameOk} onClick={() => go(PRACTICE_BOTS)}>Practice with bots</Button>
+      </div>
 
-      <section className="panel">
-        <div className="panel-title">Host a table</div>
-        {showSettings && (
-          <div className="row">
-            <label className="field">
-              <span>Starting chips</span>
-              <input inputMode="decimal" value={chips} onChange={e => setChips(e.target.value)} />
-            </label>
-            <label className="field">
-              <span>Big blind</span>
-              <input inputMode="decimal" value={bb} onChange={e => setBb(e.target.value)} />
-            </label>
-          </div>
-        )}
-        <button className="btn green" disabled={!nameOk} onClick={() => go()}>Create table</button>
-        {!showSettings && (
-          <button className="link" onClick={() => setShowSettings(true)}>
-            Starting chips {chips} · blinds {(toCents(bb) / 200).toFixed(2)}/{bb}
-          </button>
-        )}
-      </section>
+      <p className="m2-muted m2-center">Everyone starts with {fmt(START_CHIPS)} in chips</p>
 
-      <section className="panel practice">
-        <div className="panel-title">Practice against bots</div>
-        <p className="muted">Try every game on your own. You pick the game each hand.</p>
-        <div className="bot-count">
-          {[1, 2, 3, 4, 5, 6, 7].map(n => (
-            <button key={n} className={`chip-btn ${bots === n ? 'on' : ''}`} onClick={() => setBots(n)}>{n}</button>
-          ))}
-          <span className="muted">bots</span>
-        </div>
-        <button className="btn outline" disabled={!nameOk} onClick={() => go(bots)}>Play now</button>
-      </section>
-
-      <footer className="credits">
-        Made by Satwik Medipalli · <a href="https://satwikmedipalli.dev" target="_blank" rel="noreferrer">Portfolio</a> ·{' '}
+      <footer className="m2-credits">
+        Made by Satwik Medipalli<br />
+        <a href="https://satwikmedipalli.dev" target="_blank" rel="noreferrer">Portfolio</a> ·{' '}
         <a href="https://github.com/satwikmedipalli" target="_blank" rel="noreferrer">GitHub</a> ·{' '}
         <a href="https://linkedin.com/in/medipalli-satwik" target="_blank" rel="noreferrer">LinkedIn</a>
       </footer>
 
-      {poker.error && <div className="toast" onClick={poker.clearError}>{poker.error}</div>}
-    </div>
+      {poker.error && <div className="m2-toast" role="alert" onClick={poker.clearError}>{poker.error}</div>}
+    </Page>
   );
 }

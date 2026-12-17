@@ -114,9 +114,9 @@ test('Triple 9: a tie on the number splits that 50%; the poker half goes to the 
 test('Big win: pot of 10 BB, full house on a small pot, fold wins, and nothing for a small pot', () => {
   // A 10 BB pot with one pair.
   let t = headsUp();
+  rig(t.room, { P0: 'As Ad', P1: '7c 2d' }, '3h 8c 9s Jd 4c'); // before any action: the flop comes off the rigged deck
   t.room.act(t.room.hand!.toAct!, 'raise', 100);
   t.room.act(t.room.hand!.toAct!, 'call');
-  rig(t.room, { P0: 'As Ad', P1: '7c 2d' }, '3h 8c 9s Jd 4c');
   checkDown(t.room);
   assert.equal(t.room.lastResult!.winners[0].amount, 200);
   assert.deepEqual(t.room.lastResult!.big, [t.ps[0].id]);
