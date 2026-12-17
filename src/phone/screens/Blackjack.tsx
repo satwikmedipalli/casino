@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { BJ_SIDES, fmt } from '../../../shared/types';
-import type { BJHandView, BJSeatView, BJSide, BJView, ClientMsg, RoundEvent, TableView } from '../../../shared/types';
-import { sfx } from '../../sound';
+import { fmt } from '../../../shared/types';
+import type { BJSeatView, BJView, ClientMsg, TableView } from '../../../shared/types';
 import { FeedBubble, ReactionLayer } from '../../TableTalk';
 import type { Talk } from '../../TableTalk';
 import { AvatarTile } from '../../ui/Avatar';
@@ -16,80 +15,14 @@ import { Inset, Panel } from '../../ui/Panel';
 import { Segmented } from '../../ui/Switch';
 import { TurnBanner } from '../../ui/TurnBanner';
 import { HouseLayout } from './house/HouseLayout';
-import { chipSizes } from '../../common/chips';
+import {
+  RESULT, STATUS_LABEL, bjAct, eventText, seatStake, sideLines, statusOf, totalLabel, useBetPick, useBlackjackView, variantLabel,
+  type Status,
+} from '../../common/blackjack';
 import './blackjack.css';
 
-// ---------- helpers ----------
-
-function cardCount(bj: BJView) {
-  return bj.dealer.filter(Boolean).length + bj.players.reduce((t, y) => t + y.hands.reduce((u, h) => u + h.cards.length, 0), 0);
-}
-
-/** Card sounds as cards hit the table, and a chime when it's your move. */
-export function useBlackjackSounds(bj: BJView | null, you: string) {
-  const prev = useRef<BJView | null>(null);
-  useEffect(() => {
-    const before = prev.current;
-    prev.current = bj;
-    if (!bj || !before) return;
-    const added = cardCount(bj) - cardCount(before);
-    if (added > 0) sfx.flip(Math.min(added, 4));
-    if (bj.active?.id === you && (before.active?.id !== you || before.active.hand !== bj.active.hand)) sfx.turn();
-    if (bj.step === 'done' && before.step !== 'done') {
-      const mine = bj.bankerId === you ? bj.bankNet : bj.players.find(y => y.id === you)?.net;
-      if ((mine ?? 0) > 0) setTimeout(() => sfx.win(), 400);
-    }
-  }, [bj]);
-}
-
-/** "7/17" while an Ace can still count either way and the hand is still open. */
-function totalLabel(h: BJHandView) {
-  return h.soft && h.total < 21 && !h.done ? `${h.total - 10}/${h.total}` : `${h.total}`;
-}
-
-type Status = 'betting' | 'out' | 'waiting' | 'playing' | 'next' | 'stood' | 'bust' | 'blackjack' | 'surrendered' | 'done';
-const STATUS_LABEL: Record<Status, string> = {
-  betting: 'betting', out: 'sits out', waiting: 'ready', playing: 'playing', next: 'next',
-  stood: 'stood', bust: 'bust', blackjack: 'blackjack', surrendered: 'surrendered', done: '',
-};
-
-/** Who plays after the active seat: the first later seat with a hand still open. */
-function nextUp(bj: BJView): string | null {
-  if (bj.step !== 'play' || !bj.active) return null;
-  const i = bj.players.findIndex(y => y.id === bj.active!.id);
-  for (const y of bj.players.slice(i + 1)) if (y.hands.some(h => !h.done && h.total < 21)) return y.id;
-  return null;
-}
-
-function statusOf(bj: BJView, y: BJSeatView, next: string | null): Status {
-  if (y.bet === null) return 'betting';
-  if (y.bet === 0) return 'out';
-  if (bj.step === 'done') return 'done';
-  if (bj.active?.id === y.id) return 'playing';
-  if (next === y.id) return 'next';
-  const hands = y.hands.filter(h => h.cards.length);
-  if (!hands.length) return 'waiting';
-  // Still to play this round (SPEC statuses: stood, bust, next, playing, blackjack).
-  if (hands.every(h => h.total > 21)) return 'bust';
-  if (hands.length === 1 && y.hands.length === 1 && hands[0].cards.length === 2 && hands[0].total === 21) return 'blackjack';
-  if (bj.step === 'play' && hands.some(h => !h.done)) return 'next';
-  return 'stood';
-}
-
-const SIDE_SHORT: Record<BJSide, string> = { pp: 'Pairs', t213: '21+3', buster: 'Buster' };
-
-/** "21+3 · 0.20 live", "Pairs lost", "Buster +2.00". */
-function sideLines(bj: BJView, y: BJSeatView): { key: string; text: string; cls: string; cents: number }[] {
-  return (Object.keys(y.sides) as BJSide[]).map(id => {
-    const stake = y.sides[id]!;
-    const r = y.sideResults.find(z => z.id === id);
-    if (!r) return { key: id, text: `${SIDE_SHORT[id]} · ${fmt(stake)}${bj.step === 'done' ? '' : ' live'}`, cls: '', cents: stake };
-    if (r.win > 0) return { key: id, text: `${SIDE_SHORT[id]} +${fmt(r.win)}`, cls: 'px-gain', cents: stake };
-    return { key: id, text: `${SIDE_SHORT[id]} lost`, cls: 'px-loss', cents: stake };
-  });
-}
-
-const RESULT = { blackjack: 'Blackjack', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust', surrender: 'Surrendered' } as const;
+// PhoneShell still imports the sounds hook from here.
+export { useBlackjackSounds } from '../../common/blackjack';
 
 // ---------- the bank ----------
 
@@ -129,7 +62,7 @@ function BankPanel({ s, bj, name, seat, talk }: { s: TableView; bj: BJView; name
 function FriendSpot({ bj, y, name, seat, status }: { bj: BJView; y: BJSeatView; name: string; seat: number; status: Status }) {
   const hands = y.hands.filter(h => h.cards.length);
   const totals = hands.map(h => (h.total > 21 ? `${h.total}` : totalLabel(h))).join(' · ');
-  const bet = y.hands.reduce((t, h) => t + h.bet, 0) + Object.values(y.sides).reduce((t, v) => t + (v ?? 0), 0) + (y.insurance ?? 0);
+  const bet = seatStake(y);
   return (
     <Panel className={`bjp-friend ${status === 'playing' ? 'bjp-friend--active' : ''}`} role="listitem" aria-label={name}>
       <div className="bjp-friend-head">
@@ -205,41 +138,42 @@ function YourSpot({ s, bj, y, deadline }: { s: TableView; bj: BJView; y: BJSeatV
 
 // ---------- actions ----------
 
-function BetControls({ s, bj, chips, send }: { s: TableView; bj: BJView; chips: number; send: (m: ClientMsg) => void }) {
-  const sizes = chipSizes(bj.min, bj.max, chips);
-  const [amount, setAmount] = useState(sizes[0] ?? bj.min);
-  const [sideOn, setSideOn] = useState<Partial<Record<BJSide, 0 | 1>>>({});
-  useEffect(() => setAmount(sizes[0] ?? bj.min), [s.handNo, bj.min]);
-  if (!sizes.length) return <p className="bjp-muted bjp-center">Not enough chips for the min bet</p>;
-  const onSides = BJ_SIDES.filter(x => bj.rules.sides[x.id]);
-  // A side bet is the table min (the server allows min up to your main bet).
-  const sides: Partial<Record<BJSide, number>> = {};
-  for (const x of onSides) if (sideOn[x.id]) sides[x.id] = bj.min;
-  const sideTotal = Object.values(sides).reduce((t, v) => t + (v ?? 0), 0);
-  const bet = sizes.includes(amount) ? amount : sizes[0];
-  const short = bet + sideTotal > chips;
+type BetPick = ReturnType<typeof useBetPick>;
+
+/** Side bets while betting: in the scrolling area (with what they pay), the chips and Bet button sit in the action bar. */
+function SidePicks({ bj, pick }: { bj: BJView; pick: BetPick }) {
+  if (!pick.onSides.length) return null;
+  return (
+    <Inset className="bjp-sides" aria-label="Side bets">
+      <span className="px-label">Side bets</span>
+      {pick.onSides.map(x => (
+        <div key={x.id} className="bjp-side-pick">
+          <span className="bjp-side-name"><span className="px-label">{x.name}</span><small>{x.pays}</small></span>
+          <Segmented label={`${x.name} side bet`} value={pick.sideOn[x.id] ?? 0}
+            options={[{ value: 0, label: 'Off' }, { value: 1, label: fmt(bj.min) }]}
+            onChange={v => pick.setSide(x.id, v as 0 | 1)} />
+        </div>
+      ))}
+    </Inset>
+  );
+}
+
+function BetControls({ pick }: { pick: BetPick }) {
+  if (!pick.sizes.length) return <p className="bjp-muted bjp-center">Not enough chips for the min bet</p>;
   return (
     <div className="bjp-actions">
       <div className="bjp-chip-row" role="group" aria-label="Bet size">
-        {sizes.map(v => (
-          <button key={v} type="button" aria-pressed={bet === v} className={`bjp-chip-btn ${bet === v ? 'on' : ''}`} onClick={() => setAmount(v)}>
-            <Chip cents={v} size={30} />
+        {pick.sizes.map(v => (
+          <button key={v} type="button" aria-pressed={pick.bet === v} className={`bjp-chip-btn ${pick.bet === v ? 'on' : ''}`} onClick={() => pick.setAmount(v)}>
+            <Chip cents={v} size={24} />
             <span className="px-num">{fmt(v)}</span>
           </button>
         ))}
       </div>
-      {onSides.map(x => (
-        <div key={x.id} className="bjp-side-pick">
-          <span className="bjp-side-name"><span className="px-label">{x.name}</span><small>{x.pays}</small></span>
-          <Segmented label={`${x.name} side bet`} value={sideOn[x.id] ?? 0}
-            options={[{ value: 0, label: 'Off' }, { value: 1, label: fmt(bj.min) }]}
-            onChange={v => setSideOn(o => ({ ...o, [x.id]: v as 0 | 1 }))} />
-        </div>
-      ))}
       <div className="bjp-row">
-        <Button color="panel" onClick={() => send({ t: 'bj_bet', amount: 0 })}>Sit out</Button>
-        <Button color="blue" className="bjp-grow" disabled={short} onClick={() => send({ t: 'bj_bet', amount: bet, sides })}>
-          {short ? 'Not enough chips' : `Bet ${fmt(bet + sideTotal)}`}
+        <Button color="panel" onClick={pick.sitOut}>Sit out</Button>
+        <Button color="blue" className="bjp-grow" disabled={pick.short} onClick={pick.place}>
+          {pick.short ? 'Not enough chips' : `Bet ${fmt(pick.total)}`}
         </Button>
       </div>
     </div>
@@ -247,7 +181,7 @@ function BetControls({ s, bj, chips, send }: { s: TableView; bj: BJView; chips: 
 }
 
 function PlayControls({ bj, send }: { bj: BJView; send: (m: ClientMsg) => void }) {
-  const act = (action: 'hit' | 'stand' | 'double' | 'split' | 'surrender') => send({ t: 'bj_act', action });
+  const act = (a: Parameters<typeof bjAct>[1]) => bjAct(send, a);
   return (
     <div className="bjp-actions">
       <div className="bjp-row bjp-play-row">
@@ -266,24 +200,6 @@ function PlayControls({ bj, send }: { bj: BJView; send: (m: ClientMsg) => void }
 }
 
 // ---------- feed and last round ----------
-
-/** The feed line after the name. `you` picks the verb form for "You" (You draw, You stand). */
-function eventText(e: RoundEvent, bank: boolean, you: boolean): string {
-  const amt = e.amount ? fmt(e.amount) : '';
-  switch (e.kind) {
-    case 'bet': return `bet ${amt}${e.note ? ` (${e.note})` : ''}`;
-    case 'insure': return `took insurance ${amt}`;
-    case 'hit': return bank ? `${you ? 'draw' : 'draws'} · ${e.note}` : `hit · ${e.note}`;
-    case 'stand': return `${bank ? (you ? 'stand' : 'stands') : 'stood'} on ${e.note}`;
-    case 'double': return e.note?.startsWith('free') ? `free double · ${e.note.slice(7)}` : `doubled ${amt} · ${e.note}`;
-    case 'split': return e.note === 'free' ? 'free split' : `split ${amt}`;
-    case 'surrender': return 'surrendered';
-    case 'bust': return `bust · ${e.note}`;
-    case 'blackjack': return 'blackjack!';
-    case 'reveal': return `${you ? 'turn' : 'turns'} over · ${e.note}`;
-    default: return e.kind;
-  }
-}
 
 function Feed({ s, bj, talk, nameOf, seatOf }: { s: TableView; bj: BJView; talk: Talk; nameOf: (id: string) => string; seatOf: (id: string) => number }) {
   const ref = useRef<HTMLOListElement>(null);
@@ -337,52 +253,20 @@ function LastRound({ s, nameOf }: { s: TableView; nameOf: (id: string) => string
 
 // ---------- the screen ----------
 
-/** Blackjack with the party: the bank on top, friends in a row, your spot and actions, the round feed. */
+/** Blackjack with the party: the bank on top, friends in a row, your spot, the round feed; actions pinned at the bottom. */
 export function BlackjackScreen({ s, bj, send, talk, deadline, docked, onSettings, onLeave }: {
   s: TableView; bj: BJView; send: (m: ClientMsg) => void; talk: Talk; deadline?: number;
   /** Laptop: Table talk is a docked column, so no Chat button. */
   docked?: boolean; onSettings?: () => void; onLeave: () => void;
 }) {
-  // Phones keep the header for the title and the round buttons; Settings moves under the results.
-  const wide = typeof window !== 'undefined' && window.innerWidth >= 900;
-  const seatOf = (id: string) => Math.max(0, s.seats.findIndex(x => x.id === id));
-  const nameOf = (id: string) => s.seats.find(x => x.id === id)?.name ?? '?';
-  const me = s.seats.find(x => x.id === s.you);
-  const chips = me?.chips ?? 0;
-  const iAmBank = bj.bankerId === s.you;
-  const y = bj.players.find(z => z.id === s.you);
+  const v = useBlackjackView(s, bj);
+  const { seatOf, nameOf, me, chips, iAmBank, y, next, myBet, myInsurance, myTurn } = v;
+  const pick = useBetPick(s, bj, chips, send);
   const friends = bj.players.filter(z => z.id !== s.you);
-  const next = nextUp(bj);
-  const variant = bj.rules.variant === 'freebet' ? 'Free Bet · 22 pushes' : `Classic · 3 to 2${bj.rules.h17 ? ' · hits soft 17' : ''}`;
-
-  // The banner: what the table is waiting on, and whose move it is.
-  const waitingBets = bj.players.filter(z => z.bet === null);
-  const myBet = bj.step === 'bet' && y?.bet === null;
-  const myInsurance = bj.step === 'insurance' && y?.insurance === null;
-  const myTurn = bj.step === 'play' && bj.active?.id === s.you;
-  let title = '';
-  let detail = '';
-  if (bj.step === 'bet') {
-    title = myBet ? 'Place your bet' : 'Bets open';
-    detail = waitingBets.length ? `Waiting for ${waitingBets.map(z => (z.id === s.you ? 'you' : nameOf(z.id))).join(', ')}` : 'Dealing';
-  } else if (bj.step === 'insurance') {
-    title = 'Insurance';
-    detail = 'The bank shows an Ace · insurance pays 2 to 1';
-  } else if (bj.step === 'play' && bj.active) {
-    const hands = y?.hands.length ?? 0;
-    title = myTurn ? 'Your turn' : `${nameOf(bj.active.id)}'s turn`;
-    detail = myTurn && hands > 1 ? `Hand ${bj.active.hand + 1} of ${hands}` : !myTurn && next === s.you ? "You're next" : '';
-  } else if (bj.step === 'bank') {
-    title = iAmBank ? 'You draw' : 'The bank draws';
-    detail = 'Draws to 16, stands on 17';
-  } else {
-    title = 'Round over';
-    detail = iAmBank && bj.bankNet !== undefined ? `Your net ${fmtNet(bj.bankNet).text}` : y?.net !== undefined ? `Your net ${fmtNet(y.net).text}` : '';
-  }
   const timed = deadline !== undefined && (bj.step === 'bet' || bj.step === 'insurance' || bj.step === 'play');
 
   const header = (
-    <GameHeader title="Blackjack" subtitle={<>{variant} · <span className="bjp-nowrap">{fmt(bj.min)}–{fmt(bj.max)}</span></>}
+    <GameHeader title="Blackjack" subtitle={<>{variantLabel(bj)} · <span className="bjp-nowrap">{fmt(bj.min)}–{fmt(bj.max)}</span></>}
       onChat={docked ? undefined : talk.toggle} unread={talk.unread} onReact={() => talk.setOpen(true)}>
       <HostControls s={s} send={send} onSettings={onSettings} />
       <IconButton icon="close" label="Leave table" onClick={onLeave} />
@@ -401,45 +285,43 @@ export function BlackjackScreen({ s, bj, send, talk, deadline, docked, onSetting
     </div>
   );
 
-  let mine: JSX.Element;
+  // The middle (scrolls) and the action bar (pinned).
+  let mine: JSX.Element | null = null;
+  let actions: JSX.Element | null = null;
   if (iAmBank) {
     mine = <p className="bjp-muted bjp-center">You're the bank: everyone plays against you this round.</p>;
   } else if (me && chips === 0 && !(y && y.bet && bj.step !== 'done')) {
-    mine = <Button color="blue" block onClick={() => send({ t: 'rebuy' })}>Rebuy {fmt(s.startingChips)}</Button>;
+    actions = <Button color="blue" block onClick={() => send({ t: 'rebuy' })}>Rebuy {fmt(s.startingChips)}</Button>;
   } else if (!y) {
     mine = <p className="bjp-muted bjp-center">You're in from the next round.</p>;
   } else if (myBet) {
-    mine = <BetControls s={s} bj={bj} chips={chips} send={send} />;
+    mine = <SidePicks bj={bj} pick={pick} />;
+    actions = <BetControls pick={pick} />;
   } else if (y.bet === 0) {
     mine = <p className="bjp-muted bjp-center">Sitting this round out</p>;
   } else {
-    mine = (
-      <>
-        {y.hands.some(h => h.cards.length) ? <YourSpot s={s} bj={bj} y={y} deadline={deadline} /> : <p className="bjp-muted bjp-center">You bet {fmt(y.bet ?? 0)}</p>}
-        {myInsurance && (
-          <div className="bjp-row">
-            <Button color="panel" className="bjp-grow" onClick={() => send({ t: 'bj_insure', take: false })}>No thanks</Button>
-            <Button color="blue" className="bjp-grow" onClick={() => send({ t: 'bj_insure', take: true })}>Insure {fmt(bj.insuranceCost)}</Button>
-          </div>
-        )}
-        {myTurn && <PlayControls bj={bj} send={send} />}
-      </>
+    mine = y.hands.some(h => h.cards.length) ? <YourSpot s={s} bj={bj} y={y} deadline={deadline} /> : <p className="bjp-muted bjp-center">You bet {fmt(y.bet ?? 0)}</p>;
+    if (myInsurance) actions = (
+      <div className="bjp-row">
+        <Button color="panel" className="bjp-grow" onClick={() => send({ t: 'bj_insure', take: false })}>No thanks</Button>
+        <Button color="blue" className="bjp-grow" onClick={() => send({ t: 'bj_insure', take: true })}>Insure {fmt(bj.insuranceCost)}</Button>
+      </div>
     );
+    else if (myTurn) actions = <PlayControls bj={bj} send={send} />;
   }
 
   return (
     <HouseLayout
         className="bjp-screen"
         header={header}
-        banner={<TurnBanner mine={myBet || myInsurance || myTurn} title={title} detail={detail}
+        banner={<TurnBanner mine={v.mine} title={v.title} detail={v.detail}
           deadline={timed ? deadline : undefined} total={timed ? s.turnMsTotal : undefined}
           onExtend={s.canExtend ? () => send({ t: 'extend' }) : undefined} extensionsLeft={me?.extensionsLeft ?? 0} />}
         table={table}
-        mine={<div className="bjp-mine">{mine}</div>}
+        mine={mine && <div className="bjp-mine">{mine}</div>}
         feed={<Feed s={s} bj={bj} talk={talk} nameOf={nameOf} seatOf={seatOf} />}
-        results={<>
-          <LastRound s={s} nameOf={nameOf} />
-        </>}
+        results={<LastRound s={s} nameOf={nameOf} />}
+        actions={actions}
       />
   );
 }

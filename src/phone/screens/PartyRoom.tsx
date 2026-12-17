@@ -6,7 +6,7 @@ import { AvatarTile } from '../../ui/Avatar';
 import { Button, IconButton } from '../../ui/Button';
 import { Panel } from '../../ui/Panel';
 import { BottomSheet } from '../../ui/Sheet';
-import { Page } from './Page';
+import { Credits, Page } from './Page';
 import { SettingsSheet } from './SettingsSheet';
 import './party.css';
 
@@ -90,6 +90,8 @@ export function PartyRoom({ s, send, toast }: { s: TableView; send: (m: ClientMs
       {isHost
         ? <Button color="blue" block disabled={!ready} onClick={() => send({ t: 'start' })}>{ready ? 'Deal the first hand' : 'Need 2 players'}</Button>
         : <p className="m2-muted m2-center">Waiting for the host to deal…</p>}
+
+      <Credits />
 
       {isHost && <SettingsSheet s={s} send={send} open={settings} onClose={() => setSettings(false)} />}
       <BottomSheet open={leaving} onClose={() => setLeaving(false)} title="Leave the party?">
