@@ -1,7 +1,5 @@
 /* Arcade design tokens (SPEC §2). Every Arcade building block reads these.
-   Declared on :root and again on .arcade: the legacy styles.css (loaded after this file)
-   still owns a few of the same names on :root until M9, so Arcade screens wrap their
-   content in .arcade to get these values. */
+   Declared on :root and again on .arcade (screens still wrap their content in .arcade). */
 :root,
 .arcade {
   --bg: #1b2b34;
