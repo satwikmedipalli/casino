@@ -1,0 +1,54 @@
+/* Arcade design tokens (SPEC §2). Every Arcade building block reads these.
+   Declared on :root and again on .arcade: the legacy styles.css (loaded after this file)
+   still owns a few of the same names on :root until M9, so Arcade screens wrap their
+   content in .arcade to get these values. */
+:root,
+.arcade {
+  --bg: #1b2b34;
+  --bg-lobby: #1b2b34;
+  --bg-poker: #1b2b34;
+  --bg-bj: #173a2d;
+  --bg-bac: #2b2043;
+  --bg-craps: #3d2717;
+  --bg-win: #3d2a00;
+  --panel: #2c3e4a;
+  --inset: #1a262e;
+  --ink: #0e161b;
+  --text: #ffffff;
+  --muted: #a9bfcc;
+  --red: #c9302c;
+  --blue: #0a74c9;
+  --orange: #ff9800;
+  --yellow: #ffd23f;
+  --purple: #8a4fd6;
+  --green-win: #5fd38a;
+  --red-loss: #ff7a70;
+  --card: #f4f1e8;
+  --card-red: #d42f35;
+  --card-edge: #c8c2b3;
+
+  /* Player colors: seat n uses --player-n. */
+  --player-0: #ffd23f;
+  --player-1: #5fd38a;
+  --player-2: #ff8ab8;
+  --player-3: #7cc4ff;
+  --player-4: #c59bff;
+  --player-5: #ffb36b;
+  --player-6: #7ee2d0;
+  --player-7: #e0e0e0;
+  --player-8: #ff9a9d;
+
+  /* Fonts (self-hosted through @fontsource, see src/ui/fonts.ts). */
+  --font-pixel: 'Silkscreen', ui-monospace, monospace;
+  --font-num: 'VT323', ui-monospace, monospace;
+
+  /* Shapes shared by every block. */
+  --radius: 6px;
+  --ring: 0 0 0 3px var(--ink);
+  --bevel: inset 0 -6px 0 rgba(0, 0, 0, 0.25);
+  --bevel-btn: inset 0 -6px 0 rgba(0, 0, 0, 0.3);
+  --bevel-btn-pressed: inset 0 -2px 0 rgba(0, 0, 0, 0.3);
+  --scanlines: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 2px, transparent 2px 4px);
+  --vignette: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
+  --touch: 44px;
+}
