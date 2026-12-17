@@ -251,31 +251,57 @@ export interface TableView {
   winners: { id: string; amount: number; handName?: string }[];
   log: string[];
   chat: ChatMsg[];
+  events: RoundEvent[];          // this street / phase, in order
+  lastResult: LastResult | null; // the previous round; null only before the first one ends
   bj: BJView | null;
   bac: BacView | null;
   craps: CrapsView | null;
   summary: NightSummary | null; // B5: set once the host ends the night (phase 'night_over')
 }
 
-export interface ChatMsg { id: number; from: string; name: string; text?: string; emote?: string }
+// ---------- Round feed, last result, reactions (shared by every game) ----------
 
-export type EmoteAnim = 'pop' | 'shake' | 'spin' | 'flop' | 'rain';
-export const EMOTES: { id: string; e: string; label: string; anim: EmoteAnim }[] = [
-  { id: 'clown', e: '🤡', label: 'Clown', anim: 'pop' },
-  { id: 'fish', e: '🐟', label: 'Fish', anim: 'flop' },
-  { id: 'salty', e: '🧂', label: 'Salty', anim: 'shake' },
-  { id: 'money', e: '💸', label: 'Make it rain', anim: 'rain' },
-  { id: 'cry', e: '😭', label: 'Crying', anim: 'shake' },
-  { id: 'think', e: '🤔', label: 'Hmm…', anim: 'flop' },
-  { id: 'sleep', e: '😴', label: 'Hurry up', anim: 'pop' },
-  { id: 'skull', e: '💀', label: "I'm dead", anim: 'spin' },
-  { id: 'pray', e: '🙏', label: 'Please river', anim: 'pop' },
-  { id: 'chicken', e: '🐔', label: 'Chicken', anim: 'flop' },
-  { id: 'nuts', e: '🥜', label: 'The nuts', anim: 'spin' },
-  { id: 'fire', e: '🔥', label: 'On fire', anim: 'rain' },
+/** One step in the "This round" feed. Poker uses post..allin; house games add the rest. */
+export type RoundEventKind =
+  | 'post' | 'check' | 'bet' | 'call' | 'raise' | 'fold' | 'allin'
+  | 'takedown' | 'hit' | 'stand' | 'double' | 'split' | 'surrender' | 'insure'
+  | 'squeeze' | 'reveal' | 'draw' | 'roll' | 'bust' | 'blackjack' | 'done';
+/** `note` is short free text the game wants shown with the line, e.g. a dice total or a bet spot. */
+export interface RoundEvent { who: string; kind: RoundEventKind; amount?: number; note?: string }
+
+export interface LastResultWinner { id: string; amount: number; handName?: string; cards?: Card[] }
+/** The previous round, kept until the next one ends. nets include the house in house games. */
+export interface LastResult {
+  handNo: number;
+  game: GameId;
+  winners: LastResultWinner[];
+  nets: Record<string, number>;
+  big: string[];      // ids that get the full-screen Big win
+  foldWin?: boolean;  // poker: everyone else folded (no hand name or cards)
+}
+
+export type ReactKind = 'bluff' | 'lucky' | 'nit' | 'tilt' | 'fish' | 'cry' | 'shipit' | 'ggez';
+/** The 8 trash-talk reactions, in the order of the 4x2 grid. */
+export const REACTIONS: { kind: ReactKind; label: string }[] = [
+  { kind: 'bluff', label: 'BLUFF?' },
+  { kind: 'lucky', label: 'LUCKY' },
+  { kind: 'nit', label: 'NIT' },
+  { kind: 'tilt', label: 'TILT' },
+  { kind: 'fish', label: 'FISH' },
+  { kind: 'cry', label: 'CRY' },
+  { kind: 'shipit', label: 'SHIP IT' },
+  { kind: 'ggez', label: 'GG EZ' },
 ];
-export const QUICK_CHAT = ['Nice hand', 'gg', 'Ship it', 'Lucky river', 'All in?', 'Hurry up', 'Fold already', 'Brb'];
-export const CHAT_MAX = 200;
+export const isReactKind = (k: unknown): k is ReactKind => REACTIONS.some(r => r.kind === k);
+
+/** A chat line: text from a player, a reaction, or a system line (from = '') at the end of each round. */
+export interface ChatMsg { id: number; from: string; name: string; text?: string; reaction?: ReactKind; system?: boolean }
+
+export const QUICK_CHAT = ['Nice hand', 'Hurry up', 'All in?', 'GG'];
+export const CHAT_MAX = 120;
+
+/** A secret bet someone just hit (the live set itself is never sent). Filled in by Secret bets. */
+export interface SecretHit { id: string; name: string; hitter: string; amount: number; payers: string[] }
 
 export type ClientMsg =
   | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number }
@@ -295,14 +321,19 @@ export type ClientMsg =
   | { t: 'craps_bet'; key: CrapsKey; amount: number }
   | { t: 'craps_remove'; key: CrapsKey }
   | { t: 'craps_roll' }
-  | { t: 'chat'; text?: string; emote?: string }
+  | { t: 'chat'; text: string }
+  | { t: 'react'; kind: ReactKind }
+  | { t: 'end_night' }  // host only
+  | { t: 'play_again' } // host only
   | { t: 'leave' };
 
 export type ServerMsg =
   | { t: 'joined'; code: string; token: string }
   | { t: 'state'; state: TableView }
   | { t: 'error'; message: string; fatal?: boolean }
-  | { t: 'left' };
+  | { t: 'left' }
+  | { t: 'reaction'; from: string; kind: ReactKind; at: number }
+  | { t: 'secret'; hit: SecretHit };
 
 /** Chips as dollars and cents, always two decimals, so 10, 9.80 and 1 read as 10.00, 9.80 and 1.00. */
 export function fmt(cents: number): string {
