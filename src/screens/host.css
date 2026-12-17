@@ -1,0 +1,3 @@
+/* Host controls on the game screens (HostControls.tsx). */
+.host-sheet { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
+.host-btn { flex: none; }

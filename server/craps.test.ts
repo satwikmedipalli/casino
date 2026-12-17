@@ -116,6 +116,9 @@ test('craps: the shooter streak is recorded at the seven-out and lastResult nets
   assert.equal(c.step, 'done');
   assert.equal(total(room, c), before, 'chips conserved at the end');
   assert.equal(room.stats.players.get(a.id)!.streak, 4, 'rolls before the seven-out');
+  // Hot dice on the End of the night reads that same number (one source of truth).
+  room.endNight(house.id, 0);
+  assert.deepEqual(room.summary!.awards.hotDice, { id: a.id, name: 'A', rolls: 4 });
   const lr = room.lastResult!;
   assert.equal(lr.game, 'craps');
   assert.equal(Object.values(lr.nets).reduce((t, n) => t + n, 0), 0, 'nets + house = 0');

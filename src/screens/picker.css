@@ -1,5 +1,5 @@
 .px-panel.pk-head { background: var(--red); text-align: center; display: flex; flex-direction: column; gap: 4px; padding-bottom: 16px; }
-.pk-head .px-label { color: var(--text); opacity: 0.85; }
+.pk-head .px-label { color: var(--text); }
 .pk-head h1 { margin: 0; font-family: var(--font-pixel); font-weight: 700; font-size: 22px; }
 .px-panel.pk-head--setup { background: var(--panel); text-align: left; }
 .pk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

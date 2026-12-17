@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fmt, GAMES } from '../../shared/types';
+import { fmt, GAMES, isHouseGame } from '../../shared/types';
 import type { TableView } from '../../shared/types';
 import { AvatarTile } from '../ui/Avatar';
 import { Panel } from '../ui/Panel';
@@ -22,8 +22,9 @@ export function WinToast({ s }: { s: TableView }) {
   const rows = lr.big.filter(id => id !== s.you).map(id => {
     const seatIdx = s.seats.findIndex(x => x.id === id);
     const w = lr.winners.find(x => x.id === id);
-    const amount = w?.amount ?? lr.nets[id] ?? 0;
-    return { id, name: s.seats[seatIdx]?.name ?? '?', seat: Math.max(0, seatIdx), amount, hand: w?.handName?.split(' · ')[0], house: !w };
+    const house = isHouseGame(lr.game);
+    const amount = house ? lr.nets[id] ?? 0 : w?.amount ?? lr.nets[id] ?? 0;
+    return { id, name: s.seats[seatIdx]?.name ?? '?', seat: Math.max(0, seatIdx), amount, hand: house ? undefined : w?.handName?.split(' · ')[0], house };
   });
   const gameName = GAMES.find(g => g.id === lr.game)?.name ?? '';
   return (

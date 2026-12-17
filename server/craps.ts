@@ -3,6 +3,7 @@ import type { CrapsKey, CrapsRoll, CrapsView, CrapsWin, RoundEvent } from '../sh
 import { CRAPS_POINTS, crapsName, fmt } from '../shared/types';
 import type { Host } from './baccarat';
 import type { RoundFacts } from './session';
+import { shooterStreak } from './session';
 import { GameError } from './errors';
 
 // ---------- payouts ----------
@@ -347,8 +348,7 @@ export class CrapsRound {
     this.step = 'done';
     const sign = (n: number) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `-${fmt(-n)}` : 'even');
     this.host.say(`${why}: ` + [...this.seats.filter(y => y.net).map(y => `${this.name(y.id)} ${sign(y.net)}`), `${this.name(this.bankerId)} ${sign(this.bankNet)}`].join(', '));
-    // Rolls this turn; a seven-out itself doesn't count.
-    this.host.shooterStreak(this.shooterId, this.rolls.length - (sevenOut ? 1 : 0));
+    this.host.shooterStreak(this.shooterId, shooterStreak(this.rolls.length, sevenOut));
     const nets: Record<string, number> = { [this.bankerId]: this.bankNet };
     const facts: RoundFacts = { [this.bankerId]: { won: this.bankNet } };
     for (const y of this.seats) { nets[y.id] = y.net; facts[y.id] = { won: y.net }; }

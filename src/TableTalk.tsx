@@ -141,7 +141,7 @@ function TalkBody({ talk, docked }: { talk: Talk; docked: boolean }) {
   const say = (t: string) => { if (t.trim()) send({ t: 'chat', text: t }); };
   const react = (kind: ReactKind) => {
     send({ t: 'react', kind });
-    if (!docked) talk.setOpen(false); // the sheet hides the table; close it so the pop is seen
+    // The sheet stays open (send several in a row); the pop shows above it (talk.css .talk-pops).
   };
   const seatOf = (id: string) => Math.max(0, s.seats.findIndex(x => x.id === id));
 

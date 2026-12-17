@@ -2,10 +2,10 @@
 .l-sidebar, .l-talk { display: none; }
 .l-shell > .l-center { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
 .sidebar-block { display: flex; flex-direction: column; gap: 2px; }
-.sidebar-title { font-family: var(--serif); font-size: 20px; font-weight: 800; color: var(--ivory); }
+.sidebar-title { font-family: var(--font-pixel); font-size: 16px; color: var(--text); }
 .sidebar-players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .sidebar-players li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid rgba(139,92,255,.35); border-radius: 10px; }
-.sidebar-players li.acting { border-color: var(--pink); }
+.sidebar-players li.acting { border-color: var(--yellow); }
 
 @media (min-width: 900px) {
   .screen.l-shell { display: grid; grid-template-columns: 240px minmax(0, 640px); justify-content: center; column-gap: 12px; padding-left: 16px; padding-right: 16px; grid-template-rows: minmax(0, 1fr); }
@@ -30,5 +30,5 @@
 /* Home, Party room and Picker */
 .l-page480 { width: 100%; max-width: 480px; margin: 0 auto; }
 @media (min-width: 900px) {
-  .l-shell .sheet, .l-shell .px-sheet { max-width: 480px; }
+  .px-sheet { max-width: 480px; }
 }

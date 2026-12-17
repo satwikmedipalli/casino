@@ -3,6 +3,7 @@ import { categoryOf as gameCategory } from '../shared/types';
 import { total as bjTotal } from './blackjack';
 import { FULL_HOUSE, categoryOf as handCategory } from './evaluate';
 import type { PlayerFacts, RoundResultInput } from './session';
+import { shooterStreak } from './session';
 
 // ---------- the FINAL pool (PLAN-B): 15 bets across the 4 games ----------
 
@@ -127,7 +128,7 @@ export function triggersFor(game: GameId, f: PlayerFacts, opts: { foldWin?: bool
     }
   } else if (cat === 'craps') {
     const rolls = f.shooterRolls ?? [];
-    if (rolls.length - (f.sevenOut ? 1 : 0) >= 10) hits.push('cr_hot'); // however the turn ended
+    if (shooterStreak(rolls.length, !!f.sevenOut) >= 10) hits.push('cr_hot'); // same count as Hot dice
     if (rolls.some(r => r.point !== null && r.t === r.point && r.d[0] === r.d[1] && [4, 6, 8, 10].includes(r.t))) hits.push('cr_hard');
     if (rolls.some((r, i) => i > 0 && r.t === 11 && rolls[i - 1].t === 11)) hits.push('cr_yo_yo');
   }

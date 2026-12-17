@@ -1,5 +1,7 @@
 /* Baccarat party layout (SPEC 4.7). Colours only from tokens.css. */
 .bac-screen.px-swirl--fixed { z-index: 15; }
+/* Table talk docked in the shell's right column (same width as Craps leaves it). */
+@media (min-width: 900px) { .bac-screen--docked.px-swirl--fixed { right: 372px; } }
 .bac-layout {
   display: flex;
   flex-direction: column;
@@ -41,7 +43,7 @@
 .bac-status.player { background: var(--blue); }
 .bac-status.banker { background: var(--red); }
 .bac-status.tie { background: var(--green-win); color: var(--ink); }
-.bac-status-sub { font-family: var(--font-pixel); font-size: 11px; text-transform: uppercase; opacity: 0.85; }
+.bac-status-sub { font-family: var(--font-pixel); font-size: 11px; text-transform: uppercase; }
 .bac-status-main { font-family: var(--font-pixel); font-weight: 700; font-size: 18px; margin-top: 4px; }
 
 /* ---------- hands ---------- */
@@ -58,7 +60,7 @@
   transition: opacity 0.3s;
 }
 .bac-hand.won { box-shadow: var(--ring), 0 0 0 6px var(--yellow); }
-.bac-hand.lost { opacity: 0.45; }
+.bac-hand.lost .bac-hand-cards { opacity: 0.45; } /* dim the cards, keep the text readable */
 .bac-hand-head { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0 4px; }
 .bac-side-tag {
   font-family: var(--font-pixel);
@@ -114,7 +116,7 @@
 .bac-spot:disabled { cursor: default; opacity: 1; filter: none; }
 .bac-spot:focus-visible, .bac-side:focus-visible, .bac-chip-btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
 .bac-spot.winner { box-shadow: var(--ring), 0 0 0 6px var(--yellow); }
-.bac-spot.miss { opacity: 0.6; }
+.bac-spot.miss { background: var(--inset); color: var(--muted); } /* dimmed, text still >= 4.5:1 */
 .bac-spot-name { font-family: var(--font-pixel); font-weight: 700; font-size: 14px; text-transform: uppercase; }
 .bac-spot-pays { font-size: 22px; line-height: 1; }
 .bac-spot-tags, .bac-side-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 4px; }
@@ -215,7 +217,7 @@
   line-height: 0.85;
   color: var(--ink);
 }
-.bac-sq-face.red .bac-sq-index { color: var(--card-red); }
+.bac-sq-face.red .bac-sq-index { color: var(--card-rank-red); }
 .bac-sq-index.tl { left: 6%; top: 4%; }
 .bac-sq-index.br { right: 6%; bottom: 4%; }
 
@@ -282,3 +284,9 @@
   .bac-hand { transition: none; }
 }
 .bac-head .px-header-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* The title never truncates (only the subtitle may): the subtitle adds nothing to the column's
+   own width, so the text column is always at least as wide as "Baccarat". */
+.bac-head .px-header { gap: 6px; }
+.bac-head .px-header-text { flex: 1 0 auto; }
+.bac-head .px-header .px-title { overflow: visible; text-overflow: clip; }
+.bac-head .px-header-sub { width: 0; min-width: 100%; }

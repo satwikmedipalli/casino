@@ -27,12 +27,14 @@ export const GAMES: GameInfo[] = [
 
 /** The four tiles of the game picker. Poker opens its own list of ways to play. */
 export type GameCategory = 'poker' | 'blackjack' | 'baccarat' | 'craps';
-export const CATEGORIES: { id: GameCategory; name: string; icon: string; blurb: string }[] = [
-  { id: 'poker', name: 'Poker', icon: '♠', blurb: "Everyone plays each other. 10 ways to play, from Hold'em to Triple 9" },
-  { id: 'blackjack', name: 'Blackjack', icon: '🂡', blurb: 'Get closer to 21 than the bank. You are the bank' },
-  { id: 'baccarat', name: 'Baccarat', icon: '♦', blurb: 'Bet Player, Banker or Tie. You are the house' },
-  { id: 'craps', name: 'Craps', icon: '🎲', blurb: 'Everyone bets on the dice. You are the house' },
+export const CATEGORIES: { id: GameCategory; name: string; blurb: string }[] = [
+  { id: 'poker', name: 'Poker', blurb: "Everyone plays each other. 10 ways to play, from Hold'em to Triple 9" },
+  { id: 'blackjack', name: 'Blackjack', blurb: 'Get closer to 21 than the bank. You are the bank' },
+  { id: 'baccarat', name: 'Baccarat', blurb: 'Bet Player, Banker or Tie. You are the house' },
+  { id: 'craps', name: 'Craps', blurb: 'Everyone bets on the dice. You are the house' },
 ];
+/** Blackjack, Baccarat and Craps: one player is the bank/house and everyone plays against them. */
+export const isHouseGame = (g: GameId | null | undefined): boolean => g === 'blackjack' || g === 'baccarat' || g === 'craps';
 export const categoryOf = (g: GameId): GameCategory => (g === 'blackjack' || g === 'baccarat' || g === 'craps' ? g : 'poker');
 
 export type Phase = 'lobby' | 'choosing' | 'playing' | 'showdown' | 'night_over';

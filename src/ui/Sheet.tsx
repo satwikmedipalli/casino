@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { IconButton } from './Button';
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-/** Bottom sheet dialog: traps focus, closes on Esc or backdrop tap, gives focus back on close. */
+/** Bottom sheet dialog, rendered into <body>: traps focus, closes on Esc or backdrop tap, gives focus back on close. */
 export function BottomSheet({ open, onClose, title, children, className = '' }: {
   open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; className?: string;
 }) {
@@ -32,7 +33,8 @@ export function BottomSheet({ open, onClose, title, children, className = '' }: 
   }, [open]);
 
   if (!open) return null;
-  return (
+  // Portaled to <body> so no stacking context in a screen (e.g. the poker sidebar) can trap it.
+  return createPortal(
     <div className="px-sheet-wrap">
       <div className="px-sheet-backdrop" onClick={onClose} aria-hidden="true" />
       <div ref={ref} className={`px-sheet px-panel ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
@@ -42,6 +44,7 @@ export function BottomSheet({ open, onClose, title, children, className = '' }: 
         </div>
         <div className="px-sheet-body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

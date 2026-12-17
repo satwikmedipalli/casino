@@ -17,15 +17,20 @@ export function TurnBanner({ mine, title, detail, deadline, total, onExtend, ext
           {detail && <div className="px-banner-detail">{detail}</div>}
         </div>
         {deadline !== undefined && <Timer deadline={deadline} className="px-banner-timer" />}
-        {onExtend && (
-          <button type="button" className="px-extend" onClick={onExtend} disabled={extensionsLeft <= 0}
-            aria-label={`Add 30 seconds, ${extensionsLeft} left`}>
-            <span className="px-extend-chip" aria-hidden="true">+30s</span>
-            <span className="px-extend-left px-num" aria-hidden="true">{extensionsLeft} left</span>
-          </button>
-        )}
+        {onExtend && <ExtendButton onExtend={onExtend} extensionsLeft={extensionsLeft} />}
       </div>
       {deadline !== undefined && total !== undefined && <CountdownBar deadline={deadline} total={total} />}
     </div>
+  );
+}
+
+/** The "+30s" extension chip on its own, for screens without a TurnBanner (Craps). */
+export function ExtendButton({ onExtend, extensionsLeft, className = '' }: { onExtend: () => void; extensionsLeft: number; className?: string }) {
+  return (
+    <button type="button" className={`px-extend ${className}`} onClick={onExtend} disabled={extensionsLeft <= 0}
+      aria-label={`Add 30 seconds, ${extensionsLeft} left`}>
+      <span className="px-extend-chip" aria-hidden="true">+30s</span>
+      <span className="px-extend-left px-num" aria-hidden="true">{extensionsLeft} left</span>
+    </button>
   );
 }

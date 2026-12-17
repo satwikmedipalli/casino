@@ -15,7 +15,9 @@ import { ResultsGrid, type ResultRow } from '../ui/ResultsGrid';
 import { BottomSheet } from '../ui/Sheet';
 import { Switch } from '../ui/Switch';
 import { Swirl } from '../ui/Swirl';
+import { ExtendButton } from '../ui/TurnBanner';
 import { chipSizes } from './house/chips';
+import { HostControls } from './HostControls';
 import './craps.css';
 
 export { crapsName };
@@ -156,9 +158,9 @@ function feedLine(e: RoundEvent, who: Who): string {
   return `${n} ${e.kind}`;
 }
 
-export function CrapsScreen({ s, c, me, send, talk, docked, onLeave }: {
+export function CrapsScreen({ s, c, me, send, talk, docked, onLeave, onSettings }: {
   s: TableView; c: CrapsView; me?: SeatView; send: (m: ClientMsg) => void;
-  talk: Talk; docked: boolean; onLeave: () => void;
+  talk: Talk; docked: boolean; onLeave: () => void; onSettings?: () => void;
 }) {
   const now = useNow(500);
   const you = s.you;
@@ -250,7 +252,9 @@ export function CrapsScreen({ s, c, me, send, talk, docked, onLeave }: {
         <div className="cx-col">
           <GameHeader title="Craps" onBack={onLeave}
             subtitle={<>{amHouse ? "You're the house" : `${fullName(c.bankerId)} is the house`} · <span className="px-num">{fmt(c.min)}–{fmt(c.max)}</span></>}
-            onChat={talk.toggle} unread={talk.unread} onReact={() => talk.setOpen(true)} />
+            onChat={docked ? undefined : talk.toggle} unread={talk.unread} onReact={() => talk.setOpen(true)}>
+            <HostControls s={s} send={send} onSettings={onSettings} />
+          </GameHeader>
 
           <div className="cx-scroll">
             {/* Roll panel: dice, who rolled what, the outcome, the last rolls. */}
@@ -331,6 +335,9 @@ export function CrapsScreen({ s, c, me, send, talk, docked, onLeave }: {
                 : amShooter ? (betting ? 'Your roll' : 'Rolling…')
                 : `${shooterName} ${c.step === 'rolling' ? 'is rolling' : 'keeps the dice'}`}
               {betting && left != null && <> · bets open <span className={`px-num cx-clock ${left <= 5000 ? 'warn' : ''}`}>{mss(left)}</span></>}
+              {canRoll && s.canExtend && (
+                <ExtendButton className="cx-extend" onExtend={() => send({ t: 'extend' })} extensionsLeft={me?.extensionsLeft ?? 0} />
+              )}
             </div>
             {!done && y && sizes.length > 0 && (
               <div className="cx-chips" role="group" aria-label="Chip size">
