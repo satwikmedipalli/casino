@@ -22,6 +22,8 @@ export interface Talk {
   open: boolean;
   setOpen: (v: boolean) => void;
   toggle: () => void;
+  /** Mark everything read (the docked column calls this: it is always open). */
+  markRead: () => void;
   muted: boolean;
   setMuted: (v: boolean) => void;
   /** Unread text messages from other people (reactions and system lines never count). */
@@ -89,7 +91,7 @@ export function useTableTalk(
   useEffect(() => { if (open) setReadId(lastId); }, [open, lastId]);
   const unread = open ? 0 : s.chat.filter(m => m.id > readId && m.from !== s.you && m.text && !m.system).length;
 
-  return { open, setOpen, toggle: () => setOpen(!open), muted, setMuted, unread, fresh, pops, s, send };
+  return { open, setOpen, toggle: () => setOpen(!open), markRead: () => setReadId(lastId), muted, setMuted, unread, fresh, pops, s, send };
 }
 
 /** Chat button for a game header (purple, unread badge). */
@@ -178,22 +180,31 @@ function TalkBody({ talk, docked }: { talk: Talk; docked: boolean }) {
   );
 }
 
+export type TalkAs = 'docked' | 'slideover' | 'sheet';
+
 /**
- * The Table talk panel. `docked` renders it in place (laptop side column, always visible);
- * otherwise it is the bottom sheet over the dimmed table.
+ * The Table talk panel. `as` matches LayoutShell: 'docked' is the always-open laptop column (no close button),
+ * 'slideover' is the same panel with a close button inside the layout's slide-over, 'sheet' is the phone bottom sheet.
  */
-export function TableTalk({ talk, docked = false }: { talk: Talk; docked?: boolean }) {
-  if (docked) {
+export function TableTalk({ talk, as = 'sheet' }: { talk: Talk; as?: TalkAs }) {
+  const lastId = talk.s.chat.at(-1)?.id ?? 0;
+  const docked = as === 'docked';
+  const { markRead } = talk;
+  useEffect(() => { if (docked) markRead(); }, [docked, lastId]);
+  if (as === 'sheet') {
     return (
-      <section className="talk-docked px-panel" aria-label="Table talk">
-        <h2 className="px-title talk-docked-title">Table talk</h2>
-        <TalkBody talk={talk} docked />
-      </section>
+      <BottomSheet open={talk.open} onClose={() => talk.setOpen(false)} title="Table talk" className="talk-sheet">
+        <TalkBody talk={talk} docked={false} />
+      </BottomSheet>
     );
   }
   return (
-    <BottomSheet open={talk.open} onClose={() => talk.setOpen(false)} title="Table talk" className="talk-sheet">
-      <TalkBody talk={talk} docked={false} />
-    </BottomSheet>
+    <section className={`talk-docked px-panel talk-${as}`} aria-label="Table talk">
+      <div className="talk-docked-head">
+        <h2 className="px-title talk-docked-title">Table talk</h2>
+        {!docked && <IconButton icon="close" label="Close" className="talk-close" onClick={() => talk.setOpen(false)} />}
+      </div>
+      <TalkBody talk={talk} docked={docked} />
+    </section>
   );
 }

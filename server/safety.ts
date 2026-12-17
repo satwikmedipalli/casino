@@ -42,8 +42,15 @@ export function isBlocked(text: string): boolean {
   const spaced = normalize(text, false);
   const joined = normalize(text, true);
   if (JOINED_TERMS.some(t => joined.includes(t))) return true;
-  if (WORD_TERMS.test(spaced)) return true;
-  const words = spaced.split(' ').filter(Boolean);
+  // "p e d o" or "p.e.d.o": runs of single letters are glued back into one word
+  const words: string[] = [];
+  let run = false;
+  for (const w of spaced.split(' ').filter(Boolean)) {
+    if (w.length === 1 && run) words[words.length - 1] += w;
+    else words.push(w);
+    run = w.length === 1;
+  }
+  if (WORD_TERMS.test(words.join(' '))) return true;
   const minor: number[] = [], abuse: number[] = [];
   words.forEach((w, i) => { if (MINOR_WORD.test(w)) minor.push(i); if (ABUSE_WORD.test(w)) abuse.push(i); });
   if (AGE.test(text.toLowerCase()) && abuse.length) return true;

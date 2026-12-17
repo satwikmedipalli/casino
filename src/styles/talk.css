@@ -40,3 +40,11 @@
 @media (prefers-reduced-motion: reduce) {
   .talk-pop, .talk-feed-bubble { animation: none; }
 }
+.talk-docked-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.talk-docked-head .px-title { flex: 1; }
+.talk-docked .talk-log { flex: 1; }
+/* Until the Arcade layout shell mounts it, the legacy table screen floats the docked panel at the right. */
+.screen.chat-side .talk-docked { position: fixed; right: 12px; top: 64px; bottom: 12px; width: 348px; z-index: 20; }
+/* Feed bubble over a legacy seat */
+.seat .talk-feed-bubble { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin: 0 0 8px; z-index: 7; max-width: 160px; }
+.seat:has(.talk-feed-bubble) { z-index: 7; }
