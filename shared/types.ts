@@ -68,16 +68,9 @@ export interface SeatView {
   handName?: string;
   won?: number;
   waiting: boolean; // still has to drop / arrange cards
-  sittingOut: boolean; // joined mid-round: dealt in next round
-  extensionsLeft: number; // 5 minus the turn extensions used
+  sittingOut: boolean;    // joined mid-round: plays from the next round
+  extensionsLeft: number; // +30s chips left tonight (5 - used)
 }
-
-// ---------- Room settings, house limits, limits confirm (M2) ----------
-export const PLAYER_COLORS = ['#ffd23f','#5fd38a','#ff8ab8','#7cc4ff','#c59bff','#ffb36b','#7ee2d0','#e0e0e0','#ff9a9d'];
-export interface RoomSettings { startingChips: number; turnSecs: 20|30|45|60; secretBets: { on: boolean; amount: number } }
-export interface HouseLimits { min: number; max: number; rules?: unknown } // rules: BJRules | BacRules | {} per game
-export interface LastPick { game: GameId; target?: number; farthest?: boolean }
-export interface Confirm { game: GameId; deadlineMs: number; bb?: number; min?: number; max?: number } // 10s Keep/Change step
 
 // ---------- Blackjack: the player who picks it is the bank ----------
 export type BJAction = 'hit' | 'stand' | 'double' | 'split' | 'surrender';
@@ -224,6 +217,21 @@ export const CRAPS_HELP: { key: string; name: string; text: string }[] = [
   { key: 'props', name: 'One-roll bets', text: 'Any 7 4:1. Any Craps (2, 3, 12) 7:1. Yo (11) 15:1. Horn (2, 3, 11, 12): 2 or 12 pays 27:4, 3 or 11 pays 3:1.' },
 ];
 
+// ---------- Party room: settings, dealer limits, seat colours ----------
+/** Seat colour = PLAYER_COLORS[seat]: 9 colours for 9 seats. */
+export const PLAYER_COLORS = ['#ffd23f', '#5fd38a', '#ff8ab8', '#7cc4ff', '#c59bff', '#ffb36b', '#7ee2d0', '#e0e0e0', '#ff9a9d'];
+export const TURN_SECS = [20, 30, 45, 60] as const;
+export type TurnSecs = typeof TURN_SECS[number];
+export const EXTENSIONS_PER_NIGHT = 5;
+export const ROOM_NAME_MAX = 24;
+export interface RoomSettings { startingChips: number; turnSecs: TurnSecs; secretBets: { on: boolean; amount: number } }
+/** rules: BJRules | BacRules | {} per game. botHouse: practice only, a bot is the bank/house. */
+export interface HouseLimits { min: number; max: number; rules?: unknown; botHouse?: boolean }
+export type HouseGameId = 'blackjack' | 'baccarat' | 'craps';
+export interface LastPick { game: GameId; target?: number; farthest?: boolean }
+/** The dealer's 10s Keep/Change step before a deal. */
+export interface Confirm { game: GameId; deadlineMs: number; bb?: number; min?: number; max?: number }
+
 export interface TableView {
   code: string;
   you: string;
@@ -260,43 +268,68 @@ export interface TableView {
   winners: { id: string; amount: number; handName?: string }[];
   log: string[];
   chat: ChatMsg[];
+  events: RoundEvent[];          // this street / phase, in order
+  lastResult: LastResult | null; // the previous round; null only before the first one ends
   bj: BJView | null;
   bac: BacView | null;
   craps: CrapsView | null;
   roomName: string;
   settings: RoomSettings;
-  limits: { bb: number; house: Partial<Record<'blackjack' | 'baccarat' | 'craps', HouseLimits>> };
+  limits: { bb: number; house: Partial<Record<HouseGameId, HouseLimits>> };
   lastPick: LastPick | null;
   confirm: Confirm | null;
-  canExtend: boolean;
+  canExtend: boolean; // you can buy +30s right now
 }
 
-export interface ChatMsg { id: number; from: string; name: string; text?: string; emote?: string }
+// ---------- Round feed, last result, reactions (shared by every game) ----------
 
-export type EmoteAnim = 'pop' | 'shake' | 'spin' | 'flop' | 'rain';
-export const EMOTES: { id: string; e: string; label: string; anim: EmoteAnim }[] = [
-  { id: 'clown', e: '🤡', label: 'Clown', anim: 'pop' },
-  { id: 'fish', e: '🐟', label: 'Fish', anim: 'flop' },
-  { id: 'salty', e: '🧂', label: 'Salty', anim: 'shake' },
-  { id: 'money', e: '💸', label: 'Make it rain', anim: 'rain' },
-  { id: 'cry', e: '😭', label: 'Crying', anim: 'shake' },
-  { id: 'think', e: '🤔', label: 'Hmm…', anim: 'flop' },
-  { id: 'sleep', e: '😴', label: 'Hurry up', anim: 'pop' },
-  { id: 'skull', e: '💀', label: "I'm dead", anim: 'spin' },
-  { id: 'pray', e: '🙏', label: 'Please river', anim: 'pop' },
-  { id: 'chicken', e: '🐔', label: 'Chicken', anim: 'flop' },
-  { id: 'nuts', e: '🥜', label: 'The nuts', anim: 'spin' },
-  { id: 'fire', e: '🔥', label: 'On fire', anim: 'rain' },
+/** One step in the "This round" feed. Poker uses post..allin; house games add the rest. */
+export type RoundEventKind =
+  | 'post' | 'check' | 'bet' | 'call' | 'raise' | 'fold' | 'allin'
+  | 'takedown' | 'hit' | 'stand' | 'double' | 'split' | 'surrender' | 'insure'
+  | 'squeeze' | 'reveal' | 'draw' | 'roll' | 'bust' | 'blackjack' | 'done';
+/** `note` is short free text the game wants shown with the line, e.g. a dice total or a bet spot. */
+export interface RoundEvent { who: string; kind: RoundEventKind; amount?: number; note?: string }
+
+export interface LastResultWinner { id: string; amount: number; handName?: string; cards?: Card[] }
+/** The previous round, kept until the next one ends. nets include the house in house games. */
+export interface LastResult {
+  handNo: number;
+  game: GameId;
+  winners: LastResultWinner[];
+  nets: Record<string, number>;
+  big: string[];      // ids that get the full-screen Big win
+  foldWin?: boolean;  // poker: everyone else folded (no hand name or cards)
+}
+
+export type ReactKind = 'bluff' | 'lucky' | 'nit' | 'tilt' | 'fish' | 'cry' | 'shipit' | 'ggez';
+/** The 8 trash-talk reactions, in the order of the 4x2 grid. */
+export const REACTIONS: { kind: ReactKind; label: string }[] = [
+  { kind: 'bluff', label: 'BLUFF?' },
+  { kind: 'lucky', label: 'LUCKY' },
+  { kind: 'nit', label: 'NIT' },
+  { kind: 'tilt', label: 'TILT' },
+  { kind: 'fish', label: 'FISH' },
+  { kind: 'cry', label: 'CRY' },
+  { kind: 'shipit', label: 'SHIP IT' },
+  { kind: 'ggez', label: 'GG EZ' },
 ];
-export const QUICK_CHAT = ['Nice hand', 'gg', 'Ship it', 'Lucky river', 'All in?', 'Hurry up', 'Fold already', 'Brb'];
-export const CHAT_MAX = 200;
+export const isReactKind = (k: unknown): k is ReactKind => REACTIONS.some(r => r.kind === k);
+
+/** A chat line: text from a player, a reaction, or a system line (from = '') at the end of each round. */
+export interface ChatMsg { id: number; from: string; name: string; text?: string; reaction?: ReactKind; system?: boolean }
+
+export const QUICK_CHAT = ['Nice hand', 'Hurry up', 'All in?', 'GG'];
+export const CHAT_MAX = 120;
+
+/** A secret bet someone just hit (the live set itself is never sent). Filled in by Secret bets. */
+export interface SecretHit { id: string; name: string; hitter: string; amount: number; payers: string[] }
 
 export type ClientMsg =
-  | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number; weekday?: string }
-  | { t: 'rename'; name: string }
-  | { t: 'settings'; startingChips?: number; turnSecs?: number; bb?: number; secretBets?: { on: boolean; amount: number } }
-  | { t: 'limits'; keep: true }
-  | { t: 'limits'; keep: false; bb?: number; min?: number; max?: number }
+  | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number; weekday?: string } // any bots = practice with 4
+  | { t: 'rename'; name: string }   // host only
+  | { t: 'settings'; startingChips?: number; turnSecs?: number; bb?: number; secretBets?: { on: boolean; amount: number } } // host only
+  | { t: 'limits'; keep: true } | { t: 'limits'; keep: false; bb?: number; min?: number; max?: number } // the dealer, during confirm
   | { t: 'extend' }
   | { t: 'join'; code: string; name: string; token?: string }
   | { t: 'start' }
@@ -314,14 +347,19 @@ export type ClientMsg =
   | { t: 'craps_bet'; key: CrapsKey; amount: number }
   | { t: 'craps_remove'; key: CrapsKey }
   | { t: 'craps_roll' }
-  | { t: 'chat'; text?: string; emote?: string }
+  | { t: 'chat'; text: string }
+  | { t: 'react'; kind: ReactKind }
+  | { t: 'end_night' }  // host only
+  | { t: 'play_again' } // host only
   | { t: 'leave' };
 
 export type ServerMsg =
   | { t: 'joined'; code: string; token: string }
   | { t: 'state'; state: TableView }
   | { t: 'error'; message: string; fatal?: boolean }
-  | { t: 'left' };
+  | { t: 'left' }
+  | { t: 'reaction'; from: string; kind: ReactKind; at: number }
+  | { t: 'secret'; hit: SecretHit };
 
 /** Chips as dollars and cents, always two decimals, so 10, 9.80 and 1 read as 10.00, 9.80 and 1.00. */
 export function fmt(cents: number): string {
