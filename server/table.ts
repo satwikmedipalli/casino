@@ -20,7 +20,7 @@ const PENDING_MS = 30_000;
 const CHAT_KEEP = 50;
 const CHAT_GAP_MS = 500;
 const REACT_MS = 1_200;
-const BJ_STEP_MS = 30_000; // betting and insurance, everyone at once
+const BJ_STEP_MS = 30_000; // every blackjack wait: betting, insurance and each player's turn
 const BJ_DRAW_MS = 900;    // the bank turns its cards over one at a time
 const BJ_DONE_MS = 7_000;
 
@@ -342,7 +342,7 @@ export class Room {
     this.beginChoosing(first);
   }
 
-  choose(by: string, game: GameId, target?: number, farthest?: boolean, limits?: { min: number; max: number; rules?: Partial<BJRules> },
+  choose(by: string, game: GameId, target?: number, farthest?: boolean, limits?: { min: number; max: number; rules?: Partial<BJRules>; botHouse?: boolean },
     bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean },
     craps?: { min: number; max: number; botHouse?: boolean }) {
     if (this.phase !== 'choosing') throw new GameError('Not choosing right now');
@@ -598,13 +598,21 @@ export class Room {
 
   // ---------- blackjack: the player who picked it is the bank ----------
 
-  private startBlackjack(bankerId: string, limits?: { min: number; max: number; rules?: Partial<BJRules> }) {
-    const banker = this.player(bankerId)!;
+  private startBlackjack(by: string, limits?: { min: number; max: number; rules?: Partial<BJRules>; botHouse?: boolean }) {
     const min = Math.floor(Number(limits?.min));
     const max = Math.floor(Number(limits?.max));
     if (!Number.isFinite(min) || !Number.isFinite(max) || min < 1 || max < min) {
       throw new GameError('Set a min bet, and a max bet at least as big');
     }
+    // Practice: you can sit as a player and let a bot be the bank (same top-up rule as houseSetup).
+    let banker = this.player(by)!;
+    if (this.practice && limits?.botHouse) {
+      const bot = this.players.find(p => p.bot && !p.leaving);
+      if (!bot) throw new GameError('No bot to be the bank');
+      if (bot.chips < max) bot.chips = Math.max(this.startingChips, max * 10);
+      banker = bot;
+    }
+    const bankerId = banker.id;
     if (max > banker.chips) throw new GameError(`As the bank you need at least the max bet (${fmt(max)})`);
     const left = [...this.players.filter(p => p.seat > banker.seat), ...this.players.filter(p => p.seat < banker.seat)];
     const order = left.filter(p => !p.leaving && p.chips >= min);
@@ -775,7 +783,7 @@ export class Room {
     const a = bj.active!;
     const y = bj.players[a.i];
     const p = this.player(y.id);
-    const ms = p?.connected && !p.leaving ? TURN_MS : AWAY_TURN_MS;
+    const ms = p?.connected && !p.leaving ? BJ_STEP_MS : AWAY_TURN_MS;
     this.timed(ms, () => { if (this.bj === bj && bj.active === a) this.bjAct(y.id, 'stand'); });
     if (p?.bot) {
       this.bjBots(() => {
@@ -1006,6 +1014,8 @@ export class Room {
       dealer: bj.dealer.map((c, i) => (i === 1 && !bj.holeShown ? null : c)),
       dealerTotal: shown.length ? total(shown).total : null,
       bankNet: bj.bankNet,
+      atStake: bj.players.reduce((t, y) => t + y.staked, 0),
+      botBank: !!this.player(bj.bankerId)?.bot,
       active: a ? { id: activeId!, hand: a.hand } : null,
       canDouble: can.double,
       canSplit: can.split,

@@ -114,6 +114,10 @@ export interface BJView {
   dealer: (Card | null)[];
   dealerTotal: number | null;
   bankNet?: number;
+  /** Everything the players have put in against the bank this round (bets, doubles, splits, sides, insurance). */
+  atStake: number;
+  /** Practice: a bot is the bank. */
+  botBank: boolean;
   active: { id: string; hand: number } | null;
   canDouble: boolean;
   canSplit: boolean;
@@ -280,7 +284,7 @@ export type ClientMsg =
   | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number }
   | { t: 'join'; code: string; name: string; token?: string }
   | { t: 'start' }
-  | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number; rules?: Partial<BJRules> }; bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean }; craps?: { min: number; max: number; botHouse?: boolean } }
+  | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number; rules?: Partial<BJRules>; botHouse?: boolean }; bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean }; craps?: { min: number; max: number; botHouse?: boolean } }
   | { t: 'act'; action: Action; amount?: number }
   | { t: 'discard'; cards: Card[] }
   | { t: 'arrange'; cards: Card[] }
