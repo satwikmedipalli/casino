@@ -11,7 +11,7 @@ import { SettingsSheet } from '../../phone/screens/SettingsSheet';
 import { SittingOutNote } from '../../phone/screens/SittingOutNote';
 import { HostControls } from '../../phone/screens/HostControls';
 import { SecretBanner } from '../../phone/components/SecretBanner';
-import { useBlackjackSounds } from '../../phone/screens/Blackjack';
+import { useBlackjackSounds } from '../../common/blackjack';
 import { useBaccaratSounds } from '../../phone/screens/Baccarat';
 import { useCrapsSounds } from '../../phone/screens/Craps';
 import { ReactionLayer } from '../../TableTalk';

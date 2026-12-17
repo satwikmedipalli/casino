@@ -1,18 +1,26 @@
-/* Blackjack party layout (SPEC 4.6). Built from the Arcade blocks; only layout lives here. */
-/* The swirl behind is the Blackjack green: the shell and its center column stay see-through and scroll. */
+/* Blackjack party layout (SPEC 4.6), phone. Built from the Arcade blocks; only layout lives here.
+   Three rows: header + banner (fixed), the table and your spot (the only scroller), the action bar (pinned). */
 .screen.l-shell.bjp-shell { background: transparent; }
-.bjp-shell > .l-center { overflow-y: auto; }
+.bjp-shell > .l-center { overflow: hidden; }
 .bjp-screen {
   box-sizing: border-box;
   width: 100%;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
   max-width: 640px;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
   margin: 0 auto;
-  padding: 4px 12px calc(16px + env(safe-area-inset-bottom));
-  min-height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.bjp-screen > .house-top { display: flex; flex-direction: column; gap: 8px; padding: 4px 12px 8px; min-width: 0; }
+.bjp-screen > .house-scroll {
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 10px; padding: 2px 12px 12px;
+}
+.bjp-screen > .house-actions {
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: var(--inset); box-shadow: 0 -3px 0 var(--ink);
 }
 .bjp-screen .px-header { padding: 8px 0; gap: 6px; }
 .bjp-screen .px-header-text { min-width: 0; }
@@ -29,10 +37,10 @@
 .px-inset.bjp-bank { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; }
 .px-inset.bjp-bank--me { box-shadow: var(--ring), 0 0 0 6px var(--yellow); }
 .bjp-bank-who { position: relative; display: flex; align-items: center; gap: 10px; min-height: 24px; }
-.bjp-bank-name { font-size: 11px; color: var(--text); }
+.bjp-bank-name { font-size: 14px; color: var(--text); }
 .bjp-tag {
   font-family: var(--font-pixel);
-  font-size: 10px;
+  font-size: 14px;
   color: var(--ink);
   background: var(--muted);
   border-radius: 3px;
@@ -71,7 +79,7 @@
 .bjp-friend-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .bjp-friend-name {
   font-family: var(--font-pixel);
-  font-size: 10px;
+  font-size: 14px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -84,7 +92,7 @@
 .bjp-friend-money { font-size: 20px; line-height: 1; color: var(--muted); }
 .bjp-status {
   font-family: var(--font-pixel);
-  font-size: 10px;
+  font-size: 14px;
   padding: 2px 5px;
   border-radius: 3px;
   background: var(--inset);
@@ -107,7 +115,7 @@
 .bjp-you-hand { display: flex; align-items: center; gap: 10px; }
 .bjp-you-cards { display: flex; align-items: center; padding: 4px 6px; }
 .bjp-you-money { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; font-size: 22px; }
-.bjp-result { font-family: var(--font-pixel); font-size: 11px; color: var(--muted); }
+.bjp-result { font-family: var(--font-pixel); font-size: 14px; color: var(--muted); }
 .bjp-result--blackjack, .bjp-result--win { color: var(--green-win); }
 .bjp-result--lose, .bjp-result--bust { color: var(--red-loss); }
 .bjp-side-chips { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
@@ -132,7 +140,7 @@
   color: var(--muted);
   box-shadow: var(--ring);
   font-family: var(--font-pixel);
-  font-size: 10px;
+  font-size: 14px;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -142,7 +150,7 @@
 
 /* ---------- actions ---------- */
 .bjp-actions { display: flex; flex-direction: column; gap: 10px; }
-.bjp-links { display: flex; justify-content: center; gap: 24px; margin-top: -6px; }
+.bjp-links { display: flex; justify-content: center; gap: 24px; margin: -4px 0 -8px; }
 .bjp-link {
   min-height: var(--touch);
   min-width: var(--touch);
@@ -151,22 +159,24 @@
   background: none;
   color: var(--text);
   font-family: var(--font-pixel);
-  font-size: 11px;
+  font-size: 14px;
   text-decoration: underline;
   text-underline-offset: 4px;
   cursor: pointer;
 }
 .bjp-link:disabled { color: var(--muted); opacity: 1; text-decoration: line-through; cursor: default; }
 .bjp-link:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
-.bjp-chip-row { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.bjp-chip-row { display: flex; justify-content: center; gap: 10px; }
 .bjp-chip-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  min-width: 56px;
-  min-height: 56px;
-  padding: 6px 4px;
+  flex: 1 1 0;
+  max-width: 88px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px;
   border: 0;
   border-radius: var(--radius);
   background: var(--inset);
@@ -190,6 +200,5 @@
 .bjp-last { display: flex; flex-direction: column; gap: 4px; padding: 0 2px; }
 .bjp-last-line { font-size: 20px; }
 
-@media (min-width: 900px) {
-  .bjp-screen { max-width: 760px; }
-}
+/* Side bets (while betting): in the scrolling area, above the feed. */
+.px-inset.bjp-sides { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; }
