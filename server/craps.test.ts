@@ -140,3 +140,51 @@ test('craps: Big win when a player\'s round net is at least 10x the table min', 
   assert.ok(!room.lastResult!.big.includes(a.id));
   room.dispose();
 });
+
+test('craps: prototype names are refused for bets and take-downs, and never touch chips', () => {
+  const { room, a, c } = table('CT7');
+  room.crapsBet(a.id, 'pass', 10);
+  for (const key of ['__proto__', 'constructor', 'toString', 'hasOwnProperty', 'valueOf']) {
+    assert.throws(() => room.crapsBet(a.id, key, 10), /Unknown bet/, `bet ${key}`);
+    assert.throws(() => room.crapsRemove(a.id, key), /Unknown bet/, `take down ${key}`);
+    assert.throws(() => room.crapsBet(a.id, key as any, '10' as any), /Unknown bet/);
+  }
+  assert.equal(typeof a.chips, 'number');
+  assert.equal(a.chips, 990);
+  const y = c.seats.find(z => z.id === a.id)!;
+  assert.deepEqual(Object.keys(y.bets), ['pass']);
+  assert.equal(Object.getPrototypeOf(y.bets), Object.prototype, 'the prototype was not replaced');
+  room.crapsRemove(a.id, 'pass');
+  assert.equal(a.chips, 1000, 'real keys still work');
+  room.dispose();
+});
+
+test('craps: a moved come / don\'t come bet can still be named for a take-down', () => {
+  const { room, a, b, c } = table('CT8');
+  c.rig = [[2, 2], [3, 3]];
+  room.crapsBet(a.id, 'pass', 10);
+  room.crapsRoll(a.id); room.runTimer();
+  room.crapsBet(b.id, 'dontcome', 10);
+  room.crapsRoll(a.id); room.runTimer();
+  assert.equal(c.seats.find(y => y.id === b.id)!.bets.dc6, 10);
+  room.crapsRemove(b.id, 'dc6');
+  assert.equal(b.chips, 1000);
+  room.dispose();
+});
+
+test('craps: bets and take-downs are rate limited per player', () => {
+  const { room, a, b } = table('CT9', 100_000);
+  const realNow = Date.now;
+  let t = realNow();
+  Date.now = () => t;
+  try {
+    for (let i = 0; i < 8; i++) room.crapsBet(a.id, 'field', 10);
+    assert.throws(() => room.crapsBet(a.id, 'field', 10), /one chip at a time/);
+    assert.throws(() => room.crapsRemove(a.id, 'field'), /one chip at a time/, 'take-downs count too');
+    room.crapsBet(b.id, 'field', 10); // another player isn't affected
+    t += 2_001;
+    room.crapsRemove(a.id, 'field');
+    assert.equal(a.chips, 100_000, 'the window moved on');
+  } finally { Date.now = realNow; }
+  room.dispose();
+});
