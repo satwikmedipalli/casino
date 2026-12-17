@@ -228,7 +228,7 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
       sub={<>{t.amHouse ? "You're the house" : `${who.full(c.bankerId)} is the house`} · <span className="px-num">{fmt(c.min)}–{fmt(c.max)}</span></>}
       banner={banner}
       tools={<>
-        <Button size="sm" color="panel" aria-expanded={help} onClick={() => setHelp(h => !h)}>How the bets work</Button>
+        <Button size="sm" color="panel" aria-expanded={help} aria-label="How the bets work" onClick={() => setHelp(h => !h)}>Rules</Button>
         <WebHostMenu s={s} send={send} onSettings={core.onSettings} />
         {!docked && <IconButton icon="chat" label="Chat" color="purple" badge={talk.unread} onClick={talk.toggle} />}
         <Button size="sm" color="panel" onClick={core.onLeave}>Leave</Button>
