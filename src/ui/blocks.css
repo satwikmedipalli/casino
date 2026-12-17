@@ -414,7 +414,9 @@ input.px-inset:focus-visible { box-shadow: var(--ring), 0 0 0 6px var(--yellow);
   font-family: var(--font-pixel);
   font-weight: 700;
   font-size: var(--fs-min);
-  letter-spacing: -0.04em;
+  font-weight: 400;
+  white-space: nowrap;
+  letter-spacing: -0.08em;
 }
 .px-extend-left { font-size: 16px; line-height: 1; margin-top: 4px; }
 .px-extend:active:not(:disabled) .px-extend-chip { transform: translateY(2px); }
