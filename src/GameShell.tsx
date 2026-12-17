@@ -9,6 +9,7 @@ import { Fireworks, MyCards, PendingControls, PokerActions, SplitCards, pendingT
 import { PartyRoom } from './screens/PartyRoom';
 import { Picker } from './screens/Picker';
 import { ChatButton, ChatPanel, SeatBubble, useChat } from './Chat';
+import { LayoutShell, useLayoutMode } from './ui/layout';
 import type { Poker } from './net';
 import { sfx } from './sound';
 import { hueOf, initials, shareTable } from './util';
@@ -40,7 +41,8 @@ export function GameShell({ poker }: { poker: Poker }) {
   const [toast, setToast] = useState<string | null>(null);
   const shownToast = poker.error ?? toast;
   const [chatOpen, setChatOpen] = useState(false);
-  const { fresh, unread } = useChat(s.chat, s.you, chatOpen);
+  const layout = useLayoutMode();
+  const { fresh, unread } = useChat(s.chat, s.you, chatOpen || layout === 'three');
   useEffect(() => {
     if (!shownToast) return;
     const t = setTimeout(() => { poker.clearError(); setToast(null); }, 2500);
@@ -236,7 +238,12 @@ export function GameShell({ poker }: { poker: Poker }) {
   const toastFn = (m: string) => setToast(m);
 
   return (
-    <div className={`screen ${chatOpen && size.wide ? 'chat-side' : ''}`}>
+    <LayoutShell
+      mode={layout} className={chatOpen && size.wide && layout === 'phone' ? 'chat-side' : ''}
+      talkOpen={chatOpen} onTalkClose={() => setChatOpen(false)}
+      sidebar={<TableSidebar s={s} />}
+      talk={as => <ChatPanel s={s} send={send} wide={as !== 'sheet' || size.wide} onClose={() => setChatOpen(false)} />}
+    >
       <header className="topbar">
         {s.practice
           ? <span className="pill gold">Practice</span>
@@ -389,8 +396,26 @@ export function GameShell({ poker }: { poker: Poker }) {
 
       {s.phase === 'lobby' && <PartyRoom s={s} send={send} toast={toastFn} />}
       {s.phase === 'choosing' && s.chooserId === s.you && <Picker s={s} send={send} />}
-      {chatOpen && <ChatPanel s={s} send={send} wide={size.wide} onClose={() => setChatOpen(false)} />}
       {shownToast && <div className="toast">{shownToast}</div>}
-    </div>
+    </LayoutShell>
+  );
+}
+
+/** Placeholder sidebar slot content (laptop only): game, code and players. Game screens replace it with their own. */
+function TableSidebar({ s }: { s: TableView }) {
+  return (
+    <>
+      <div className="sidebar-block">
+        <div className="sidebar-title">{gameName(s.game)}</div>
+        {!s.practice && <small>Table {s.code}</small>}
+      </div>
+      <ul className="sidebar-players">
+        {s.seats.map(x => (
+          <li key={x.id} className={x.id === s.toAct ? 'acting' : ''}>
+            <span>{x.id === s.you ? 'You' : x.name}</span><b>{fmt(x.chips)}</b>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
