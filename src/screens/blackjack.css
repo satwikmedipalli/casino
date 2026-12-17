@@ -3,6 +3,9 @@
 .screen.l-shell.bjp-shell { background: transparent; }
 .bjp-shell > .l-center { overflow-y: auto; }
 .bjp-screen {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -11,7 +14,9 @@
   padding: 4px 12px calc(16px + env(safe-area-inset-bottom));
   min-height: 100%;
 }
-.bjp-screen .px-header { padding: 8px 0; }
+.bjp-screen .px-header { padding: 8px 0; gap: 6px; }
+.bjp-screen .px-header-text { min-width: 0; }
+
 .bjp-muted { color: var(--muted); }
 .bjp-nowrap { white-space: nowrap; }
 .bjp-center { text-align: center; margin: 8px 0; }
@@ -99,13 +104,13 @@
 .bjp-you-head { display: flex; align-items: center; justify-content: space-between; }
 .bjp-you--turn .bjp-you-head .px-label { color: var(--yellow); }
 .bjp-countdown { color: var(--yellow); }
-.bjp-you-hand { display: flex; align-items: center; gap: 12px; }
+.bjp-you-hand { display: flex; align-items: center; gap: 10px; }
 .bjp-you-cards { display: flex; align-items: center; padding: 4px 6px; }
 .bjp-you-money { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; font-size: 22px; }
 .bjp-result { font-family: var(--font-pixel); font-size: 11px; color: var(--muted); }
 .bjp-result--blackjack, .bjp-result--win { color: var(--green-win); }
 .bjp-result--lose, .bjp-result--bust { color: var(--red-loss); }
-.bjp-side-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bjp-side-chips { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
 .bjp-side-chip {
   display: inline-flex;
   align-items: center;
@@ -114,7 +119,8 @@
   border-radius: 999px;
   background: var(--inset);
   box-shadow: 0 0 0 2px var(--ink);
-  font-size: 18px;
+  font-size: 17px;
+  white-space: nowrap;
 }
 .bjp-tabs { display: flex; gap: 6px; overflow-x: auto; }
 .bjp-tab {
@@ -187,3 +193,4 @@
 @media (min-width: 900px) {
   .bjp-screen { max-width: 760px; }
 }
+.bjp-settings { align-self: center; }

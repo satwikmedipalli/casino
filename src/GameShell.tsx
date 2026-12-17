@@ -244,7 +244,7 @@ export function GameShell({ poker }: { poker: Poker }) {
   // Blackjack: its own party layout (SPEC 4.6) instead of the oval table.
   if (s.bj) {
     // receivedAt is performance.now(); the shared Timer counts in Date.now().
-    const deadline = s.turnMsLeft != null ? Date.now() - (performance.now() - poker.receivedAt) + s.turnMsLeft : undefined;
+    const deadline = s.turnMsLeft != null ? Date.now() - (performance.now() - poker.receivedAt) + Math.min(s.turnMsLeft, s.turnMsTotal) - 1 : undefined;
     return (
       <Swirl game="bj">
         <LayoutShell

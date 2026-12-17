@@ -185,6 +185,11 @@ function YourSpot({ s, bj, y, deadline }: { s: TableView; bj: BJView; y: BJSeatV
             {h.cards.map((c, i) => <CardView key={`${i}-${c}`} card={c} width={56} ring style={{ marginLeft: i ? -12 : 0 }} />)}
           </div>
           <span className={`bjp-total-badge big ${h.total > 21 ? 'bust' : ''}`}>{h.total > 21 ? `bust ${h.total}` : totalLabel(h)}</span>
+          {sides.length > 0 && (
+            <div className="bjp-side-chips">
+              {sides.map(x => <span key={x.key} className={`bjp-side-chip ${x.cls}`}><Chip cents={x.cents} size={12} /><span className="px-num">{x.text}</span></span>)}
+            </div>
+          )}
         </div>
       )}
       <div className="bjp-you-money">
@@ -193,11 +198,6 @@ function YourSpot({ s, bj, y, deadline }: { s: TableView; bj: BJView; y: BJSeatV
         {h?.result && <span className={`bjp-result bjp-result--${h.result}`}>{RESULT[h.result]}</span>}
         {bj.step === 'done' && y.net !== undefined && <span className={`px-num bjp-big-num ${fmtNet(y.net).cls}`}>{fmtNet(y.net).text}</span>}
       </div>
-      {sides.length > 0 && (
-        <div className="bjp-side-chips">
-          {sides.map(x => <span key={x.key} className={`bjp-side-chip ${x.cls}`}><Chip cents={x.cents} size={14} /><span className="px-num">{x.text}</span></span>)}
-        </div>
-      )}
     </Panel>
   );
 }
@@ -342,6 +342,8 @@ export function BlackjackScreen({ s, bj, send, talk, deadline, docked, onSetting
   /** Laptop: Table talk is a docked column, so no Chat button. */
   docked?: boolean; onSettings?: () => void; onLeave: () => void;
 }) {
+  // Phones keep the header for the title and the round buttons; Settings moves under the results.
+  const wide = typeof window !== 'undefined' && window.innerWidth >= 900;
   const seatOf = (id: string) => Math.max(0, s.seats.findIndex(x => x.id === id));
   const nameOf = (id: string) => s.seats.find(x => x.id === id)?.name ?? '?';
   const me = s.seats.find(x => x.id === s.you);
@@ -381,7 +383,7 @@ export function BlackjackScreen({ s, bj, send, talk, deadline, docked, onSetting
   const header = (
     <GameHeader title="Blackjack" subtitle={<>{variant} · <span className="bjp-nowrap">{fmt(bj.min)}–{fmt(bj.max)}</span></>}
       onChat={docked ? undefined : talk.toggle} unread={talk.unread} onReact={() => talk.setOpen(true)}>
-      {onSettings && <Button color="panel" size="sm" onClick={onSettings}>Settings</Button>}
+      {onSettings && wide && <Button color="panel" size="sm" onClick={onSettings}>Settings</Button>}
       <IconButton icon="close" label="Leave table" onClick={onLeave} />
     </GameHeader>
   );
@@ -434,7 +436,10 @@ export function BlackjackScreen({ s, bj, send, talk, deadline, docked, onSetting
         table={table}
         mine={<div className="bjp-mine">{mine}</div>}
         feed={<Feed s={s} bj={bj} talk={talk} nameOf={nameOf} seatOf={seatOf} />}
-        results={<LastRound s={s} nameOf={nameOf} />}
+        results={<>
+          <LastRound s={s} nameOf={nameOf} />
+          {onSettings && !wide && <button type="button" className="bjp-link bjp-settings" onClick={onSettings}>Table settings</button>}
+        </>}
       />
   );
 }
