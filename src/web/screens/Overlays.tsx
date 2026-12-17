@@ -21,7 +21,7 @@ import { SittingOutNote } from '../../phone/screens/SittingOutNote';
 import { SecretBanner } from '../../phone/components/SecretBanner';
 import { useBlackjackSounds } from '../../common/blackjack';
 import { useBaccaratSounds } from '../../common/baccarat';
-import { useCrapsSounds } from '../../phone/screens/Craps';
+import { useCrapsSounds } from '../../common/craps';
 import { ReactionLayer } from '../../TableTalk';
 import '../../phone/styles/win.css';
 import '../overlays.css';
