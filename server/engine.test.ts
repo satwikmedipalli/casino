@@ -325,7 +325,7 @@ test('practice: bots play 200 hands of every game without losing or creating chi
   room.dispose();
 });
 
-test('table chat: trims, caps length and history, rate limits, checks emotes', t => {
+test('table chat: trims, caps length at 120 and history, rate limits, reactions are separate', t => {
   const room = new Room('CHAT', 1000, 20, () => {});
   t.after(() => room.dispose());
   const a = room.addPlayer('Satwik');
@@ -337,11 +337,11 @@ test('table chat: trims, caps length and history, rate limits, checks emotes', t
   assert.throws(() => room.sendChat(a.id, 'too fast'), /Slow down/);
   clock += 600;
   room.sendChat(a.id, 'x'.repeat(300));
-  assert.equal(room.chat.at(-1)!.text!.length, 200);
+  assert.equal(room.chat.at(-1)!.text!.length, 120);
   clock += 600;
-  assert.throws(() => room.sendChat(a.id, undefined, 'bogus'), /Unknown emote/);
-  room.sendChat(a.id, undefined, 'clown');
-  assert.equal(room.chat.at(-1)!.emote, 'clown');
+  assert.throws(() => room.react(a.id, 'clown' as any), /Unknown reaction/);
+  room.react(a.id, 'ggez');
+  assert.equal(room.chat.at(-1)!.reaction, 'ggez');
   clock += 600;
   room.sendChat(a.id, '   ');
   assert.equal(room.chat.length, 3, 'blank messages are dropped');
