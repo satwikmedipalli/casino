@@ -1,4 +1,7 @@
 /* Blackjack party layout (SPEC 4.6). Built from the Arcade blocks; only layout lives here. */
+/* The swirl behind is the Blackjack green: the shell and its center column stay see-through and scroll. */
+.screen.l-shell.bjp-shell { background: transparent; }
+.bjp-shell > .l-center { overflow-y: auto; }
 .bjp-screen {
   display: flex;
   flex-direction: column;

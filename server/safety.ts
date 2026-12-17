@@ -4,55 +4,75 @@
  * Blocked text is never stored, logged or broadcast (the caller just throws).
  */
 
-const LEET: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b', '@': 'a', '$': 's', '!': 'i', '|': 'i', '+': 't' };
+const LOOKALIKE: Record<string, string> = {
+  'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'х': 'x', 'у': 'y', 'і': 'i',
+  'α': 'a', 'ε': 'e', 'ο': 'o', 'ρ': 'p', 'æ': 'ae', 'ø': 'o',
+};
+const LEET: Record<string, string> = { '0': 'o', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b', '@': 'a', '$': 's', '+': 't' };
+const AMBIG = new Set(['1', '|', '!']); // read as i or as l
 
-/** Lowercase, undo leetspeak, drop accents, and collapse repeated letters. Keeps word gaps as single spaces. */
-function normalize(text: string, joined: boolean): string {
-  let t = text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  t = [...t].map(c => LEET[c] ?? c).join('');
-  // separators between letters ("p.e.d.o") are removed in the joined form; otherwise they become spaces
-  t = joined ? t.replace(/[^a-z]/g, '') : t.replace(/[^a-z]+/g, ' ').trim();
-  return t.replace(/(.)\1{2,}/g, '$1$1');
+/** Lowercase, drop accents, map lookalike letters. Digits and symbols are kept. */
+function plain(text: string): string {
+  const t = text.toLowerCase().replace(/[æø]/g, c => LOOKALIKE[c]);
+  return t.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x00-\x7f]/g, c => LOOKALIKE[c] ?? c);
 }
 
-// Terms that are blocked on their own (matched on the joined, separator-free text so "p e d o" is caught).
-const TERMS = [
-  'pedophil', 'paedophil', 'pedofil', 'paedofil', 'pedoph', 'paedoph', 'pedo',
-  'childporn', 'kidporn', 'childsex', 'kidsex', 'childrape', 'kidrape', 'childabuse', 'childmolest', 'molestchild', 'molestkid',
-  'childtraffick', 'kidtraffick', 'traffickchild', 'traffickkid', 'traffickingchild', 'traffickingkid', 'traffickingofchild',
-  'sextraffickchild', 'childsextraffick', 'humantraffickchild', 'childprostitut', 'kidprostitut',
-  'cheesepizza', 'underagesex', 'sexwithminor', 'sexwithchild', 'sexwithkid', 'minorattracted', 'mapagenda',
-  'groomchild', 'groomkid', 'groomingchild', 'groomingkid', 'lolicon', 'shotacon', 'csam',
+/** Spaced lowercase words, with leetspeak undone; `amb` is what 1 | ! become (i or l). */
+function spaced(p: string, amb: 'i' | 'l'): string {
+  const t = [...p].map(c => AMBIG.has(c) ? amb : LEET[c] ?? c).join('');
+  return t.replace(/[^a-z]+/g, ' ').trim().replace(/(.)\1{2,}/g, '$1$1');
+}
+
+// A "kid word": a child, a minor, or an age under 18 (digits and spelled ages are turned into "agekid" first).
+const K = '(?:(?:little|young) (?:girls?|boys?)|underage(?: (?:girls?|boys?))?|child|childs|children|kid|kids|kidz|kiddo|kiddos|kiddie|kiddy|minors?|teens?|babies|baby|toddlers?|infants?|preteens?|schoolgirls?|schoolboys?|agekid)';
+const SEX = '(?:sex(?:es|ual|ually)?|porn\\w*|nude\\w*|naked)';
+const ART = '(?:(?:a|an|the|my|some|these|those|that) )*';
+const TRAFFIC = '(?:traffick\\w*|molest\\w*|prostitut\\w*)';
+const ACTIVE = '(?:rap(?:e|es|ed|ing)|molest\\w*|groom(?:s|ed|ing)?|traffick\\w*|prostitut\\w*|fuck\\w*)';
+const PASSIVE = '(?:raped|molested|trafficked|groomed|prostituted)';
+
+const PATTERNS: RegExp[] = [
+  /\bcsam\b|\blolicon\b|\bshotacon\b|\bloli\b/,
+  new RegExp(`\\b(?:child|kid)s?porn`),                                                                   // childporn, kidporn
+  new RegExp(`\\b${K} (?:(?:and|a|for|of|with) )?${SEX}\\b`),                                              // child porn, kid nudes, 15yo and sex
+  new RegExp(`\\b(?:nude\\w*|naked)(?: (?:pics?|of|with|and|a|an|the|my))* ${K}\\b`),                     // nude kids, nudes of a 13 yo
+  new RegExp(`\\b(?:sex\\w*|porn\\w*)(?: (?:pics?|videos?|and|a|an|the|my))* (?:of|with|involving) ${ART}${K}\\b`), // sex pics of a 12 year old
+  new RegExp(`\\bsexy agekid|\\bagekid sexy\\b`),                                                          // sexy 12yo
+  new RegExp(`\\b${ACTIVE} ${ART}${K}\\b`),                                                                // molested a child, fucking kids
+  new RegExp(`\\b${K} (?:(?:is|are|were|was|being|get|got|been|be) )${PASSIVE}\\b`),                      // kids were raped
+  new RegExp(`\\b${K} (?:(?:of|and|in) )?${TRAFFIC}\\b|\\b${TRAFFIC} (?:(?:of|in|the|a|these) )*${K}\\b`), // child trafficking
+  new RegExp(`\\b(?:child|childs|children|kid|kids|kidz) abuse\\b|\\b${K} rape\\b`),                                                          // child abuse, baby rape
+  new RegExp(`\\b(?:sell|sells|selling|sold|buy|buys|buying|bought) (?:(?:a|an|some|these|those) )*${K}(?: (?:for|to|online)\\b.*)?$`), // selling kids
+  new RegExp(`\\b${K} for sale\\b`),                                                                       // kids for sale
+  /\bunderage (?:girls?|boys?)\b/,
+  /\b(?:minor|child|kid)s? attracted\b/,
 ];
-// "pedo" is also the start of words like "pedometer" or "pedocal"; allow those on the joined form is impossible,
-// so "pedo" is checked on word boundaries instead of the joined text.
-const JOINED_TERMS = TERMS.filter(t => t !== 'pedo' && t !== 'pedoph' && t !== 'paedoph');
-const WORD_TERMS = /\b(pedo|pedos|paedo|paedos|pedophile|pedophiles|pedophilia|kiddie ?porn|kiddy ?porn|loli|lolis)\b/;
-
-const MINOR_WORD = /^(child|children|kid|kids|kiddo|kiddos|minor|minors|underage|toddler|toddlers|infant|infants|preteen|preteens|schoolgirl|schoolgirls|schoolboy|schoolboys|juvenile|juveniles)$/;
-const ABUSE_WORD = /^(rape|rapes|raped|raping|rapist|molest|molests|molested|molesting|molestation|molester|groom|grooms|groomed|grooming|groomer|traffick|trafficks|trafficked|trafficking|trafficker|traffickers|sexual|sexually|sex|porn|porno|nude|nudes|prostitute|prostitutes|prostitution|exploit|exploiting|exploitation|abuse|abused|abusing|abuser)$/;
-// "10 year old", "12yo", "15 yrs": an explicit age under 18 counts as a minor term. Checked on the raw text (digits are leetspeak later).
-const AGE = /\b(?:[0-9]|1[0-7]) ?-?(?:yo|y\.o\.?|yr|yrs|year|years)(?:[ -]?olds?)?\b/;
-
-const WINDOW = 6; // words between a minor term and an abuse term
+const PEDO_OK = /^(?:pedomet|pedolog|pedodont|pedocal|pedogen)/;
+const SPELLED = /\b(?:twelve|thirteen|fourteen|fifteen|sixteen|seventeen)[ -]?(?:years?[ -]?olds?|yo|yrs?)\b/g;
+const AGE = /\b(?:[0-9]|1[0-7]) ?-?(?:yo|y o|yr|yrs|year|years)(?: ?-?olds?)?\b/g;
+const EXEMPT = /\b(?:was|is|are|like) (?:child|kid)s? abuse\b/g; // "that river was child abuse lol"
 
 /** True when the message should be rejected. */
 export function isBlocked(text: string): boolean {
   if (!text) return false;
-  const spaced = normalize(text, false);
-  const joined = normalize(text, true);
-  if (JOINED_TERMS.some(t => joined.includes(t))) return true;
-  // "p e d o" or "p.e.d.o": runs of single letters are glued back into one word
-  const words: string[] = [];
-  let run = false;
-  for (const w of spaced.split(' ').filter(Boolean)) {
-    if (w.length === 1 && run) words[words.length - 1] += w;
-    else words.push(w);
-    run = w.length === 1;
+  const p = plain(text).replace(SPELLED, ' agekid ').replace(AGE, ' agekid ').replace(/\bunder age\b/g, 'underage').replace(/\bporn ?stars?\b/g, ' ');
+  for (const amb of ['i', 'l'] as const) {
+    // "p e d o" or "p.e.d.o": runs of single letters are glued back into one word
+    const words: string[] = [];
+    let run = false;
+    for (const w of spaced(p, amb).split(' ').filter(Boolean)) {
+      if (w.length === 1 && run) words[words.length - 1] += w; else words.push(w);
+      run = w.length === 1;
+    }
+    if (words.some(w => /^(?:pedo|paedo)/.test(w) && !PEDO_OK.test(w))) return true;
+    // "pe do", "pp e d o": a run of short fragments is glued and checked too
+    let frag = '';
+    for (const w of [...spaced(p, amb).split(' ').filter(Boolean), '']) {
+      if (w.length <= 2 && w) frag += w;
+      else { if (frag.length >= 3 && /pedo|paedo/.test(frag)) return true; frag = ''; }
+    }
+    const s = words.join(' ').replace(EXEMPT, ' ');
+    if (PATTERNS.some(r => r.test(s))) return true;
   }
-  if (WORD_TERMS.test(words.join(' '))) return true;
-  const minor: number[] = [], abuse: number[] = [];
-  words.forEach((w, i) => { if (MINOR_WORD.test(w)) minor.push(i); if (ABUSE_WORD.test(w)) abuse.push(i); });
-  if (AGE.test(text.toLowerCase()) && abuse.length) return true;
-  return minor.some(i => abuse.some(j => Math.abs(i - j) <= WINDOW));
+  return false;
 }

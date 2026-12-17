@@ -13,7 +13,6 @@ import { fmtNet } from '../ui/format';
 import { GameHeader } from '../ui/GameHeader';
 import { Inset, Panel } from '../ui/Panel';
 import { Segmented } from '../ui/Switch';
-import { Swirl } from '../ui/Swirl';
 import { TurnBanner } from '../ui/TurnBanner';
 import { HouseLayout } from './house/HouseLayout';
 import { chipSizes } from './house/chips';
@@ -338,8 +337,10 @@ function LastRound({ s, nameOf }: { s: TableView; nameOf: (id: string) => string
 // ---------- the screen ----------
 
 /** Blackjack with the party: the bank on top, friends in a row, your spot and actions, the round feed. */
-export function BlackjackScreen({ s, bj, send, talk, deadline, onLeave }: {
-  s: TableView; bj: BJView; send: (m: ClientMsg) => void; talk: Talk; deadline?: number; onLeave: () => void;
+export function BlackjackScreen({ s, bj, send, talk, deadline, docked, onSettings, onLeave }: {
+  s: TableView; bj: BJView; send: (m: ClientMsg) => void; talk: Talk; deadline?: number;
+  /** Laptop: Table talk is a docked column, so no Chat button. */
+  docked?: boolean; onSettings?: () => void; onLeave: () => void;
 }) {
   const seatOf = (id: string) => Math.max(0, s.seats.findIndex(x => x.id === id));
   const nameOf = (id: string) => s.seats.find(x => x.id === id)?.name ?? '?';
@@ -379,7 +380,8 @@ export function BlackjackScreen({ s, bj, send, talk, deadline, onLeave }: {
 
   const header = (
     <GameHeader title="Blackjack" subtitle={<>{variant} · <span className="bjp-nowrap">{fmt(bj.min)}–{fmt(bj.max)}</span></>}
-      onChat={talk.toggle} unread={talk.unread} onReact={() => talk.setOpen(true)}>
+      onChat={docked ? undefined : talk.toggle} unread={talk.unread} onReact={() => talk.setOpen(true)}>
+      {onSettings && <Button color="panel" size="sm" onClick={onSettings}>Settings</Button>}
       <IconButton icon="close" label="Leave table" onClick={onLeave} />
     </GameHeader>
   );
@@ -423,17 +425,16 @@ export function BlackjackScreen({ s, bj, send, talk, deadline, onLeave }: {
   }
 
   return (
-    <Swirl game="bj">
-      <HouseLayout
+    <HouseLayout
         className="bjp-screen"
         header={header}
         banner={<TurnBanner mine={myBet || myInsurance || myTurn} title={title} detail={detail}
-          deadline={timed ? deadline : undefined} total={timed ? s.turnMsTotal : undefined} />}
+          deadline={timed ? deadline : undefined} total={timed ? s.turnMsTotal : undefined}
+          onExtend={s.canExtend ? () => send({ t: 'extend' }) : undefined} extensionsLeft={me?.extensionsLeft ?? 0} />}
         table={table}
         mine={<div className="bjp-mine">{mine}</div>}
         feed={<Feed s={s} bj={bj} talk={talk} nameOf={nameOf} seatOf={seatOf} />}
         results={<LastRound s={s} nameOf={nameOf} />}
       />
-    </Swirl>
   );
 }
