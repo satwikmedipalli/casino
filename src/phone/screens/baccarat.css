@@ -1,38 +1,22 @@
 /* Baccarat party layout (SPEC 4.7). Colours only from tokens.css. */
 .bac-screen.px-swirl--fixed { z-index: 15; }
-/* Table talk docked in the shell's right column (same width as Craps leaves it). */
-@media (min-width: 900px) { .bac-screen--docked.px-swirl--fixed { right: 372px; } }
+/* Phone: header, banner, table (scrolls only below the bet spots), action bar pinned at the bottom. */
+.bac-screen.px-swirl--fixed > .px-swirl-content { overflow: hidden; }
 .bac-layout {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  height: 100%;
   max-width: 560px;
   margin: 0 auto;
-  padding: 0 12px calc(16px + env(safe-area-inset-bottom));
-  padding-top: env(safe-area-inset-top);
-  min-height: 100%;
+  padding: env(safe-area-inset-top) 12px calc(10px + env(safe-area-inset-bottom));
 }
-.bac-layout.wide {
-  display: grid;
-  grid-template-columns: minmax(0, 560px) minmax(0, 400px);
-  grid-template-areas: 'head head' 'main aside' 'bottom aside';
-  align-items: start;
-  justify-content: center;
-  align-content: start;
-  gap: 16px 24px;
-  max-width: none;
-  padding: 8px 24px 24px;
+.bac-main { min-height: 0; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 6px 4px 8px; }
+.bac-actions {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px; border-radius: var(--radius); background: var(--panel); box-shadow: var(--ring), var(--bevel);
 }
-.bac-layout.wide.chat {
-  grid-template-columns: minmax(0, 520px) minmax(0, 340px) 340px;
-  grid-template-areas: 'head head chat' 'main aside chat' 'bottom aside chat';
-}
-.bac-head { grid-area: head; }
-.bac-main { grid-area: main; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.bac-aside { grid-area: aside; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.bac-chat { grid-area: chat; position: sticky; top: 8px; height: calc(100dvh - 32px); }
-.bac-layout.wide .bac-bottom { grid-area: bottom; position: static; }
-
 /* ---------- status banner ---------- */
 .bac-status {
   padding: 10px 14px 14px;
@@ -43,7 +27,7 @@
 .bac-status.player { background: var(--blue); }
 .bac-status.banker { background: var(--red); }
 .bac-status.tie { background: var(--green-win); color: var(--ink); }
-.bac-status-sub { font-family: var(--font-pixel); font-size: 11px; text-transform: uppercase; }
+.bac-status-sub { font-family: var(--font-pixel); font-size: 14px; text-transform: uppercase; }
 .bac-status-main { font-family: var(--font-pixel); font-weight: 700; font-size: 18px; margin-top: 4px; }
 
 /* ---------- hands ---------- */
@@ -62,17 +46,6 @@
 .bac-hand.won { box-shadow: var(--ring), 0 0 0 6px var(--yellow); }
 .bac-hand.lost .bac-hand-cards { opacity: 0.45; } /* dim the cards, keep the text readable */
 .bac-hand-head { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0 4px; }
-.bac-side-tag {
-  font-family: var(--font-pixel);
-  font-weight: 700;
-  font-size: 12px;
-  text-transform: uppercase;
-  padding: 3px 8px 4px;
-  border-radius: 4px;
-  box-shadow: 0 0 0 2px var(--ink);
-}
-.bac-side-tag.player { background: var(--blue); }
-.bac-side-tag.banker { background: var(--red); }
 .bac-points { font-size: 44px; line-height: 0.9; color: var(--yellow); }
 .bac-hand.lost .bac-points { color: var(--muted); }
 .bac-hand-cards { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 80px; }
@@ -99,7 +72,7 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  min-height: 112px;
+  min-height: 84px;
   padding: 8px 4px 10px;
   border: 0;
   border-radius: var(--radius);
@@ -123,14 +96,15 @@
 .bac-spot .px-chiptag, .bac-side .px-chiptag { animation: bac-tag 0.3s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
 .px-chiptag.mine { box-shadow: 0 0 0 2px var(--yellow); }
 @keyframes bac-tag { from { transform: scale(0.3); opacity: 0; } }
-.bac-sides { display: flex; flex-wrap: wrap; gap: 6px; }
+.bac-sides { display: grid; gap: 6px; }
 .bac-side {
   display: flex;
   flex-direction: column;
   align-items: center;
-  flex: 1 1 30%;
+  justify-content: center;
+  min-width: 0;
   min-height: var(--touch);
-  padding: 4px 6px 6px;
+  padding: 4px 2px 5px;
   border: 0;
   border-radius: var(--radius);
   background: var(--inset);
@@ -142,19 +116,19 @@
 .bac-side.on { background: var(--purple); }
 .bac-side.hit { box-shadow: var(--ring), 0 0 0 4px var(--yellow); }
 .bac-side:disabled { cursor: default; opacity: 1; filter: none; }
-.bac-side-name { font-family: var(--font-pixel); font-size: 10px; text-transform: uppercase; }
+.bac-side-name { font-family: var(--font-pixel); font-size: 14px; text-transform: uppercase; text-align: center; line-height: 1.05; }
 .bac-side-pays { font-size: 18px; line-height: 1; color: var(--muted); }
 
 /* ---------- your controls ---------- */
 .bac-mine { display: flex; flex-direction: column; gap: 12px; }
 .bac-mine-row { display: flex; gap: 10px; align-items: stretch; }
-.bac-chips { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.bac-chips { display: flex; justify-content: space-between; gap: 4px; }
 .bac-chip-btn {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 2px;
-  min-width: 56px;
+  min-width: 0;
+  gap: 10px;
   min-height: var(--touch);
   padding: 6px 4px 4px;
   border: 0;
@@ -169,58 +143,6 @@
 .bac-chip-btn.on { color: var(--yellow); }
 .bac-note { font-size: 20px; text-align: center; }
 
-/* ---------- squeeze ---------- */
-.bac-squeeze { display: flex; flex-direction: column; gap: 12px; }
-.bac-sq-side { display: flex; flex-direction: column; gap: 8px; }
-.bac-sq-head { display: flex; align-items: center; justify-content: space-between; }
-.bac-sq-points { font-size: 44px; line-height: 0.9; color: var(--yellow); min-height: 40px; }
-.bac-sq-cards { display: flex; justify-content: center; gap: 16px; padding: 8px 0 4px; }
-.bac-sq-help { margin: 0; text-align: center; font-size: 20px; color: var(--muted); }
-.bac-peel {
-  position: relative;
-  flex: none;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  cursor: grab;
-  border-radius: var(--radius);
-}
-.bac-peel.dragging { cursor: grabbing; }
-.bac-peel.done { cursor: default; }
-.bac-peel:focus-visible { outline: 3px solid var(--yellow); outline-offset: 4px; }
-.bac-peel-under, .bac-peel-back { position: absolute; inset: 0; }
-.bac-peel-back { filter: drop-shadow(0 0 0 var(--ink)); }
-.bac-peel-flap { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
-.bac-peel-shadow { fill: var(--ink); opacity: 0.35; transform: translate(4px, 6px); }
-.bac-peel-crease { stroke: var(--ink); stroke-width: 1; opacity: 0.4; }
-.bac-peel-hint {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 22px;
-  height: 22px;
-  border-radius: 0 0 var(--radius) 0;
-  background: linear-gradient(135deg, transparent 50%, var(--card) 50%);
-  box-shadow: 2px 2px 0 var(--ink);
-  animation: bac-hint 1.6s ease-in-out infinite;
-  pointer-events: none;
-}
-@keyframes bac-hint { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); transform-origin: 100% 100%; } }
-.bac-sq-face { position: relative; width: 100%; height: 100%; }
-.bac-sq-face > .px-card { position: absolute; inset: 0; }
-.bac-sq-index {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  font-family: var(--font-num);
-  line-height: 0.85;
-  color: var(--ink);
-}
-.bac-sq-face.red .bac-sq-index { color: var(--card-rank-red); }
-.bac-sq-index.tl { left: 6%; top: 4%; }
-.bac-sq-index.br { right: 6%; bottom: 4%; }
-
 /* ---------- feed ---------- */
 .bac-feed-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 20px; }
 .bac-feed-list li { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -230,7 +152,7 @@
 /* ---------- bead road ---------- */
 .bac-road-head { display: flex; align-items: center; gap: 12px; }
 .bac-road-head .px-label { flex: 1; margin: 0; }
-.bac-road-count { font-family: var(--font-pixel); font-size: 12px; padding: 2px 6px 3px; border-radius: 4px; box-shadow: 0 0 0 2px var(--ink); }
+.bac-road-count { font-family: var(--font-pixel); font-size: 14px; padding: 2px 6px 3px; border-radius: 4px; box-shadow: 0 0 0 2px var(--ink); }
 .bac-road-count.P { background: var(--blue); }
 .bac-road-count.B { background: var(--red); }
 .bac-road-count.T { background: var(--green-win); color: var(--ink); }
@@ -263,24 +185,8 @@
 .bac-bead i.bp { top: 0; left: 0; background: var(--red-loss); }
 .bac-bead i.pp { bottom: 0; right: 0; background: var(--player-3); }
 
-/* ---------- bottom countdown ---------- */
-.bac-bottom {
-  position: sticky;
-  bottom: 0;
-  margin-top: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px 12px;
-  border-radius: var(--radius);
-  background: var(--panel);
-  box-shadow: var(--ring), var(--bevel);
-  z-index: 2;
-}
-.bac-bottom-row { display: flex; align-items: center; justify-content: space-between; font-family: var(--font-pixel); font-size: 12px; text-transform: uppercase; }
-
 @media (prefers-reduced-motion: reduce) {
-  .bac-hand-cards.squeezing .px-card, .bac-peel-hint, .bac-deal, .bac-spot .px-chiptag, .bac-side .px-chiptag { animation: none; }
+  .bac-hand-cards.squeezing .px-card, .bac-deal, .bac-spot .px-chiptag, .bac-side .px-chiptag { animation: none; }
   .bac-hand { transition: none; }
 }
 .bac-head .px-header-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -290,3 +196,15 @@
 .bac-head .px-header-text { flex: 1 0 auto; }
 .bac-head .px-header .px-title { overflow: visible; text-overflow: clip; }
 .bac-head .px-header-sub { width: 0; min-width: 100%; }
+
+/* Short phones (375x667): tighter hands and spots so the spots and the action bar share the screen. */
+.bac-layout.short .bac-hand { padding: 4px 6px 6px; gap: 4px; }
+.bac-layout.short .bac-points { font-size: 34px; }
+.bac-layout.short .bac-hand-cards { min-height: 0; }
+.bac-layout.short .bac-spot { min-height: 60px; padding: 4px; }
+.bac-layout.short .bac-points { font-size: 30px; }
+.bac-layout.short .bac-side { padding: 3px 2px 4px; }
+.bac-layout.short .bac-felt { gap: 6px; }
+.bac-layout.short .bac-actions { padding: 8px; gap: 6px; }
+.bac-mine .bac-sq-help { font-size: 18px; }
+.bac-layout.short .bac-hand-cards:empty { display: none; }
