@@ -9,7 +9,7 @@ const names = new Map([['h', 'House'], ['a', 'Ann'], ['b', 'Bo'], ['c', 'Cy']]);
 function host(): Host {
   return {
     player: id => (names.has(id) ? ({ id, name: names.get(id)!, chips: 100000, bot: false } as any) : undefined),
-    say() {}, timed() {}, schedule() {}, bot() {}, finish() {}, chipStep: 25,
+    say() {}, timed() {}, schedule() {}, bot() {}, finish() {}, chipStep: 25, turnMs: 30_000,
     event() {}, clearEvents() {}, result() {}, shooterStreak() {},
   } as Host;
 }
