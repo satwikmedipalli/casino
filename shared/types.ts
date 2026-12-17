@@ -25,6 +25,16 @@ export const GAMES: GameInfo[] = [
   { id: 'craps', name: 'Craps', blurb: 'Everyone bets the dice: you are the house', ready: true, maxPlayers: 9 },
 ];
 
+/** The four tiles of the game picker. Poker opens its own list of ways to play. */
+export type GameCategory = 'poker' | 'blackjack' | 'baccarat' | 'craps';
+export const CATEGORIES: { id: GameCategory; name: string; icon: string; blurb: string }[] = [
+  { id: 'poker', name: 'Poker', icon: '♠', blurb: "Everyone plays each other. 10 ways to play, from Hold'em to Triple 9" },
+  { id: 'blackjack', name: 'Blackjack', icon: '🂡', blurb: 'Get closer to 21 than the bank. You are the bank' },
+  { id: 'baccarat', name: 'Baccarat', icon: '♦', blurb: 'Bet Player, Banker or Tie. You are the house' },
+  { id: 'craps', name: 'Craps', icon: '🎲', blurb: 'Everyone bets on the dice. You are the house' },
+];
+export const categoryOf = (g: GameId): GameCategory => (g === 'blackjack' || g === 'baccarat' || g === 'craps' ? g : 'poker');
+
 export type Phase = 'lobby' | 'choosing' | 'playing' | 'showdown';
 export type Street = 'preflop' | 'flop' | 'turn' | 'river' | 'showdown';
 export type Action = 'fold' | 'check' | 'call' | 'raise' | 'allin';
