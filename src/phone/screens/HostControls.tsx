@@ -2,16 +2,10 @@ import { useState } from 'react';
 import type { ClientMsg, TableView } from '../../../shared/types';
 import { Button } from '../../ui/Button';
 import { BottomSheet } from '../../ui/Sheet';
-import { isNightOver } from '../../common/nightApi';
+import { canEndNight, endNight } from '../../common/night';
 import './host.css';
 
-/** End the night for everyone, after the same confirm the table menu always used. */
-export function endNight(send: (m: ClientMsg) => void) {
-  if (confirm('End the night for everyone?')) send({ t: 'end_night', tz: new Date().getTimezoneOffset() });
-}
-
-/** End night is for a real party only: not in practice, not in the lobby, not twice. */
-export const canEndNight = (s: TableView) => s.hostId === s.you && !s.practice && s.phase !== 'lobby' && !isNightOver(s);
+export { endNight, canEndNight };
 
 /**
  * The host's table controls on full-screen game screens. `inline` shows Settings and End night

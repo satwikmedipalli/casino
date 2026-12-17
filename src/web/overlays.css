@@ -1,0 +1,69 @@
+/* Web overlays (W6): Big win, End of the night, Settings modal, Table talk. Scales with the web tokens in type.css. */
+
+/* ---- Overlay fill: .w-overlay covers rail + stage + dock (talk stays visible) ---- */
+.w-overlay > .wo-fill { flex: 1; min-height: 0; border-radius: var(--radius); }
+.wo-fill > .px-swirl-content { position: absolute; inset: 0; display: flex; padding: calc(var(--gap) * 1.5); }
+
+/* ---- Big win: story panel on the left, total + actions on the right ---- */
+.wbw-grid { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: calc(var(--gap) * 1.5); }
+.wbw-main, .wbw-side { min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--gap); padding: calc(var(--gap) * 1.5); text-align: center; }
+.wbw-main { background: var(--panel); border-radius: var(--radius); box-shadow: var(--ring), var(--bevel); }
+.wbw-title { font-size: clamp(26px, 5.4vmin, 80px); }
+.wbw-hand { font-size: clamp(34px, 7vmin, 104px); margin: 0; }
+.wbw-sub { font-family: var(--font-num); font-size: var(--fs-num); color: var(--text); margin-top: calc(var(--gap) * -0.5); }
+.wbw-cards { display: flex; justify-content: center; }
+.wbw-cards .px-card + .px-card { margin-left: calc(var(--gap) * -0.6); }
+.wbw-eq { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--gap); }
+.wbw-eq .px-panel { padding: var(--gap) calc(var(--gap) * 1.5); display: flex; flex-direction: column; gap: 2px; }
+.wbw-eq .px-num { font-size: var(--fs-num); }
+.wbw-total { font-size: clamp(64px, 14vmin, 220px); line-height: .9; color: var(--yellow); text-shadow: 4px 4px 0 var(--ink); }
+.wbw-now { font-family: var(--font-num); font-size: var(--fs-body); color: var(--text); }
+.wbw-now b { color: var(--yellow); font-weight: normal; }
+.wbw-actions { width: 100%; display: flex; flex-direction: column; gap: var(--gap); margin-top: var(--gap); }
+
+/* ---- End of the night: ranking | settle + awards, actions pinned along the bottom ---- */
+.wen-grid { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--gap); }
+.wen-head { grid-column: 1 / 3; text-align: center; }
+.wen-title { margin: 4px 0 0; font-size: clamp(28px, 5vmin, 72px); }
+.wen-rank { min-height: 0; overflow-y: auto; padding: var(--gap); background: var(--panel); border-radius: var(--radius); box-shadow: var(--ring), var(--bevel); }
+.wen-rank .night-row { font-size: var(--fs-body); padding: calc(var(--gap) * .6) var(--gap); }
+.wen-rank .night-rank { font-size: var(--fs-label); width: 1.6em; }
+.wen-side { min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.wen-settle { flex: 1; min-height: 0; }
+.wen-settle-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.wen-side .night-pay { font-size: var(--fs-body); }
+.wen-side .night-wait, .wen-wait { font-size: var(--fs-body); }
+.wen-side .night-award b { font-size: var(--fs-body); }
+.wen-side .night-award span:last-child { font-size: var(--fs-body); }
+.wen-actions { grid-column: 1 / 3; display: flex; align-items: center; justify-content: center; gap: var(--gap); }
+.wen-actions .px-btn { flex: 1; }
+.wen-wait { flex: 1; }
+
+/* ---- Settings modal (centred, two columns so Save is always visible) ---- */
+.wset-wrap { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: transparent; }
+.wset-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .6); }
+.wset { position: relative; width: min(calc(100vw - 32px), clamp(900px, 64vw, 1760px)); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; gap: var(--gap); padding: calc(var(--gap) * 1.5); outline: 0; }
+.wset-head { display: flex; align-items: center; gap: var(--gap); }
+.wset-head .px-title { flex: 1; margin: 0; }
+.wset-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--gap) calc(var(--gap) * 2); overflow-y: auto; padding: 6px; margin: -6px; min-height: 0; }
+.wset-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wset-hint { font-family: var(--font-num); font-size: var(--fs-body); color: var(--muted); }
+.wset-muted { margin: 0; align-self: end; padding-bottom: 14px; font-family: var(--font-num); font-size: var(--fs-body); color: var(--muted); }
+.wset-problem { margin: 0; font-family: var(--font-num); font-size: var(--fs-body); color: var(--red-loss); }
+.wset-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
+@media (max-width: 1599px) { .wset-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 1100px) { .wset-grid { grid-template-columns: 1fr; } }
+
+/* ---- Table talk in the web column / slide-over: reactions fit 4 x 2, bigger type ---- */
+.w-root .talk-docked { gap: var(--gap); padding: var(--gap); }
+.w-root .talk-docked-title { font-size: var(--fs-title); }
+.w-root .talk-reacts { gap: 4px; }
+.w-root .talk-reacts .px-react { min-width: 0; min-height: 0; padding: 6px 2px 8px; gap: 4px; overflow: hidden; }
+.w-root .talk-reacts .px-react-art { min-height: 0; }
+.w-root .talk-reacts .px-react-label { font-size: var(--fs-min); letter-spacing: -.5px; overflow-wrap: anywhere; }
+.w-root .talk-text { font-size: var(--fs-body); line-height: 1.05; }
+.w-root .talk-empty, .w-root .talk-sys { font-size: var(--fs-body); }
+.w-root .talk-quick .px-btn { font-size: var(--fs-label); }
+.w-root .talk-input input { font-size: var(--fs-body); min-height: var(--h-btn); }
+.w-root .talk-input .px-btn { min-height: var(--h-btn); }
+.w-root .talk-log { min-height: 96px; }
