@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GAMES, fmt, isAK47Wild } from '../shared/types';
 import type { Card, SeatView, TableView } from '../shared/types';
 import { CardView, ChipStack } from './Card';
-import { BJActions, BJBanner, BJDealer, BJMyHands, BJSeatHands, useBlackjackSounds } from './screens/Blackjack';
+import { BlackjackScreen, useBlackjackSounds } from './screens/Blackjack';
 import { BaccaratScreen, useBaccaratSounds } from './screens/Baccarat';
 import { CrapsScreen, useCrapsSounds } from './screens/Craps';
 import { Fireworks, MyCards, PendingControls, PokerActions, SplitCards, pendingTitle } from './screens/Poker';
@@ -16,6 +16,7 @@ import { SettingsSheet } from './screens/SettingsSheet';
 import { SittingOutNote } from './screens/SittingOutNote';
 import { ChatButton, FeedBubble, ReactButton, ReactionLayer, TableTalk, useTableTalk } from './TableTalk';
 import { LayoutShell, useLayoutMode } from './ui/layout';
+import { Swirl } from './ui/Swirl';
 import type { Poker } from './net';
 import { sfx } from './sound';
 import { hueOf, initials, shareTable } from './util';
@@ -59,7 +60,8 @@ export function GameShell({ poker }: { poker: Poker }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 280, h: 280 / TALL, wide: false });
   useLayoutEffect(() => {
-    const el = wrapRef.current!;
+    const el = wrapRef.current;
+    if (!el) return; // Blackjack has its own full-screen layout (no oval table)
     const measure = () => {
       const W = el.clientWidth - 90;
       const H = el.clientHeight - 120;
@@ -72,7 +74,7 @@ export function GameShell({ poker }: { poker: Poker }) {
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [!!s.bj]);
 
   // ---- seat geometry: you are always at the bottom, others go clockwise ----
   const meIndex = Math.max(0, s.seats.findIndex(x => x.id === s.you));
@@ -243,6 +245,33 @@ export function GameShell({ poker }: { poker: Poker }) {
   };
   const toastFn = (m: string) => setToast(m);
 
+  // Blackjack: its own party layout (SPEC 4.6) instead of the oval table.
+  if (s.bj) {
+    // receivedAt is performance.now(); the shared Timer counts in Date.now().
+    const deadline = s.turnMsLeft != null ? Date.now() - (performance.now() - poker.receivedAt) + Math.min(s.turnMsLeft, s.turnMsTotal) - 1 : undefined;
+    return (
+      <Swirl game="bj">
+        <LayoutShell
+          mode={layout} className="bjp-shell"
+          talkOpen={talk.open} onTalkClose={() => talk.setOpen(false)}
+          sidebar={<TableSidebar s={s} />}
+          talk={as => <TableTalk talk={talk} as={as} />}
+        >
+          <BlackjackScreen s={s} bj={s.bj} send={send} talk={talk} deadline={deadline} docked={layout === 'three'}
+            onSettings={s.hostId === s.you ? () => setSettingsOpen(true) : undefined}
+            onLeave={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }} />
+          {!poker.connected && <div className="reconnecting">Reconnecting…</div>}
+          {s.hostId === s.you && <SettingsSheet s={s} send={send} open={settingsOpen} onClose={() => setSettingsOpen(false)} />}
+          <WinToast s={s} />
+          {!isNightOver(s) && <BigWin s={s} send={send} />}
+          {isNightOver(s) && <EndNight s={s} send={send} toast={toastFn} />}
+          <SittingOutNote s={s} />
+          {shownToast && <div className="toast">{shownToast}</div>}
+        </LayoutShell>
+      </Swirl>
+    );
+  }
+
   return (
     <LayoutShell
       mode={layout}
@@ -258,7 +287,7 @@ export function GameShell({ poker }: { poker: Poker }) {
           <div>{gameName(s.game)}</div>
           <small>
             {s.target ? `${s.target.farthest ? 'Farthest from' : 'Closest to'} ${s.target.value} · ` : ''}
-            {s.bj ? `Bets ${fmt(s.bj.min)} to ${fmt(s.bj.max)}` : s.bac ? `Bets ${fmt(s.bac.min)} to ${fmt(s.bac.max)}` : s.craps ? `Bets ${fmt(s.craps.min)} to ${fmt(s.craps.max)}` : `Blinds ${fmt(s.blinds.sb)}/${fmt(s.blinds.bb)}`}
+            {s.bac ? `Bets ${fmt(s.bac.min)} to ${fmt(s.bac.max)}` : s.craps ? `Bets ${fmt(s.craps.min)} to ${fmt(s.craps.max)}` : `Blinds ${fmt(s.blinds.sb)}/${fmt(s.blinds.bb)}`}
           </small>
         </div>
         <div className="top-right">
@@ -281,7 +310,6 @@ export function GameShell({ poker }: { poker: Poker }) {
           <div className="felt" />
           <div className="felt-logo">CASINO</div>
 
-          {s.bj && <BJDealer bj={s.bj} bankName={bankName} width={boardW} x={center.x} y={center.y} />}
 
 
           {/* Craps draws its own full screen (CrapsScreen, below). */}
@@ -326,7 +354,6 @@ export function GameShell({ poker }: { poker: Poker }) {
               .filter(Boolean).join(' ');
             return (
               <div key={seat.id} className={cls} style={{ left: g.seat.x, top: g.seat.y }}>
-                {s.bj && !isMe && <BJSeatHands bj={s.bj} id={seat.id} width={miniW * 1.1} />}
                 {!isMe && seat.cards.length > 0 && (
                   <div className="mini-cards">
                     {seat.cards.map((c, i) => {
@@ -366,7 +393,6 @@ export function GameShell({ poker }: { poker: Poker }) {
           {s.phase === 'choosing' && s.chooserId !== s.you && (
             <div className="table-banner">{dealer?.name ?? 'Dealer'} is picking the game…</div>
           )}
-          {s.bj?.step === 'done' && <BJBanner bj={s.bj} seats={s.seats} you={s.you} />}
           {showWinners && <Fireworks key={`fw-${s.handNo}`} seed={s.handNo} big={!!iWon} />}
           {showWinners && jackpot && <div key={`jp-${s.handNo}`} className="jackpot" style={{ fontSize: Math.min(44, Math.floor((size.w + 40) / (Math.min(jackpot.length, 16) * 0.78))) }}>{jackpot}</div>}
           {showWinners && (
@@ -381,7 +407,7 @@ export function GameShell({ poker }: { poker: Poker }) {
       </div>
 
       <div className={`hand-area ${s.craps ? 'slim' : ''}`}>
-        {s.bj ? <BJMyHands bj={s.bj} you={s.you} /> : s.bac ? null : me && me.cards.length > 0 && !s.craps
+        {s.bac ? null : me && me.cards.length > 0 && !s.craps
           ? s.split
             ? <SplitCards key={s.handNo} s={s} me={me} send={send} delay={dealDelay(me, 0)} />
             : <MyCards key={s.handNo} s={s} me={me} picked={picked} onTap={tapCard} delay={dealDelay(me, 0)} />
@@ -391,9 +417,7 @@ export function GameShell({ poker }: { poker: Poker }) {
         </div>
       </div>
 
-      {s.bj
-        ? <BJActions s={s} bj={s.bj} me={me} send={send} />
-        : s.bac
+      {s.bac
         ? null
         : s.craps
         ? null

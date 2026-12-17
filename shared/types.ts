@@ -116,6 +116,10 @@ export interface BJView {
   dealer: (Card | null)[];
   dealerTotal: number | null;
   bankNet?: number;
+  /** Everything the players have put in against the bank this round (bets, doubles, splits, sides, insurance). */
+  atStake: number;
+  /** Practice: a bot is the bank. */
+  botBank: boolean;
   active: { id: string; hand: number } | null;
   canDouble: boolean;
   canSplit: boolean;
@@ -124,8 +128,6 @@ export interface BJView {
   freeSplit: boolean;
   insuranceCost: number;
   rules: BJRules;
-  /** Bank panel: chips the bank has at stake against the players this round (0 when empty). */
-  atStake?: number;
 }
 
 // ---------- Baccarat: the player who picks it is the house. No commission anywhere. ----------

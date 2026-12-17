@@ -194,7 +194,7 @@ test('Big win in house games: round net of 10x the table min (blackjack), nets w
   assert.equal(last.game, 'blackjack');
   assert.deepEqual(last.nets, { [bank.id]: -280, [b.id]: 300, [c.id]: -20 });
   assert.deepEqual(last.big, [b.id]);
-  assert.deepEqual(last.winners, [{ id: b.id, amount: 300 }]);
+  assert.deepEqual(last.winners, [{ id: b.id, amount: 300, handName: 'Blackjack' }]);
   assert.equal(chipTotal(room), 3000);
   assert.match(room.chat.at(-1)!.text!, /^Hand 1 · Blackjack · B \+3\.00, C −0\.20 \/ bank −2\.80$/);
   room.dispose();

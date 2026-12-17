@@ -1,0 +1,196 @@
+/* Blackjack party layout (SPEC 4.6). Built from the Arcade blocks; only layout lives here. */
+/* The swirl behind is the Blackjack green: the shell and its center column stay see-through and scroll. */
+.screen.l-shell.bjp-shell { background: transparent; }
+.bjp-shell > .l-center { overflow-y: auto; }
+.bjp-screen {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 4px 12px calc(16px + env(safe-area-inset-bottom));
+  min-height: 100%;
+}
+.bjp-screen .px-header { padding: 8px 0; gap: 6px; }
+.bjp-screen .px-header-text { min-width: 0; }
+
+.bjp-muted { color: var(--muted); }
+.bjp-nowrap { white-space: nowrap; }
+.bjp-center { text-align: center; margin: 8px 0; }
+.bjp-yellow { color: var(--yellow); }
+.bjp-row { display: flex; gap: 10px; }
+.bjp-grow { flex: 1; }
+
+/* ---------- bank ---------- */
+.bjp-table { position: relative; display: flex; flex-direction: column; gap: 12px; }
+.px-inset.bjp-bank { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; }
+.px-inset.bjp-bank--me { box-shadow: var(--ring), 0 0 0 6px var(--yellow); }
+.bjp-bank-who { position: relative; display: flex; align-items: center; gap: 10px; min-height: 24px; }
+.bjp-bank-name { font-size: 11px; color: var(--text); }
+.bjp-tag {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  color: var(--ink);
+  background: var(--muted);
+  border-radius: 3px;
+  padding: 1px 4px;
+}
+.bjp-bank-cards { display: flex; align-items: center; gap: 8px; min-height: 62px; }
+.bjp-bank-money { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.bjp-big-num { font-size: 32px; line-height: 1; }
+.bjp-total-badge {
+  font-family: var(--font-num);
+  font-size: 22px;
+  line-height: 1;
+  padding: 4px 8px 5px;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--yellow);
+  margin-left: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.bjp-total-badge.big { font-size: 28px; }
+.bjp-total-badge.bust { color: var(--red-loss); }
+
+/* ---------- friends: 3 columns, scroll sideways past 3 ---------- */
+.bjp-friends { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 7px; }
+.bjp-friends--scroll {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 20px) / 3);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+}
+.bjp-friends--scroll > * { scroll-snap-align: start; }
+.px-panel.bjp-friend { display: flex; flex-direction: column; gap: 4px; padding: 8px; min-width: 0; }
+.px-panel.bjp-friend--active { box-shadow: var(--ring), 0 0 0 6px var(--yellow), var(--bevel); }
+.bjp-friend-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bjp-friend-name {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bjp-friend-cards { display: flex; flex-wrap: wrap; gap: 4px; min-height: 28px; }
+.bjp-mini-hand { display: inline-flex; gap: 2px; }
+.bjp-mini-hand.on { outline: 2px solid var(--yellow); outline-offset: 2px; border-radius: 3px; }
+.bjp-friend-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-height: 20px; }
+.bjp-friend-total { font-size: 22px; line-height: 1; }
+.bjp-friend-money { font-size: 20px; line-height: 1; color: var(--muted); }
+.bjp-status {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: var(--inset);
+  color: var(--muted);
+}
+.bjp-status--playing { background: var(--yellow); color: var(--ink); }
+.bjp-status--next { background: var(--blue); color: var(--text); }
+.bjp-status--bust { background: var(--red); color: var(--text); }
+.bjp-status--blackjack { background: var(--yellow); color: var(--ink); }
+.bjp-status--stood { color: var(--text); }
+
+/* ---------- your spot ---------- */
+.bjp-mine { display: flex; flex-direction: column; gap: 10px; }
+.bjp-play-row .px-btn { padding-left: 4px; padding-right: 4px; min-width: 0; }
+.px-panel.bjp-you { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 14px; }
+.px-panel.bjp-you--turn { box-shadow: var(--ring), 0 0 0 6px var(--yellow), var(--bevel); }
+.bjp-you-head { display: flex; align-items: center; justify-content: space-between; }
+.bjp-you--turn .bjp-you-head .px-label { color: var(--yellow); }
+.bjp-countdown { color: var(--yellow); }
+.bjp-you-hand { display: flex; align-items: center; gap: 10px; }
+.bjp-you-cards { display: flex; align-items: center; padding: 4px 6px; }
+.bjp-you-money { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; font-size: 22px; }
+.bjp-result { font-family: var(--font-pixel); font-size: 11px; color: var(--muted); }
+.bjp-result--blackjack, .bjp-result--win { color: var(--green-win); }
+.bjp-result--lose, .bjp-result--bust { color: var(--red-loss); }
+.bjp-side-chips { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.bjp-side-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 3px;
+  border-radius: 999px;
+  background: var(--inset);
+  box-shadow: 0 0 0 2px var(--ink);
+  font-size: 17px;
+  white-space: nowrap;
+}
+.bjp-tabs { display: flex; gap: 6px; overflow-x: auto; }
+.bjp-tab {
+  min-height: var(--touch);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--inset);
+  color: var(--muted);
+  box-shadow: var(--ring);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.bjp-tab .px-num { font-size: 18px; }
+.bjp-tab.on { background: var(--yellow); color: var(--ink); }
+.bjp-tab:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+
+/* ---------- actions ---------- */
+.bjp-actions { display: flex; flex-direction: column; gap: 10px; }
+.bjp-links { display: flex; justify-content: center; gap: 24px; margin-top: -6px; }
+.bjp-link {
+  min-height: var(--touch);
+  min-width: var(--touch);
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.bjp-link:disabled { color: var(--muted); opacity: 1; text-decoration: line-through; cursor: default; }
+.bjp-link:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.bjp-chip-row { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.bjp-chip-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 56px;
+  min-height: 56px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--inset);
+  color: var(--text);
+  box-shadow: var(--ring);
+  cursor: pointer;
+}
+.bjp-chip-btn .px-num { font-size: 18px; }
+.bjp-chip-btn.on { box-shadow: var(--ring), 0 0 0 6px var(--yellow); }
+.bjp-chip-btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 6px; }
+.bjp-side-pick { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.bjp-side-pick .px-seg { flex-shrink: 0; }
+.bjp-side-name { display: flex; flex-direction: column; flex: 1 1 160px; min-width: 0; }
+.bjp-side-name small { font-size: 16px; color: var(--muted); line-height: 1.1; }
+
+/* ---------- feed + last round ---------- */
+.px-inset.bjp-feed { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; }
+.bjp-feed-list { list-style: none; margin: 0; padding: 0; max-height: 168px; overflow-y: auto; }
+.bjp-feed-line { display: flex; align-items: center; gap: 8px; font-size: 20px; line-height: 1.3; }
+.bjp-feed-line b { font-weight: normal; color: var(--text); }
+.bjp-last { display: flex; flex-direction: column; gap: 4px; padding: 0 2px; }
+.bjp-last-line { font-size: 20px; }
+
+@media (min-width: 900px) {
+  .bjp-screen { max-width: 760px; }
+}
+.bjp-settings { align-self: center; }
