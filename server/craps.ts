@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import type { CrapsKey, CrapsRoll, CrapsView, CrapsWin } from '../shared/types';
 import { CRAPS_POINTS, fmt } from '../shared/types';
 import type { Host } from './baccarat';
+import type { RoundFacts } from './session';
 import { GameError } from './errors';
 
 // ---------- payouts ----------
@@ -130,6 +131,8 @@ export class CrapsRound {
   bankNet = 0;
   ended: string | null = null;
   shooterId: string;
+  /** Every roll of this shooter's turn (history only keeps the last 20). */
+  rolls: CrapsRoll[] = [];
   /** Tests: the next rolls to use instead of random dice. */
   rig: [number, number][] = [];
 
@@ -279,10 +282,11 @@ export class CrapsRound {
     } else if (t === point) { this.point = null; note = `${t}: point made!`; }
     else if (t === 7) { this.point = null; note = 'Seven out'; sevenOut = true; }
     this.history.push({ d, t, point, note });
+    this.rolls.push({ d, t, point, note });
     if (this.history.length > 20) this.history.shift();
     this.host.say(`${this.name(this.shooterId)} rolls ${d[0]}-${d[1]}: ${note}`);
 
-    if (sevenOut) return this.end(`${this.name(this.shooterId)} sevens out`);
+    if (sevenOut) return this.end(`${this.name(this.shooterId)} sevens out`, true);
     if (house.chips <= 0) return this.end('The house is out of chips');
     if (this.rollNo >= MAX_ROLLS) return this.end('That was a long roll, time to pass the dice');
     const shooter = this.host.player(this.shooterId);
@@ -291,7 +295,7 @@ export class CrapsRound {
   }
 
   /** The shooter's turn is over. Anything still on the table comes back. */
-  private end(why: string) {
+  private end(why: string, sevenOut = false) {
     for (const y of this.seats) {
       const left = this.stakeOf(y);
       if (left) this.host.player(y.id)!.chips += left;
@@ -301,6 +305,17 @@ export class CrapsRound {
     this.step = 'done';
     const sign = (n: number) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `-${fmt(-n)}` : 'even');
     this.host.say(`${why}: ` + [...this.seats.filter(y => y.net).map(y => `${this.name(y.id)} ${sign(y.net)}`), `${this.name(this.bankerId)} ${sign(this.bankNet)}`].join(', '));
+    // Rolls this turn; a seven-out itself doesn't count.
+    this.host.shooterStreak(this.shooterId, this.rolls.length - (sevenOut ? 1 : 0));
+    const nets: Record<string, number> = { [this.bankerId]: this.bankNet };
+    const facts: RoundFacts = { [this.bankerId]: { won: this.bankNet } };
+    for (const y of this.seats) { nets[y.id] = y.net; facts[y.id] = { won: y.net }; }
+    const shooter = facts[this.shooterId];
+    if (shooter) { shooter.shooterRolls = this.rolls.slice(); shooter.sevenOut = sevenOut; }
+    this.host.result({
+      game: 'craps', houseId: this.bankerId, min: this.min, nets, facts,
+      winners: Object.entries(nets).filter(([, n]) => n > 0).map(([id, amount]) => ({ id, amount })),
+    });
     this.host.finish(DONE_MS);
   }
 

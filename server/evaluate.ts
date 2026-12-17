@@ -3,6 +3,10 @@ import { RANKS, SUITS, rankValue } from './cards';
 
 export interface HandScore { score: number; name: string; cards: Card[] }
 
+/** Hand category from a high-hand score: 0 high card, 1 pair ... 6 full house, 7 quads, 8 straight flush. */
+export const categoryOf = (score: number) => Math.floor(score / 15 ** 5);
+export const FULL_HOUSE = 6;
+
 const NAMES: Record<number, [string, string]> = {
   2: ['Two', 'Twos'], 3: ['Three', 'Threes'], 4: ['Four', 'Fours'], 5: ['Five', 'Fives'],
   6: ['Six', 'Sixes'], 7: ['Seven', 'Sevens'], 8: ['Eight', 'Eights'], 9: ['Nine', 'Nines'],
@@ -143,6 +147,12 @@ export function bestWild(cards: Card[], isWild: (c: Card) => boolean): HandScore
     }
   }
   return { ...best, cards };
+}
+
+/** The 5 cards that make a wild hand worth `score` (bestWild reports all of them). */
+export function best5Wild(cards: Card[], isWild: (c: Card) => boolean, score: number): Card[] {
+  if (cards.length <= 5) return cards;
+  return combinations(cards, 5).find(five => bestWild(five, isWild).score === score) ?? cards.slice(0, 5);
 }
 
 /**

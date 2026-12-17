@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { CHAT_MAX, EMOTES, GAMES, SPLITS, fmt, isAK47Wild } from '../shared/types';
-import type { Action, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult, BacRoadCell, BacRules, BacSpot, CrapsKey } from '../shared/types';
+import { CHAT_MAX, GAMES, SPLITS, fmt, isAK47Wild, isReactKind } from '../shared/types';
+import type { Action, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult, BacRoadCell, BacRules, BacSpot, CrapsKey, LastResult, ReactKind, RoundEvent } from '../shared/types';
 import { BaccaratRound, cleanBacRules } from './baccarat';
 import type { Host } from './baccarat';
 import { CrapsRound } from './craps';
 import { bankDraws, botMove, busterPay, cardValue, cleanRules, isBlackjack, perfectPairs, settleHand, shoe, total, twentyOnePlus3 } from './blackjack';
 import { newDeck, rankValue } from './cards';
-import { bestHand, bestUsing, bestWild, combinations, triple9Number, worstHand } from './evaluate';
+import { FULL_HOUSE, best5Wild, bestHand, bestUsing, bestWild, categoryOf, combinations, triple9Number, worstHand } from './evaluate';
+import { SessionStats } from './session';
+import type { PlayerFacts, RoundFacts, RoundResultInput, RoundWinnerInput } from './session';
 import type { HandScore } from './evaluate';
 
 const TURN_MS = 40_000;
@@ -19,7 +21,9 @@ const MAX_PLAYERS = 9;
 const PENDING_MS = 30_000;
 const CHAT_KEEP = 50;
 const CHAT_GAP_MS = 500;
-const REACT_MS = 1_200;
+const REACT_MS = 1_200;     // bots react this long after a round
+const REACT_GAP_MS = 2_000; // one reaction per player every 2s (text has its own 0.5s)
+const BIG_WIN_X = 10;       // Big win: 10x the big blind (poker) or 10x the table min (house games)
 const BJ_STEP_MS = 30_000; // betting and insurance, everyone at once
 const BJ_DRAW_MS = 900;    // the bank turns its cards over one at a time
 const BJ_DONE_MS = 7_000;
@@ -79,6 +83,7 @@ interface HandPlayer {
   liveName?: string;
   handName?: string;
   won: number;
+  refund?: number; // chips nobody matched, handed back (not a win)
 }
 
 interface Hand {
@@ -145,12 +150,25 @@ export class Room {
     bot: fn => this.botSchedule(fn),
     finish: ms => { this.phase = 'showdown'; this.turnDeadline = null; this.schedule(ms, () => this.nextHand()); },
     chipStep: 0,
+    event: e => this.event(e),
+    clearEvents: () => { this.events = []; },
+    result: r => this.recordResult(r),
+    shooterStreak: (id, rolls) => this.stats.shooterStreak(id, rolls),
   };
   handNo = 0;
   log: string[] = [];
   chat: ChatMsg[] = [];
   private chatSeq = 0;
   private lastChat = new Map<string, number>();
+  private lastReact = new Map<string, number>();
+  /** "This round" feed: the current poker street or house-game phase. */
+  events: RoundEvent[] = [];
+  /** The previous round's result; survives into the next round. */
+  lastResult: LastResult | null = null;
+  /** Session stats for End of the night. */
+  stats = new SessionStats();
+  /** index.ts fans reactions out to every socket in the room (bots react through this too). */
+  onReaction: ((r: { from: string; kind: ReactKind; at: number }) => void) | null = null;
   private reactTimer: NodeJS.Timeout | null = null;
   private timer: NodeJS.Timeout | null = null;
   private turnDeadline: number | null = null;
@@ -177,6 +195,8 @@ export class Room {
     this.timer = null;
     this.botTimer = null;
     this.reactTimer = null;
+    // The party is over: nothing said at this table is kept.
+    this.chat = [];
   }
 
   addBots(count: number) {
@@ -199,6 +219,7 @@ export class Room {
     };
     this.players.push(p);
     this.players.sort((a, b) => a.seat - b.seat);
+    this.stats.join(p.id, p.name, p.chips);
     if (!this.hostId) this.hostId = p.id;
     this.say(`${p.name} sat down`);
     return p;
@@ -253,12 +274,14 @@ export class Room {
         else {
           x.folded = true;
           this.say(`${p.name} folds`);
+          this.event({ who: id, kind: 'fold' });
           const live = this.live();
           if (live.length === 1) this.winByFold(live[0]);
           else if (h.pending && live.every(l => l.ready)) this.finishPending();
         }
       }
     } else {
+      this.stats.left(id, p.chips);
       this.players = this.players.filter(q => q.id !== id);
       if (this.phase === 'choosing' && this.dealerId === id) this.nextHand();
     }
@@ -275,29 +298,37 @@ export class Room {
     if (this.phase === 'playing' && this.house && this.house.staked(id) > 0) throw new GameError('Finish this round first');
     if (p.chips > 0) throw new GameError('You still have chips');
     p.chips = this.startingChips;
+    this.stats.rebuy(id, this.startingChips);
     this.say(`${p.name} rebought for ${fmt(this.startingChips)}`);
   }
 
   // ---------- chat ----------
 
-  sendChat(id: string, text?: string, emote?: string) {
+  sendChat(id: string, text?: string) {
     const p = this.player(id);
     if (!p) return;
     const now = Date.now();
-    if (now - (this.lastChat.get(id) ?? 0) < CHAT_GAP_MS) throw new GameError('Slow down');
-    if (emote !== undefined) {
-      if (!EMOTES.some(e => e.id === emote)) throw new GameError('Unknown emote');
-      this.postChat(p, { emote });
-    } else {
-      const clean = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
-      if (!clean) return;
-      this.postChat(p, { text: clean });
-    }
+    if (now - (this.lastChat.get(id) ?? -Infinity) < CHAT_GAP_MS) throw new GameError('Slow down');
+    const clean = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
+    if (!clean) return;
+    this.postChat(p, { text: clean });
     this.lastChat.set(id, now);
   }
 
-  private postChat(p: Player, body: { text?: string; emote?: string }) {
-    this.chat.push({ id: ++this.chatSeq, from: p.id, name: p.name, ...body });
+  /** A reaction: checked, limited to one per 2s, logged in chat. index.ts broadcasts the returned event. */
+  react(id: string, kind: ReactKind): { from: string; kind: ReactKind; at: number } {
+    const p = this.player(id);
+    if (!p) throw new GameError('Not at this table');
+    if (!isReactKind(kind)) throw new GameError('Unknown reaction');
+    const now = Date.now();
+    if (now - (this.lastReact.get(id) ?? -Infinity) < REACT_GAP_MS) throw new GameError('Slow down');
+    this.lastReact.set(id, now);
+    this.postChat(p, { reaction: kind });
+    return { from: id, kind, at: now };
+  }
+
+  private postChat(p: Player | null, body: { text?: string; reaction?: ReactKind; system?: boolean }) {
+    this.chat.push({ id: ++this.chatSeq, from: p?.id ?? '', name: p?.name ?? '', ...body });
     if (this.chat.length > CHAT_KEEP) this.chat.shift();
   }
 
@@ -306,28 +337,111 @@ export class Room {
     if (!this.practice || Math.random() < 0.5) return;
     const h = this.hand!;
     const big = this.bb * 4;
-    const options: [string, string[]][] = [];
+    const options: [string, ReactKind[]][] = [];
     for (const w of h.winners) {
-      if (this.player(w.id)?.bot && w.amount >= big) options.push([w.id, byFold ? ['chicken', 'clown'] : ['fire', 'money', 'nuts']]);
+      if (this.player(w.id)?.bot && w.amount >= big) options.push([w.id, byFold ? ['bluff', 'shipit'] : ['ggez', 'shipit', 'fish']]);
     }
     if (!byFold) for (const x of h.hp.values()) {
-      if (!x.won && x.total >= big && this.player(x.id)?.bot) options.push([x.id, ['salty', 'cry', 'skull']]);
+      if (!x.won && x.total >= big && this.player(x.id)?.bot) options.push([x.id, ['tilt', 'cry', 'lucky']]);
     }
     this.queueReact(options);
   }
 
-  private queueReact(options: [string, string[]][]) {
+  private queueReact(options: [string, ReactKind[]][]) {
     if (!options.length) return;
-    const [id, emotes] = options[Math.floor(Math.random() * options.length)];
+    const [id, kinds] = options[Math.floor(Math.random() * options.length)];
     if (this.reactTimer) clearTimeout(this.reactTimer);
     this.reactTimer = setTimeout(() => {
       this.reactTimer = null;
       const p = this.player(id);
       if (!p) return;
-      this.postChat(p, { emote: emotes[Math.floor(Math.random() * emotes.length)] });
+      const kind = kinds[Math.floor(Math.random() * kinds.length)];
+      const at = Date.now();
+      this.lastReact.set(id, at);
+      this.postChat(p, { reaction: kind });
+      this.onReaction?.({ from: id, kind, at });
       this.onChange();
     }, REACT_MS);
     this.reactTimer.unref?.();
+  }
+
+  // ---------- round results, Big win, session stats ----------
+
+  private event(e: RoundEvent) { this.events.push(e); }
+
+  /**
+   * Every game calls this once when a round settles: it sets lastResult (with the Big win ids),
+   * updates the session stats, posts the chat system line and runs the secret-bet check.
+   */
+  recordResult(r: RoundResultInput) {
+    const big = new Set<string>();
+    if (r.houseId !== undefined) {
+      const min = r.min ?? this.bb;
+      for (const [id, n] of Object.entries(r.nets)) if (n >= BIG_WIN_X * min) big.add(id);
+    } else {
+      for (const w of r.winners) if ((w.counted ?? w.amount) >= BIG_WIN_X * this.bb || w.highHand) big.add(w.id);
+    }
+    this.lastResult = {
+      handNo: this.handNo,
+      game: r.game,
+      winners: r.winners.map(({ counted: _c, highHand: _h, ...w }) => w),
+      nets: { ...r.nets },
+      big: [...big],
+      ...(r.foldWin ? { foldWin: true } : {}),
+    };
+    this.stats.roundPlayed(r.played ?? Object.keys(r.nets));
+    for (const [id, f] of Object.entries(r.facts)) {
+      if (f.showdown && f.highScore !== undefined && f.highScore >= 0) {
+        this.stats.bestHand(id, { score: f.highScore, name: f.highName ?? '', cards: f.highCards ?? [], handNo: this.handNo });
+      }
+    }
+    this.postChat(null, { text: this.resultLine(r), system: true });
+    this.checkSecrets(r);
+  }
+
+  /** Secret bets hook: a no-op until Secret bets land (reads r.facts). */
+  private checkSecrets(_r: RoundResultInput) { /* Secret bets */ }
+
+  private nameOf(id: string) { return this.player(id)?.name ?? this.stats.players.get(id)?.name ?? '?'; }
+
+  /** "Hand 13 · Priya won 3.20 with Two Pair" or "Hand 14 · Blackjack · Rohan +1.20, Priya +1.00 / bank −2.20". */
+  private resultLine(r: RoundResultInput): string {
+    const head = `Hand ${this.handNo}`;
+    const signed = (n: number) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `\u2212${fmt(-n)}` : 'even');
+    if (r.houseId !== undefined) {
+      const game = GAMES.find(g => g.id === r.game)?.name ?? r.game;
+      const players = Object.entries(r.nets).filter(([id]) => id !== r.houseId).map(([id, n]) => `${this.nameOf(id)} ${signed(n)}`);
+      const label = r.game === 'blackjack' ? 'bank' : 'house';
+      return `${head} · ${game} · ${players.join(', ') || 'no bets'} / ${label} ${signed(r.nets[r.houseId] ?? 0)}`;
+    }
+    const parts = r.winners.map(w => `${this.nameOf(w.id)} won ${fmt(w.amount)}${w.handName && !r.foldWin ? ` with ${w.handName}` : ''}`);
+    return `${head} · ${parts.join(' · ')}`;
+  }
+
+  /**
+   * Play again: everyone back to the starting chips; stats, hand count, result, feed and chat wiped.
+   * End of the night calls this; per-night extras (e.g. extension chips) reset here too.
+   */
+  resetNight() {
+    this.players = this.players.filter(p => !p.leaving);
+    for (const p of this.players) p.chips = this.startingChips;
+    this.stats.reset(this.players, this.startingChips);
+    this.handNo = 0;
+    this.lastResult = null;
+    this.events = [];
+    this.chat = [];
+    this.lastChat.clear();
+    this.lastReact.clear();
+  }
+
+  endNight(by: string) {
+    if (by !== this.hostId) throw new GameError('Only the host can end the night');
+    throw new GameError('End of the night is coming soon');
+  }
+
+  playAgain(by: string) {
+    if (by !== this.hostId) throw new GameError('Only the host can start a new night');
+    throw new GameError('Play again is coming soon');
   }
 
   // ---------- flow ----------
@@ -337,6 +451,7 @@ export class Room {
     if (this.phase !== 'lobby') throw new GameError('Already started');
     const eligible = this.players.filter(p => p.chips > 0 && !p.leaving);
     if (eligible.length < 2) throw new GameError('Need at least 2 players');
+    this.stats.start();
     const first = eligible[Math.floor(Math.random() * eligible.length)];
     this.dealerSeat = first.seat;
     this.beginChoosing(first);
@@ -371,6 +486,7 @@ export class Room {
     this.dealerId = dealer.id;
     this.dealerSeat = dealer.seat;
     this.phase = 'choosing';
+    this.events = [];
     this.chooserId = this.practice ? this.players.find(p => !p.bot)?.id ?? dealer.id : dealer.id;
     const ms = this.practice ? PRACTICE_CHOOSE_MS : CHOOSE_MS;
     this.turnDeadline = Date.now() + ms;
@@ -380,13 +496,14 @@ export class Room {
   }
 
   private nextHand() {
+    for (const p of this.players) if (p.leaving) this.stats.left(p.id, p.chips);
     this.players = this.players.filter(p => !p.leaving);
     if (!this.player(this.hostId)) this.hostId = this.players[0]?.id ?? '';
     this.hand = null;
     this.bj = null;
     this.house = null;
     for (const b of this.players) {
-      if (b.bot && b.chips === 0) { b.chips = this.startingChips; this.say(`${b.name} rebought`); }
+      if (b.bot && b.chips === 0) { b.chips = this.startingChips; this.stats.rebuy(b.id, this.startingChips); this.say(`${b.name} rebought`); }
     }
     const eligible = this.players.filter(p => p.chips > 0);
     // Nobody's looking: stop dealing until someone comes back and the host restarts.
@@ -420,8 +537,11 @@ export class Room {
       currentBet: this.bb, minRaise: this.bb, sbId, bbId, revealed: false, pending: null, winners: [],
     };
     this.phase = 'playing';
+    this.events = [];
     this.post(sbId, this.sb);
     this.post(bbId, this.bb);
+    this.event({ who: sbId, kind: 'post', amount: hp.get(sbId)!.bet });
+    this.event({ who: bbId, kind: 'post', amount: hp.get(bbId)!.bet });
     for (let round = 0; round < RULES[game].hole; round++) {
       let id = next(dealerId);
       for (let i = 0; i < order.length; i++) { hp.get(id)!.hole.push(deck.pop()!); id = next(id); }
@@ -494,19 +614,23 @@ export class Room {
     const toCall = h.currentBet - x.bet;
     const maxTo = x.bet + p.chips;
 
+    let ev: RoundEvent;
     switch (action) {
       case 'fold':
         x.folded = true;
         this.say(`${p.name} folds`);
+        ev = { who: id, kind: 'fold' };
         break;
       case 'check':
         if (toCall > 0) throw new GameError('You need to call or fold');
         this.say(`${p.name} checks`);
+        ev = { who: id, kind: 'check' };
         break;
       case 'call':
-        if (toCall <= 0) { this.say(`${p.name} checks`); break; }
+        if (toCall <= 0) { this.say(`${p.name} checks`); ev = { who: id, kind: 'check' }; break; }
         this.post(id, Math.min(toCall, p.chips));
         this.say(`${p.name} calls ${fmt(x.bet)}${x.allIn ? ' (all in)' : ''}`);
+        ev = { who: id, kind: x.allIn ? 'allin' : 'call', amount: x.bet };
         break;
       case 'raise':
       case 'allin': {
@@ -519,6 +643,7 @@ export class Room {
           if (to < maxTo) throw new GameError(`Minimum is ${fmt(minTo)}`);
           this.post(id, p.chips);
           this.say(`${p.name} calls ${fmt(x.bet)} (all in)`);
+          ev = { who: id, kind: 'allin', amount: x.bet };
           break;
         }
         if (to < minTo && to < maxTo) throw new GameError(`Minimum is ${fmt(minTo)}`);
@@ -530,11 +655,13 @@ export class Room {
         for (const o of h.hp.values()) if (o.id !== id) o.acted = false;
         const verb = wasBet === 0 ? 'bets' : 'raises to';
         this.say(`${p.name} ${verb} ${fmt(to)}${x.allIn ? ' (all in)' : ''}`);
+        ev = { who: id, kind: x.allIn ? 'allin' : wasBet === 0 ? 'bet' : 'raise', amount: to };
         break;
       }
       default:
         throw new GameError('Unknown action');
     }
+    this.event(ev);
     x.acted = true;
     this.proceed(id);
   }
@@ -553,7 +680,11 @@ export class Room {
     if (this.practice && cfg?.botHouse) {
       const bot = this.players.find(p => p.bot && !p.leaving);
       if (!bot) throw new GameError('No bot to be the house');
-      if (bot.chips < max) bot.chips = Math.max(this.startingChips, max * 10);
+      if (bot.chips < max) {
+        const add = Math.max(this.startingChips, max * 10) - bot.chips;
+        bot.chips += add;
+        this.stats.rebuy(bot.id, add); // the bot house tops up like a rebuy, so nets stay right
+      }
       house = bot;
     }
     if (max > house.chips) throw new GameError(`As the house you need at least the max bet (${fmt(max)})`);
@@ -564,6 +695,7 @@ export class Room {
     this.bj = null;
     this.handNo++;
     this.phase = 'playing';
+    this.events = [];
     this.hostApi.chipStep = this.sb;
     return { house, min, max, order };
   }
@@ -613,6 +745,7 @@ export class Room {
     this.hand = null;
     this.handNo++;
     this.phase = 'playing';
+    this.events = [];
     const rules = cleanRules(limits?.rules);
     const bj: BJRound = {
       min, max, rules, bankerId, step: 'bet', deck: shoe(rules.decks), dealer: [], holeShown: false, active: null,
@@ -955,6 +1088,16 @@ export class Room {
     const sign = (n: number) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `-${fmt(-n)}` : 'even');
     this.say(`Bank ${total(bj.dealer).total > 21 ? 'busts' : `has ${total(bj.dealer).total}`}: ` +
       [...owed.map(o => `${this.player(o.y.id)!.name} ${sign(o.y.net!)}`), `${banker.name} ${sign(bankNet)}`].join(', '));
+    const nets: Record<string, number> = { [bj.bankerId]: bankNet };
+    const facts: RoundFacts = { [bj.bankerId]: { won: bankNet } };
+    for (const { y } of owed) {
+      nets[y.id] = y.net!;
+      facts[y.id] = { won: y.net!, bjHands: y.hands.map(hand => [...hand.cards]) };
+    }
+    this.recordResult({
+      game: 'blackjack', houseId: bj.bankerId, min: bj.min, nets, facts,
+      winners: Object.entries(nets).filter(([, n]) => n > 0).map(([id, amount]) => ({ id, amount })),
+    });
     this.bjReact();
     this.schedule(BJ_DONE_MS, () => this.nextHand());
   }
@@ -963,11 +1106,11 @@ export class Room {
     const bj = this.bj!;
     if (!this.practice || Math.random() < 0.5) return;
     const big = this.bb * 4;
-    const options: [string, string[]][] = [];
+    const options: [string, ReactKind[]][] = [];
     for (const y of bj.players) {
       if (!this.player(y.id)?.bot || y.net === undefined) continue;
-      if (y.net >= big) options.push([y.id, ['fire', 'money', 'nuts']]);
-      if (y.net <= -big) options.push([y.id, ['salty', 'cry', 'skull']]);
+      if (y.net >= big) options.push([y.id, ['ggez', 'shipit', 'fish']]);
+      if (y.net <= -big) options.push([y.id, ['tilt', 'cry', 'lucky']]);
     }
     this.queueReact(options);
   }
@@ -1079,6 +1222,7 @@ export class Room {
   /** A street just opened: run its drop / arrange step if the game has one, then betting. */
   private beginStreet() {
     const h = this.hand!;
+    if (h.street !== 'preflop') this.events = []; // preflop keeps the blinds posted in startHand
     const rules = RULES[h.game];
     let pending: Pending | null = null;
     if (rules.pairs && h.street === 'preflop') pending = { kind: 'arrange', count: 0 };
@@ -1164,7 +1308,7 @@ export class Room {
   }
 
   /** Split games: the two halves of a player's hand, each with a score and a short name. */
-  private halves(x: HandPlayer): { score: number; name: string }[] {
+  private halves(x: HandPlayer): { score: number; name: string; cards?: Card[] }[] {
     const h = this.hand!;
     const kind = RULES[h.game].split!;
     const n = SPLITS[kind].sizes[0];
@@ -1314,22 +1458,30 @@ export class Room {
     this.phase = 'showdown';
     const live = this.live();
     const kind = RULES[h.game].split;
+    // The halves that are high poker hands (Big win, best hand): not Triple 9's number or High-Low's Low.
+    const highParts = kind === 'triple9' ? [1] : kind === 'double' ? [0, 1] : kind === 'highlow' ? [0] : [0];
+    const high = new Map<string, { score: number; name: string; cards: Card[] }[]>();
     for (const x of live) {
       if (kind) {
         const hs = this.halves(x);
         x.scores = hs.map(s => s.score);
         x.names = hs.map((s, i) => `${SPLITS[kind].labels[i]}: ${s.name}`);
         x.handName = x.names.join(' · ');
+        high.set(x.id, hs.map(s => ({ score: s.score, name: s.name, cards: s.cards ?? [] })));
       } else {
         const best = this.evaluate(x);
         x.score = best.score;
         x.handName = best.name;
+        // Wild hands come back with every card: report the 5 that make the hand.
+        const cards = RULES[h.game].wild ? best5Wild([...x.hole, ...h.board], isAK47Wild, best.score) : best.cards;
+        high.set(x.id, [{ ...best, cards }]);
       }
     }
 
     const all = [...h.hp.values()];
     const levels = [...new Set(all.map(x => x.total).filter(t => t > 0))].sort((a, b) => a - b);
     const winnings = new Map<string, number>();
+    const byPart = new Map<string, number[]>(); // what each player won from each half
     const why = new Map<string, Set<string>>();
     let prev = 0;
     for (const level of levels) {
@@ -1339,6 +1491,14 @@ export class Room {
       let eligible = live.filter(x => x.total >= level);
       if (eligible.length === 0) eligible = live;
       if (amount === 0) continue;
+      // Only one player put chips in at this level: nobody matched them, so they just come back.
+      const contributors = all.filter(x => x.total >= level);
+      if (contributors.length === 1 && !contributors[0].folded) {
+        const x = contributors[0];
+        x.refund = (x.refund ?? 0) + amount;
+        this.player(x.id)!.chips += amount;
+        continue;
+      }
       // Split games pay half to each hand; the odd cent goes to the first half.
       const shares = kind ? [Math.ceil(amount / 2), Math.floor(amount / 2)] : [amount];
       shares.forEach((share, part) => {
@@ -1352,6 +1512,8 @@ export class Room {
           const add = each + (rem > 0 ? 1 : 0);
           if (rem > 0) rem--;
           winnings.set(id, (winnings.get(id) ?? 0) + add);
+          if (!byPart.has(id)) byPart.set(id, [0, 0]);
+          byPart.get(id)![part] += add;
           const x = h.hp.get(id)!;
           if (!why.has(id)) why.set(id, new Set());
           why.get(id)!.add(kind ? x.names![part] : x.handName!);
@@ -1366,6 +1528,32 @@ export class Room {
       h.winners.push({ id, amount, handName: reason });
       this.say(`${this.player(id)!.name} wins ${fmt(amount)} with ${reason}`);
     }
+
+    // Report the round: winners with their best high hand, nets, and facts for stats and secret bets.
+    const pick = (hs: { score: number; name: string; cards: Card[] }[], parts: number[]) =>
+      parts.map(i => hs[i]).filter(Boolean).reduce<{ score: number; name: string; cards: Card[] } | undefined>((a, b) => (!a || b.score > a.score ? b : a), undefined);
+    const winners: RoundWinnerInput[] = h.winners.map(w => {
+      const parts = byPart.get(w.id) ?? [w.amount, 0];
+      const hs = high.get(w.id) ?? [];
+      const wonParts = highParts.filter(i => parts[i] > 0);
+      const cards = (pick(hs, wonParts) ?? pick(hs, highParts))?.cards;
+      return {
+        ...w,
+        ...(cards?.length ? { cards: [...cards] } : {}),
+        counted: w.amount, // both halves count toward the 10 BB test
+        highHand: wonParts.some(i => hs[i] && categoryOf(hs[i].score) >= FULL_HOUSE),
+      };
+    });
+    const facts: RoundFacts = {};
+    const nets: Record<string, number> = {};
+    for (const x of all) {
+      const f: PlayerFacts = { won: x.won, holeCards: [...x.hole], showdown: !x.folded };
+      const b = x.folded ? undefined : pick(high.get(x.id) ?? [], highParts);
+      if (b) { f.highScore = b.score; f.highName = b.name; f.highCards = [...b.cards]; }
+      facts[x.id] = f;
+      nets[x.id] = x.won + (x.refund ?? 0) - x.total;
+    }
+    this.recordResult({ game: h.game, winners, nets, facts });
     this.botReact(false);
     this.schedule(SHOWDOWN_MS, () => this.nextHand());
   }
@@ -1373,8 +1561,12 @@ export class Room {
   private winByFold(w: HandPlayer) {
     const h = this.hand!;
     let total = 0;
-    for (const x of h.hp.values()) { total += x.total; x.bet = 0; }
-    this.player(w.id)!.chips += total;
+    let matched = 0; // the most anyone else put in: the winner's chips above that were never called
+    for (const x of h.hp.values()) { total += x.total; x.bet = 0; if (x !== w) matched = Math.max(matched, x.total); }
+    const uncalled = Math.max(0, w.total - matched);
+    w.refund = uncalled;
+    total -= uncalled;
+    this.player(w.id)!.chips += total + uncalled;
     w.won = total;
     h.winners = [{ id: w.id, amount: total }];
     h.street = 'showdown';
@@ -1382,6 +1574,13 @@ export class Room {
     this.turnDeadline = null;
     this.phase = 'showdown';
     this.say(`${this.player(w.id)!.name} wins ${fmt(total)}`);
+    const facts: RoundFacts = {};
+    const nets: Record<string, number> = {};
+    for (const x of h.hp.values()) {
+      facts[x.id] = { won: x.won, holeCards: [...x.hole], showdown: false };
+      nets[x.id] = x.won + (x.refund ?? 0) - x.total;
+    }
+    this.recordResult({ game: h.game, winners: [{ id: w.id, amount: total }], nets, facts, foldWin: true });
     this.botReact(true);
     this.schedule(FOLD_WIN_MS, () => this.nextHand());
   }
@@ -1478,6 +1677,8 @@ export class Room {
       winners: h?.winners ?? [],
       log: this.log.slice(-12),
       chat: this.chat,
+      events: this.events,
+      lastResult: this.lastResult,
       bj: bj ? this.bjView(forId) : null,
       bac: house?.kind === 'baccarat' ? house.view(forId) : null,
       craps: house?.kind === 'craps' ? house.view() : null,
