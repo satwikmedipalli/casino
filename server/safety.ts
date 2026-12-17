@@ -23,29 +23,39 @@ function spaced(p: string, amb: 'i' | 'l'): string {
   return t.replace(/[^a-z]+/g, ' ').trim().replace(/(.)\1{2,}/g, '$1$1');
 }
 
-const KID = '(?:child|childs|children|kid|kids|kidz|kiddo|kiddos|toddlers?|infants?|preteens?|underage|schoolgirls?|schoolboys?|minors|agekid)';
-const STRONG = '(?:rap(?:e|es|ed|ing|ist)|molest\\w*|groom(?:s|ed|ing|er)?|traffick\\w*|prostitut\\w*)';
-const BUY = '(?:sell|sells|selling|sold|buy|buys|buying|bought)';
-const FILL = '(?:(?:a|an|the|my|your|some|these|those|of|with|and|to) )*';
+// A "kid word": a child, a minor, or an age under 18 (digits and spelled ages are turned into "agekid" first).
+const K = '(?:(?:little|young) (?:girls?|boys?)|underage(?: (?:girls?|boys?))?|child|childs|children|kid|kids|kidz|kiddo|kiddos|kiddie|kiddy|minors?|teens?|babies|baby|toddlers?|infants?|preteens?|schoolgirls?|schoolboys?|agekid)';
+const SEX = '(?:sex(?:es|ual|ually)?|porn\\w*|nude\\w*|naked)';
+const ART = '(?:(?:a|an|the|my|some|these|those|that) )*';
+const TRAFFIC = '(?:traffick\\w*|molest\\w*|prostitut\\w*)';
+const ACTIVE = '(?:rap(?:e|es|ed|ing)|molest\\w*|groom(?:s|ed|ing)?|traffick\\w*|prostitut\\w*|fuck\\w*)';
+const PASSIVE = '(?:raped|molested|trafficked|groomed|prostituted)';
 
 const PATTERNS: RegExp[] = [
   /\bcsam\b|\blolicon\b|\bshotacon\b|\bloli\b/,
-  new RegExp(`\\b${KID} ?(?:of )?(?:porn\\w*|sex|rape|abuse|abusers?|exploitation|${STRONG})\\b`),   // child porn, kid sex, child abuse
-  new RegExp(`\\b(?:sex with|porn of|porn with) ${FILL}${KID}\\b`),                                                // sex with a child
-  new RegExp(`\\b${STRONG} ${FILL}${KID}\\b`),                                                       // molested a child
-  new RegExp(`\\b${KID} (?:\\w+ ){0,2}${STRONG}\\b`),                                                // children are trafficked
-  new RegExp(`\\b${BUY} ${FILL}${KID}\\b`),                                                          // selling kids
-  new RegExp(`\\b${KID} for sale\\b`),                                                               // kids for sale
+  new RegExp(`\\b(?:child|kid)s?porn`),                                                                   // childporn, kidporn
+  new RegExp(`\\b${K} (?:(?:and|a|for|of|with) )?${SEX}\\b`),                                              // child porn, kid nudes, 15yo and sex
+  new RegExp(`\\b(?:nude\\w*|naked)(?: (?:pics?|of|with|and|a|an|the|my))* ${K}\\b`),                     // nude kids, nudes of a 13 yo
+  new RegExp(`\\b(?:sex\\w*|porn\\w*)(?: (?:pics?|videos?|and|a|an|the|my))* (?:of|with|involving) ${ART}${K}\\b`), // sex pics of a 12 year old
+  new RegExp(`\\bsexy agekid|\\bagekid sexy\\b`),                                                          // sexy 12yo
+  new RegExp(`\\b${ACTIVE} ${ART}${K}\\b`),                                                                // molested a child, fucking kids
+  new RegExp(`\\b${K} (?:(?:is|are|were|was|being|get|got|been|be) )${PASSIVE}\\b`),                      // kids were raped
+  new RegExp(`\\b${K} (?:(?:of|and|in) )?${TRAFFIC}\\b|\\b${TRAFFIC} (?:(?:of|in|the|a|these) )*${K}\\b`), // child trafficking
+  new RegExp(`\\b(?:child|childs|children|kid|kids|kidz) abuse\\b|\\b${K} rape\\b`),                                                          // child abuse, baby rape
+  new RegExp(`\\b(?:sell|sells|selling|sold|buy|buys|buying|bought) (?:(?:a|an|some|these|those) )*${K}(?: (?:for|to|online)\\b.*)?$`), // selling kids
+  new RegExp(`\\b${K} for sale\\b`),                                                                       // kids for sale
+  /\bunderage (?:girls?|boys?)\b/,
   /\b(?:minor|child|kid)s? attracted\b/,
-  /\bunder ?age (?:sex|porn)\b/,
 ];
-const PEDO_OK = /^(?:pedomet|pedolog|pedodont|pedocal|pedogen|pedal)/;
+const PEDO_OK = /^(?:pedomet|pedolog|pedodont|pedocal|pedogen)/;
+const SPELLED = /\b(?:twelve|thirteen|fourteen|fifteen|sixteen|seventeen)[ -]?(?:years?[ -]?olds?|yo|yrs?)\b/g;
 const AGE = /\b(?:[0-9]|1[0-7]) ?-?(?:yo|y o|yr|yrs|year|years)(?: ?-?olds?)?\b/g;
+const EXEMPT = /\b(?:was|is|are|like) (?:child|kid)s? abuse\b/g; // "that river was child abuse lol"
 
 /** True when the message should be rejected. */
 export function isBlocked(text: string): boolean {
   if (!text) return false;
-  const p = plain(text).replace(AGE, ' agekid ');
+  const p = plain(text).replace(SPELLED, ' agekid ').replace(AGE, ' agekid ').replace(/\bunder age\b/g, 'underage').replace(/\bporn ?stars?\b/g, ' ');
   for (const amb of ['i', 'l'] as const) {
     // "p e d o" or "p.e.d.o": runs of single letters are glued back into one word
     const words: string[] = [];
@@ -55,7 +65,13 @@ export function isBlocked(text: string): boolean {
       run = w.length === 1;
     }
     if (words.some(w => /^(?:pedo|paedo)/.test(w) && !PEDO_OK.test(w))) return true;
-    const s = words.join(' ');
+    // "pe do", "pp e d o": a run of short fragments is glued and checked too
+    let frag = '';
+    for (const w of [...spaced(p, amb).split(' ').filter(Boolean), '']) {
+      if (w.length <= 2 && w) frag += w;
+      else { if (frag.length >= 3 && /pedo|paedo/.test(frag)) return true; frag = ''; }
+    }
+    const s = words.join(' ').replace(EXEMPT, ' ');
     if (PATTERNS.some(r => r.test(s))) return true;
   }
   return false;

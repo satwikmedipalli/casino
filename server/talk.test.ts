@@ -4,6 +4,9 @@ import { isBlocked } from './safety';
 import { Room } from './table';
 
 const BLOCKED = [
+  'a 15yo and sex', 'sex pics of a 12 year old', 'kid nudes', 'underage girls nudes', '12 year old nudes', 'nudes of a 13 yo', 'nude kids',
+  'naked children', 'sexy 12yo', 'minor nudes', 'preteen nudes', 'little girl porn', 'young boys porn', 'kiddie porn', 'kiddy porn', 'teen porn',
+  'baby rape', 'twelve year old sex', 'sixteen yo sex', 'pe do', 'pp e d o', 'fucking kids', 'raped a 9 year old', 'underage girls',
   'you are a pedophile',
   'p3d0philes everywhere',
   'p.e.d.o',
@@ -24,6 +27,8 @@ const BLOCKED = [
   'CSAM',
 ];
 const ALLOWED = [
+  'buy the kids pizza', 'I sold my kids xbox', 'kid you raped me', 'kid, rapes the pot', 'that river was child abuse lol', 'dumb kid porn star bluff',
+  'minor league', 'teen spirit', 'young money', 'nude beach next to the kids pool', 'i have 4 kids and a sexy wife', 'top kids sexy hands',
   'fuck you, that river was shit',
   'what a damn fish, ass',
   'bastard bluffed me again',
