@@ -787,42 +787,7 @@ input[type=range] { width: 100%; accent-color: var(--pink); height: 28px; }
 .bj-opt .chip-btn { padding-left: 12px; padding-right: 12px; }
 
 /* ---------- Baccarat ---------- */
-.bac-center { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 3; }
-.bac-hands { display: flex; gap: 14px; }
-.bac-hand { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 14px; border: 1px solid rgba(255,255,255,.08); transition: box-shadow .3s, border-color .3s; }
-.bac-hand.player .bac-label { color: #4da3ff; }
-.bac-hand.banker .bac-label { color: #ff4d6d; }
-.bac-hand.won.player { border-color: #4da3ff; box-shadow: 0 0 18px rgba(77,163,255,.55); }
-.bac-hand.won.banker { border-color: #ff4d6d; box-shadow: 0 0 18px rgba(255,77,109,.55); }
-.bac-hand.tie { border-color: #2bff9a; }
-.bac-label { font-size: 10px; font-weight: 800; letter-spacing: .14em; }
-.bac-cards { display: flex; gap: 3px; align-items: flex-end; }
-
-.bac-total { font-weight: 800; font-size: 15px; min-width: 26px; text-align: center; padding: 1px 8px; border-radius: 999px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.18); }
-.bac-verdict { font-weight: 800; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.5); }
-.bac-verdict.player { color: #4da3ff; } .bac-verdict.banker { color: #ff4d6d; } .bac-verdict.tie { color: #2bff9a; }
-.bac-road { display: flex; gap: 3px; padding: 3px 6px; border-radius: 999px; background: rgba(0,0,0,.35); }
-.bac-road .bead { position: relative; width: 14px; height: 14px; border-radius: 50%; font-size: 8px; font-weight: 800; display: grid; place-items: center; color: #fff; }
-.bac-road .bead.P { background: #2f7de1; } .bac-road .bead.B { background: #e0304f; } .bac-road .bead.T { background: #19b874; }
-.bac-road .bead i { position: absolute; width: 4px; height: 4px; border-radius: 50%; }
-.bac-road .bead i.bp { top: 0; left: 0; background: #ff4d6d; border: 1px solid #fff; }
-.bac-road .bead i.pp { bottom: 0; right: 0; background: #4da3ff; border: 1px solid #fff; }
-.bac-board .bac-main { display: grid; grid-template-columns: 1fr .8fr 1fr; gap: 8px; }
-.bac-board .bac-sides { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.bac-spot { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px 4px; border-radius: 14px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.04); color: inherit; font: inherit; cursor: pointer; }
-.bac-spot.big { min-height: 64px; }
-.bac-spot strong { font-size: 13px; letter-spacing: .04em; }
-.bac-spot small { font-size: 10px; opacity: .65; }
-.bac-spot.player { border-color: rgba(77,163,255,.6); } .bac-spot.player strong { color: #4da3ff; }
-.bac-spot.banker { border-color: rgba(255,77,109,.6); } .bac-spot.banker strong { color: #ff4d6d; }
-.bac-spot.tie { border-color: rgba(43,255,154,.6); } .bac-spot.tie strong { color: #2bff9a; }
-.bac-spot.on { background: rgba(255,255,255,.12); box-shadow: 0 0 14px rgba(255,216,77,.35); }
-.bac-chip { position: absolute; top: -8px; right: -6px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #1a1200; background: #ffd84d; box-shadow: 0 0 10px rgba(255,216,77,.6); }
 .bac-variants { display: flex; flex-wrap: wrap; gap: 6px; }
-.bac-squeeze { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.bac-squeeze-cards { display: flex; gap: 12px; touch-action: none; user-select: none; }
-.peel { position: relative; border-radius: 10px; overflow: hidden; }
-.peel-cover { position: absolute; left: 0; top: 0; width: 100%; overflow: hidden; display: flex; align-items: flex-start; box-shadow: 0 6px 12px rgba(0,0,0,.5); transition: height .05s linear; }
 
 /* ---------- Craps ---------- */
 .craps-center { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 3; }

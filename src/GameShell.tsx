@@ -3,7 +3,7 @@ import { GAMES, fmt, isAK47Wild } from '../shared/types';
 import type { Card, SeatView, TableView } from '../shared/types';
 import { CardView, ChipStack } from './Card';
 import { BJActions, BJBanner, BJDealer, BJMyHands, BJSeatHands, useBlackjackSounds } from './screens/Blackjack';
-import { BacActions, BacBanner, BacCenter, BacMine, useBaccaratSounds } from './screens/Baccarat';
+import { BaccaratScreen, useBaccaratSounds } from './screens/Baccarat';
 import { CrapsScreen, useCrapsSounds } from './screens/Craps';
 import { Fireworks, MyCards, PendingControls, PokerActions, SplitCards, pendingTitle } from './screens/Poker';
 import { PartyRoom } from './screens/PartyRoom';
@@ -242,7 +242,7 @@ export function GameShell({ poker }: { poker: Poker }) {
   return (
     <LayoutShell
       mode={layout}
-      talkOpen={talk.open} onTalkClose={() => talk.setOpen(false)}
+      talkOpen={talk.open && !s.bac} onTalkClose={() => talk.setOpen(false)}
       sidebar={<TableSidebar s={s} />}
       talk={as => <TableTalk talk={talk} as={as} />}
     >
@@ -276,7 +276,6 @@ export function GameShell({ poker }: { poker: Poker }) {
 
           {s.bj && <BJDealer bj={s.bj} bankName={bankName} width={boardW} x={center.x} y={center.y} />}
 
-          {s.bac && <BacCenter bac={s.bac} houseName={bankName} width={Math.min(boardW, 56, Math.floor(size.w / 7.5))} x={center.x} y={center.y} />}
 
           {/* Craps draws its own full screen (CrapsScreen, below). */}
 
@@ -361,7 +360,6 @@ export function GameShell({ poker }: { poker: Poker }) {
             <div className="table-banner">{dealer?.name ?? 'Dealer'} is picking the game…</div>
           )}
           {s.bj?.step === 'done' && <BJBanner bj={s.bj} seats={s.seats} you={s.you} />}
-          {s.bac?.step === 'done' && <BacBanner bac={s.bac} seats={s.seats} you={s.you} />}
           {showWinners && <Fireworks key={`fw-${s.handNo}`} seed={s.handNo} big={!!iWon} />}
           {showWinners && jackpot && <div key={`jp-${s.handNo}`} className="jackpot" style={{ fontSize: Math.min(44, Math.floor((size.w + 40) / (Math.min(jackpot.length, 16) * 0.78))) }}>{jackpot}</div>}
           {showWinners && (
@@ -376,7 +374,7 @@ export function GameShell({ poker }: { poker: Poker }) {
       </div>
 
       <div className={`hand-area ${s.craps ? 'slim' : ''}`}>
-        {s.bj ? <BJMyHands bj={s.bj} you={s.you} /> : s.bac ? <BacMine bac={s.bac} you={s.you} send={send} /> : me && me.cards.length > 0 && !s.craps
+        {s.bj ? <BJMyHands bj={s.bj} you={s.you} /> : s.bac ? null : me && me.cards.length > 0 && !s.craps
           ? s.split
             ? <SplitCards key={s.handNo} s={s} me={me} send={send} delay={dealDelay(me, 0)} />
             : <MyCards key={s.handNo} s={s} me={me} picked={picked} onTap={tapCard} delay={dealDelay(me, 0)} />
@@ -389,7 +387,7 @@ export function GameShell({ poker }: { poker: Poker }) {
       {s.bj
         ? <BJActions s={s} bj={s.bj} me={me} send={send} />
         : s.bac
-        ? <BacActions s={s} bac={s.bac} me={me} send={send} />
+        ? null
         : s.craps
         ? null
         : choosing && me
@@ -401,7 +399,8 @@ export function GameShell({ poker }: { poker: Poker }) {
       {s.hostId === s.you && s.phase !== 'lobby' && <SettingsSheet s={s} send={send} open={settingsOpen} onClose={() => setSettingsOpen(false)} />}
       {s.craps && <CrapsScreen s={s} c={s.craps} me={me} send={send} talk={talk} docked={layout === 'three'}
         onLeave={() => { if (confirm('Leave the table?')) send({ t: 'leave' }); }} />}
-      <ReactionLayer talk={talk} />
+      {!s.bac && <ReactionLayer talk={talk} />}
+      {s.bac && <BaccaratScreen s={s} send={send} talk={talk} />}
       <SittingOutNote s={s} />
       {shownToast && <div className="toast">{shownToast}</div>}
     </LayoutShell>

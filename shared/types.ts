@@ -362,6 +362,9 @@ export type ClientMsg =
   | { t: 'bj_insure'; take: boolean }
   | { t: 'bj_act'; action: BJAction }
   | { t: 'bac_bet'; bets: Partial<Record<BacSpot, number>> } // empty = sit this one out
+  | { t: 'bac_add'; spot: BacSpot; amount: number } // live: put a chip on a spot (everyone sees it)
+  | { t: 'bac_take'; spot: BacSpot }   // live: take your chips back off a spot, until Done
+  | { t: 'bac_done' }                  // live: lock in your bets for this coup
   | { t: 'bac_open' }                  // squeeze: turn your hand face up for everyone
   | { t: 'bac_draw'; draw: boolean }   // Chemin de Fer: draw or stand on 5
   | { t: 'craps_bet'; key: CrapsKey; amount: number }
