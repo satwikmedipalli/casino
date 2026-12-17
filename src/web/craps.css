@@ -47,7 +47,9 @@
 .wcx-point-odds > .wcx-spot { flex: 1; min-width: 0; }
 .wcx-point-odds > .wcx-spot > .wcx-tags { display: none; } /* shown in the tags row below */
 .wcx-point-tags { min-width: 0; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
-.wcx-point-tags > .wcx-tags { max-height: var(--tagh); }
+.wcx-point-tags > .wcx-tags { max-height: var(--tagh); flex-wrap: nowrap; min-width: 0; }
+.wcx-point-tags .px-chiptag { font-size: clamp(14px, 1.15vw, 22px); padding: 1px 4px 1px 2px; gap: 3px; min-width: 0; }
+.wcx-point-tags .wcx-more { flex: none; padding: 1px 5px; }
 .wcx-puck {
   position: absolute; top: calc(var(--gap) * -0.6); right: calc(var(--gap) * -0.4); z-index: 2;
   font-family: var(--font-pixel); font-size: var(--fs-label); font-weight: 700; line-height: 1;

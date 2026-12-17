@@ -1,3 +1,13 @@
 /* Host controls on the game screens (HostControls.tsx). */
 .host-sheet { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
 .host-btn { flex: none; }
+
+/* House-game phone headers (Blackjack, Baccarat, Craps): the title never truncates; only the subtitle
+   may, since it adds nothing to the text column's width. Host sits tight beside the icon buttons. */
+.bjp-screen .px-header, .cx-screen .px-header, .bac-head .px-header { gap: 4px; }
+.bjp-screen .px-header-text, .cx-screen .px-header-text, .bac-head .px-header-text { flex: 1 0 auto; min-width: 0; }
+.bjp-screen .px-header .px-title, .cx-screen .px-header .px-title, .bac-head .px-header .px-title { overflow: visible; text-overflow: clip; }
+.bjp-screen .px-header-sub, .cx-screen .px-header-sub, .bac-head .px-header-sub {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 0; min-width: 100%;
+}
+.bjp-screen .host-btn, .cx-screen .host-btn, .bac-head .host-btn { padding: 0 8px 4px; min-width: 44px; }
