@@ -6,9 +6,9 @@ import './home.css';
  * Full-screen Arcade page: lobby swirl backdrop and one scrolling column, 480px at most.
  * `foot` is pinned to the bottom of the screen (Back + Deal), never inside the scroller.
  */
-export function Page({ children, overlay, label, foot }: { children: ReactNode; overlay?: boolean; label?: string; foot?: ReactNode }) {
+export function Page({ children, overlay, label, foot, className = '' }: { children: ReactNode; overlay?: boolean; label?: string; foot?: ReactNode; className?: string }) {
   return (
-    <div className={`m2-page ${overlay ? 'm2-overlay' : ''} ${foot ? 'm2-page--foot' : ''}`} role={overlay ? 'region' : undefined} aria-label={label}>
+    <div className={`m2-page ${overlay ? 'm2-overlay' : ''} ${foot ? 'm2-page--foot' : ''} ${className}`} role={overlay ? 'region' : undefined} aria-label={label}>
       <Swirl game="lobby" fixed={false}>
         <div className="m2-scroll"><div className="m2-col">{children}</div></div>
         {foot && <div className="m2-foot"><div className="m2-row m2-foot-col">{foot}</div></div>}

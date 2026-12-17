@@ -5,6 +5,7 @@ import { CardView } from '../../ui/Card';
 import { Panel, Inset } from '../../ui/Panel';
 import { Button } from '../../ui/Button';
 import { Chip, ChipTag } from '../../ui/Chip';
+import { TapTip } from '../../ui/TapTip';
 import { AvatarTile } from '../../ui/Avatar';
 import { GameHeader } from '../../ui/GameHeader';
 import { TurnBanner } from '../../ui/TurnBanner';
@@ -95,10 +96,9 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
       <>
         {shown.map(y => <ChipTag key={y.id} name={b.youOr(y.id)} seat={b.seatNo(y.id)} amount={y.bets[spot]!} className={y.id === s.you ? 'mine' : ''} />)}
         {rest.length > 0 && (
-          <span className="px-chiptag bac-more" title={rest.map(y => `${b.youOr(y.id)} ${fmt(y.bets[spot]!)}`).join(', ')}
-            aria-label={rest.map(y => `${b.youOr(y.id)} ${fmt(y.bets[spot]!)}`).join(', ')}>
+          <TapTip className="px-chiptag bac-more" tip={rest.map(y => `${b.youOr(y.id)} ${fmt(y.bets[spot]!)}`).join(', ')}>
             <span className="px-num">+{rest.length}</span>
-          </span>
+          </TapTip>
         )}
       </>
     );
@@ -137,7 +137,7 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
   const sqCards = b.mySqueeze.reduce((t, x) => t + x.cards.length, 0) || 2;
   const perRow = b.mySqueeze.length > 1 ? 2 : sqCards;
   const rows = b.mySqueeze.length > 1 ? b.mySqueeze.length : 1;
-  const sqW = Math.max(56, Math.min(150, Math.floor(Math.min(
+  const sqW = Math.max(64, Math.min(150, Math.floor(Math.min(
     (tableBox.w - 24 - (perRow - 1) * 16) / perRow,
     ((tableBox.h || 400) - rows * 56 - 40) / rows / 1.4,
   ))));

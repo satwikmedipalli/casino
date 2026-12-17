@@ -39,6 +39,8 @@ function useSize(ref: RefObject<HTMLElement | null>, fallback: [number, number])
  * the feed a few lines when there is room. Your hole cards are 1.25x the board (capped by width).
  * With no room left (or while sizing a raise), the feed and last-hand strip step aside (`tight`).
  */
+const LANDSCAPE = typeof window !== 'undefined' ? window.matchMedia('(orientation: landscape) and (max-height: 560px)') : { matches: false } as MediaQueryList;
+
 function usePhoneFit(mainRef: RefObject<HTMLElement | null>, s: TableView, me: SeatView | undefined, colW: number, colH: number, raising: boolean) {
   const [board, setBoard] = useState(44);
   const [tight, setTight] = useState(false);
@@ -46,15 +48,30 @@ function usePhoneFit(mainRef: RefObject<HTMLElement | null>, s: TableView, me: S
   const rows = two ? 2 : 1;
   const n = me?.cards.length ?? 0;
   const split = !!s.split && n > 0;
-  const holeByW = n ? (colW - 16) / ((split ? n + 0.8 : n) * 0.95 + 0.3) : Infinity;
+  // Landscape phone (short and wide): two columns (board + your cards left, banner + actions right),
+  // so the cards are solved from the column height directly and the feed keeps the right column's spare room.
+  const land = LANDSCAPE.matches;
+  const landW = land ? (colW - 10) * 1.15 / 2.15 : colW;
+  const holeByW = n ? (landW - 16) / ((split ? n + 0.8 : n) * 0.95 + 0.3) : Infinity;
   const hole = Math.floor(Math.max(30, Math.min(split ? 76 : 88, holeByW, board * 1.25 + 4)));
   const maxBoard = Math.min(two ? 56 : 72, (colW - 20 - 4 * 6) / 5);
   // Loop guard: at most a few corrections per layout situation (size, hand, street, step, raising).
-  const key = `${colW}x${colH}|${s.handNo}|${s.street}|${s.pending?.kind}|${n}|${raising}`;
+  const key = `${land ? 'L' : 'P'}${colW}x${colH}|${s.handNo}|${s.street}|${s.pending?.kind}|${n}|${raising}`;
   const guard = useRef({ key: '', count: 0 });
   useLayoutEffect(() => {
     const el = mainRef.current;
     if (!el || !colH) return;
+    if (land) {
+      const leftW = (colW - 10) * 1.15 / 2.15;
+      const labels = two ? 2 * 22 : 0;
+      const handExtra = n ? 12 + 26 + 8 : 0;
+      const per = rows * 1.4 + (n ? 1.4 * 1.25 : 0);
+      const want = (colH - 8 - 16 - labels - handExtra - (n ? 6 : 0)) / per;
+      const fit = Math.floor(Math.max(28, Math.min(two ? 56 : 72, (leftW - 20 - 24) / 5, want)));
+      if (Math.abs(fit - board) >= 2) setBoard(fit);
+      if (tight) setTight(false);
+      return;
+    }
     if (guard.current.key !== key) guard.current = { key, count: 0 };
     if (guard.current.count >= 6) return;
     const cs = getComputedStyle(el);
