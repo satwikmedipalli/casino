@@ -20,6 +20,13 @@
 }
 .wb-felt.has-sides { grid-template-rows: minmax(0, 48fr) minmax(0, 32fr) minmax(0, 20fr); }
 .wb-felt.has-sides.two-rows { grid-template-rows: minmax(0, 44fr) minmax(0, 24fr) minmax(0, 32fr); }
+/* Squeeze: bets are locked, so the spots shrink to one line each and the cards get the height. */
+.wb-felt.squeezing, .wb-felt.squeezing.has-sides, .wb-felt.squeezing.has-sides.two-rows { grid-template-rows: minmax(0, 1fr) auto auto; }
+.wb-felt.squeezing .wb-spot, .wb-felt.squeezing .wb-side { flex-direction: row; flex-wrap: wrap; row-gap: 4px; align-content: center; gap: calc(var(--gap) * 0.8); padding: calc(var(--gap) * 0.5) var(--gap); }
+.wb-felt.squeezing .wb-spot { min-height: calc(var(--fs-title) * 2.2); }
+.wb-felt.squeezing .wb-side { min-height: calc(var(--fs-label) * 2.4); }
+.wb-felt.squeezing .wb-tags { flex-wrap: nowrap; }
+.wb-felt.squeezing .wb-sides { grid-auto-rows: auto; }
 .wb-top { min-height: 0; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--gap) * 1.6); }
 
 .wb-hand {

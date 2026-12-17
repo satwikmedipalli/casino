@@ -151,11 +151,21 @@
   padding: 3px 6px; border-radius: 3px; background: var(--yellow); color: var(--ink); box-shadow: 0 0 0 2px var(--ink);
 }
 
-/* Small web windows (900-1199): give the Play panel half the row and the game-card text more room. */
+/* Small web windows (900-1199): Play panel gets half the row; the hero drops the card art and the intro,
+   the logo shrinks and the three steps stack, so nothing is cut or one word per line. */
 @media (max-width: 1199.98px) {
-  .px-panel.wh-hero { grid-column: 1 / 7; }
+  .px-panel.wh-hero {
+    grid-column: 1 / 7; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto;
+    align-content: space-evenly; gap: var(--gap); padding: calc(var(--gap) * 1.6) calc(var(--gap) * 2);
+  }
+  .wh-hero-art, .wh-lede { display: none; }
+  .wh-hero-text { gap: calc(var(--gap) * 0.6); }
+  .wh-logo { font-size: clamp(40px, 5.6vw, 64px); text-shadow: 3px 3px 0 var(--red), 6px 6px 0 var(--ink); }
+  .wh-steps { grid-template-columns: minmax(0, 1fr); align-self: stretch; gap: calc(var(--gap) * 0.6); }
+  .wh-step { padding: calc(var(--gap) * 0.5) var(--gap); }
   .px-panel.wh-play { grid-column: 7 / 13; }
-  .px-panel.wh-game { grid-template-columns: minmax(0, 0.5fr) minmax(0, 1.6fr); }
+  .px-panel.wh-game { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.6fr); gap: var(--gap); }
+  .wh-game-art { overflow: hidden; }
 }
 
 /* ---------- Party room ---------- */
@@ -283,3 +293,12 @@ button.wk-tile:focus-visible { outline: 3px solid var(--yellow); outline-offset:
 .wk-foot > .wl-grow { flex: 1 1 0; }
 .wk-foot-note { flex: 1; min-width: 0; font-family: var(--font-num); font-size: var(--fs-body); color: var(--muted); text-align: right; }
 .wk-foot-note .px-timer { font-size: inherit; display: inline; }
+
+/* Small web windows (900-1199): the 10 variant tiles are short, so tighten them; content starts at the top (never cut). */
+@media (max-width: 1199.98px) {
+  .wk-variant.pk-variant { justify-content: flex-start; gap: calc(var(--gap) * 0.5); padding: var(--gap); padding-top: calc(var(--gap) + 6px); }
+  .wk-variant.pk-variant strong { font-size: max(16px, calc(var(--fs-title) * 0.9)); line-height: 1.1; }
+  .wk-variant.pk-variant span { line-height: 1; }
+  .wk-variant.pk-variant .wk-v-meta { line-height: 1.15; padding: 2px 5px; }
+  .wk-v-cards { flex: none; }
+}

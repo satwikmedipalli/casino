@@ -67,7 +67,7 @@ const pct = (poly: Pt[], w: number, h: number) => `polygon(${poly.map(q => `${((
 function SqueezeFace({ card, width }: { card: Card; width: number }) {
   const red = card[1] === 'h' || card[1] === 'd';
   const rank = card[0] === 'T' ? '10' : card[0];
-  const idx = Math.round(width * 0.22);
+  const idx = Math.max(14, Math.round(width * 0.22));
   const scale = Math.max(1, Math.round(width / 60));
   return (
     <div className={`bac-sq-face ${red ? 'red' : ''}`}>

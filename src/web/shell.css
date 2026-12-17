@@ -74,7 +74,7 @@
   .w-shell > .w-overlay { margin-left: 0; }
   .w-talk { display: none; }
   .w-shell--talk-open > .w-talk {
-    display: flex; position: fixed; z-index: 120; top: 0; right: 0; bottom: 0; width: min(var(--w-talk), 100%);
+    display: flex; position: fixed; z-index: 120; top: 0; right: 0; bottom: 0; width: min(max(var(--w-talk), 360px), 100%);
     padding: var(--gap); animation: slideIn .28s cubic-bezier(.2, .8, .3, 1) backwards;
   }
   .w-talk-backdrop { position: fixed; inset: 0; z-index: 110; background: rgba(0, 0, 0, .55); }
@@ -112,3 +112,13 @@
 .w-rail-players li { display: flex; align-items: center; gap: calc(var(--gap) * 0.8); padding: calc(var(--gap) * 0.6) var(--gap); }
 .w-rail-players li > .px-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .w-rail-players li.acting { box-shadow: var(--ring), 0 0 0 6px var(--yellow); }
+
+/* 900-1199: the header is short on width. The title column narrows and the banner stacks its title over
+   its detail, so "Your turn" and the clock never get cut. */
+@media (max-width: 1199.98px) {
+  .w-head { grid-template-columns: minmax(0, 0.6fr) minmax(0, 2fr) auto; }
+  .w-head-banner .px-banner { padding: 3px 10px 4px; gap: 2px; }
+  .w-head-banner .px-banner-text { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1; }
+  .w-head-banner .px-banner-title, .w-head-banner .px-banner-detail { max-width: 100%; overflow: hidden; text-overflow: ellipsis; line-height: 1.05; }
+  .w-head-banner .px-banner-row { gap: 8px; }
+}

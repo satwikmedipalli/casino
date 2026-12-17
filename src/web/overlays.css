@@ -25,16 +25,27 @@
 .wen-grid { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--gap); }
 .wen-head { grid-column: 1 / 3; text-align: center; }
 .wen-title { margin: 4px 0 0; font-size: clamp(28px, 5vmin, 72px); }
-.wen-rank { min-height: 0; overflow-y: auto; padding: var(--gap); background: var(--panel); border-radius: var(--radius); box-shadow: var(--ring), var(--bevel); }
-.wen-rank .night-row { font-size: var(--fs-body); padding: calc(var(--gap) * .6) var(--gap); }
-.wen-rank .night-rank { font-size: var(--fs-label); width: 1.6em; }
+/* Rows share the panel height (a long list still scrolls), and the type grows with the window, so a
+   3-player night fills the panel instead of leaving it blank under three thin rows. */
+.wen-rank {
+  min-height: 0; overflow-y: auto; padding: var(--gap); background: var(--panel); border-radius: var(--radius); box-shadow: var(--ring), var(--bevel);
+  display: grid; grid-auto-rows: minmax(min-content, 1fr); gap: calc(var(--gap) * 0.8); align-content: stretch;
+}
+.wen-rank .night-row { font-size: clamp(var(--fs-body), 4.4vmin, 64px); padding: calc(var(--gap) * .6) calc(var(--gap) * 1.4); gap: calc(var(--gap) * 1.2); }
+.wen-rank .night-row .px-num { font-size: inherit; }
+.wen-rank .night-rank { font-size: clamp(var(--fs-label), 2.4vmin, 32px); width: 1.6em; }
 .wen-side { min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
 .wen-settle { flex: 1; min-height: 0; }
-.wen-settle-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-.wen-side .night-pay { font-size: var(--fs-body); }
+.wen-settle-list { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-auto-rows: minmax(min-content, 1fr); gap: calc(var(--gap) * 0.8); }
+.wen-side .night-pay {
+  font-size: clamp(var(--fs-body), 4vmin, 56px); padding: calc(var(--gap) * .6) calc(var(--gap) * 1.4);
+  border-radius: var(--radius); background: var(--inset); box-shadow: var(--ring);
+}
 .wen-side .night-wait, .wen-wait { font-size: var(--fs-body); }
-.wen-side .night-award b { font-size: var(--fs-body); }
-.wen-side .night-award span:last-child { font-size: var(--fs-body); }
+.wen-settle-list > .night-wait { display: grid; place-items: center; font-size: clamp(var(--fs-body), 4vmin, 56px); }
+.wen-side .night-award { justify-content: center; gap: calc(var(--gap) * 0.5); padding: var(--gap); }
+.wen-side .night-award b { font-size: clamp(var(--fs-body), 3.2vmin, 48px); }
+.wen-side .night-award span:last-child { font-size: clamp(var(--fs-body), 2.6vmin, 40px); }
 .wen-actions { grid-column: 1 / 3; display: flex; align-items: center; justify-content: center; gap: var(--gap); }
 .wen-actions .px-btn { flex: 1; }
 .wen-wait { flex: 1; }
@@ -60,7 +71,7 @@
 .w-root .talk-reacts { gap: 4px; }
 .w-root .talk-reacts .px-react { min-width: 0; min-height: 0; padding: 6px 2px 8px; gap: 4px; overflow: hidden; }
 .w-root .talk-reacts .px-react-art { min-height: 0; }
-.w-root .talk-reacts .px-react-label { font-size: var(--fs-min); letter-spacing: -.5px; overflow-wrap: anywhere; }
+.w-root .talk-reacts .px-react-label { font-size: var(--fs-min); letter-spacing: -1px; overflow-wrap: normal; word-break: keep-all; hyphens: none; }
 .w-root .talk-text { font-size: var(--fs-body); line-height: 1.05; }
 .w-root .talk-empty, .w-root .talk-sys { font-size: var(--fs-body); }
 .w-root .talk-quick .px-btn { font-size: var(--fs-label); }
