@@ -138,7 +138,6 @@ function PlayerBox({ s, bj, y, v, talk, compact }: { s: TableView; bj: BJView; y
       <header className="bjw-box-head">
         <AvatarTile name={v.nameOf(y.id)} seat={v.seatOf(y.id)} size={32} />
         <span className="px-label bjw-box-name">{name}</span>
-        {STATUS_LABEL[status] && status !== 'playing' && <span className={`bjw-status bjw-status--${status}`}>{STATUS_LABEL[status]}</span>}
         <FeedBubble talk={talk} playerId={y.id} below />
       </header>
       <div className={`bjw-box-hands ${stacked ? 'bjw-box-hands--col' : ''}`} ref={ref}>
@@ -147,6 +146,7 @@ function PlayerBox({ s, bj, y, v, talk, compact }: { s: TableView; bj: BJView; y
           : <BetSpot y={y} />}
       </div>
       <footer className="bjw-box-foot">
+        {STATUS_LABEL[status] && status !== 'playing' && <span className={`bjw-status bjw-status--${status}`}>{STATUS_LABEL[status]}</span>}
         {status === 'done' && y.net !== undefined
           ? <b className={`px-num ${fmtNet(y.net).cls}`}>{fmtNet(y.net).text}</b>
           : stake > 0 && hands.length > 0 && <span className="px-num">bet {fmt(stake)}{y.insurance ? ` · ins ${fmt(y.insurance)}` : ''}</span>}

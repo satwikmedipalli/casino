@@ -66,7 +66,8 @@
 .bjw-box--active { background: rgba(255, 210, 63, .12); box-shadow: inset 0 0 0 3px var(--yellow); }
 .bjw-box--you.bjw-box--active { box-shadow: var(--ring), 0 0 0 5px var(--yellow), inset 0 0 0 3px var(--yellow); }
 .bjw-box-head { position: relative; display: flex; align-items: center; gap: calc(var(--gap) * 0.7); min-width: 0; }
-.bjw-box-name { flex: 1; min-width: 0; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Names up to 12 characters show in full (wrap to a second line in narrow boxes); the status tag sits in the foot. */
+.bjw-box-name { flex: 1; min-width: 0; color: var(--text); line-height: 1.2; overflow-wrap: anywhere; word-break: break-all; }
 .bjw-box--you .bjw-box-name { color: var(--yellow); }
 .bjw-box-head .talk-feed-bubble { position: absolute; left: 0; top: 100%; z-index: 7; margin: 6px 0 0; max-width: 100%; }
 .bjw-box-hands { min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: min(20px, var(--gap) * 1.2); overflow: hidden; }
