@@ -1,0 +1,162 @@
+/* Web Craps: one landscape felt inside WebShell's stage. Sizes come from the stage box
+   (--stage-w / --stage-h, unitless) and the web tokens; nothing under 14px; nothing scrolls but the feed. */
+
+/* ---------- Felt ---------- */
+/* A green craps table on the brown craps backdrop (same felt colour as the phone layout). */
+.w-shell--craps > .w-stage { --felt-bg: var(--bg-bj); }
+.wcx-felt {
+  position: relative; flex: 1; min-height: 0; min-width: 0;
+  display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  gap: calc(var(--gap) * 1.2); padding: calc(var(--gap) * 1.4);
+  --die: clamp(48px, calc(var(--stage-h) * 1px * 0.12), 150px);
+}
+.wcx-main {
+  min-height: 0; min-width: 0; display: grid; gap: var(--gap);
+  grid-template-rows: auto minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+.wcx-side {
+  min-height: 0; min-width: 0; display: grid; gap: var(--gap);
+  grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  padding-left: calc(var(--gap) * 1.2);
+  border-left: 3px dashed rgba(255, 255, 255, 0.18);
+}
+.wcx-side > h2 { margin: 0; color: var(--orange); }
+.wcx-grid { min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: var(--gap); }
+
+/* Dice + who rolled what */
+.wcx-top { display: flex; align-items: center; gap: calc(var(--gap) * 1.5); min-width: 0; }
+.wcx-dice { flex: none; display: flex; gap: calc(var(--die) * 0.18); align-items: center; }
+.wcx-dice > span { display: inline-flex; }
+.wcx-dice .px-ic { width: var(--die); height: auto; }
+.wcx-dice .wcx-die-2 { animation-delay: 0.06s; }
+.wcx-dice.idle { opacity: 0.45; }
+.wcx-roll-text { min-width: 0; display: flex; flex-direction: column; gap: calc(var(--gap) * 0.5); }
+.wcx-roller { display: flex; align-items: center; gap: var(--gap); min-width: 0; }
+.wcx-roller .px-label { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wcx-outcome { color: var(--yellow); }
+.wcx-puckline { color: var(--muted); }
+
+/* Place numbers */
+.wcx-points { min-height: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--gap); }
+.wcx-point {
+  position: relative; min-height: 0; min-width: 0;
+  display: flex; flex-direction: column; gap: calc(var(--gap) * 0.5);
+}
+.wcx-point > .wcx-spot { flex: 1 1 0; }
+.wcx-point-odds { flex: none; display: flex; gap: calc(var(--gap) * 0.5); }
+.wcx-point-odds > .wcx-spot { flex: 1; }
+.wcx-point > .wcx-tags { flex: none; }
+.wcx-puck {
+  position: absolute; top: calc(var(--gap) * -0.6); right: calc(var(--gap) * -0.4); z-index: 2;
+  font-family: var(--font-pixel); font-size: var(--fs-label); font-weight: 700; line-height: 1;
+  padding: 6px 5px; border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: 0 0 0 2px var(--ink);
+}
+.wcx-point.on .wcx-spot-btn { box-shadow: 0 0 0 3px var(--yellow); }
+
+/* Rows under the numbers */
+.wcx-row { min-height: 0; display: grid; gap: var(--gap); }
+.wcx-row--come { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); }
+.wcx-row--field { grid-template-columns: minmax(0, 1fr); }
+.wcx-row--line { grid-template-columns: minmax(0, 3fr) minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1.2fr); }
+
+/* A bet spot: the whole box is the button; chip tags sit at its bottom. */
+.wcx-spot { position: relative; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.wcx-spot-btn {
+  flex: 1; min-height: var(--touch); min-width: 0; width: 100%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  padding: 6px; border: 0; border-radius: var(--radius);
+  background: color-mix(in srgb, var(--ink) 35%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--card) 55%, transparent);
+  color: var(--text); cursor: pointer; font: inherit;
+}
+.wcx-spot-btn:disabled { cursor: default; box-shadow: 0 0 0 2px color-mix(in srgb, var(--card) 25%, transparent); }
+.wcx-spot-btn:not(:disabled):hover { background: color-mix(in srgb, var(--ink) 20%, transparent); }
+.wcx-spot-btn:not(:disabled):active { transform: translateY(2px); }
+.wcx-spot-btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.wcx-spot:has(.wcx-tags) .wcx-spot-btn { justify-content: flex-start; padding-top: calc(var(--gap) * 0.6); }
+.wcx-spot.mine .wcx-spot-btn { background: color-mix(in srgb, var(--yellow) 18%, transparent); }
+.wcx-spot-label {
+  font-family: var(--font-pixel); font-weight: 700; font-size: var(--fs-btn); line-height: 1.15;
+  text-align: center; overflow-wrap: normal; word-break: keep-all;
+}
+.wcx-spot-sub { font-size: var(--fs-body); color: var(--muted); text-align: center; line-height: 1; }
+.wcx-spot.num .wcx-spot-label { font-size: var(--fs-num); }
+.wcx-spot.pass .wcx-spot-label, .wcx-spot.field .wcx-spot-label, .wcx-spot.come .wcx-spot-label { font-size: var(--fs-title); }
+.wcx-spot.come .wcx-spot-btn { background: color-mix(in srgb, var(--blue) 55%, transparent); }
+.wcx-spot.field .wcx-spot-btn { background: color-mix(in srgb, var(--green-win) 30%, transparent); }
+.wcx-spot.field .wcx-spot-sub { color: var(--yellow); }
+.wcx-spot.pass .wcx-spot-btn { background: var(--yellow); color: var(--ink); }
+.wcx-spot.pass .wcx-spot-sub { color: var(--ink); }
+.wcx-spot.pass .wcx-spot-btn:disabled { background: color-mix(in srgb, var(--yellow) 70%, var(--ink)); }
+.wcx-spot.dont .wcx-spot-btn { background: color-mix(in srgb, var(--ink) 55%, transparent); }
+.wcx-spot.prop .wcx-spot-label { color: var(--orange); }
+.wcx-spot.odds .wcx-spot-btn { box-shadow: 0 0 0 2px var(--blue); }
+.wcx-spot.mini .wcx-spot-btn { padding: 2px; gap: 0; }
+.wcx-spot.mini .wcx-spot-sub { font-size: var(--fs-label); }
+
+/* Who has chips where: avatar + amount, one line, inside the spot's bottom edge. */
+.wcx-tags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; overflow: hidden; max-height: calc(var(--avatar) + 8px); }
+.wcx-spot > .wcx-tags { position: absolute; left: 4px; right: 4px; bottom: 4px; pointer-events: none; }
+.wcx-tags .px-chiptag { font-size: clamp(16px, 2vmin, 26px); padding: 1px 6px 1px 2px; gap: 4px; }
+.wcx-tags .px-chiptag .px-chip { display: none; }
+
+.wcx-link {
+  align-self: end; justify-self: center; min-height: var(--touch); padding: 0 8px; border: 0; background: none;
+  color: var(--yellow); text-decoration: underline; cursor: pointer; text-align: center;
+}
+.wcx-link:focus-visible { outline: 3px solid var(--yellow); }
+
+/* Rules panel over the felt */
+.wcx-help {
+  position: absolute; inset: calc(var(--gap) * 1.4); z-index: 5;
+  display: flex; flex-direction: column; gap: var(--gap); padding: calc(var(--gap) * 1.4);
+  background: var(--panel); border-radius: var(--radius); box-shadow: var(--ring), var(--bevel);
+}
+.wcx-help-head { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
+.wcx-help-head .px-title { margin: 0; }
+.wcx-help-body { flex: 1; min-height: 0; overflow-y: auto; columns: 2; column-gap: calc(var(--gap) * 2); font-size: var(--fs-body); }
+.wcx-help-body p { margin: 0 0 var(--gap); break-inside: avoid; }
+
+/* ---------- Rail ---------- */
+.wcx-players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--gap) * 0.6); overflow-y: auto; min-height: 0; flex: 0 1 auto; }
+.wcx-players li { display: flex; align-items: center; gap: calc(var(--gap) * 0.8); padding: calc(var(--gap) * 0.6) var(--gap); }
+.wcx-players li.shooter { box-shadow: var(--ring), 0 0 0 4px var(--yellow); }
+.wcx-players .px-avatar { width: var(--avatar) !important; height: var(--avatar) !important; }
+.wcx-pname { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wcx-pname > .px-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wcx-ptag { color: var(--muted); }
+.wcx-ptag:empty { display: none; }
+.wcx-players .px-num { font-size: var(--fs-body); }
+.wcx-status { flex: none; display: flex; align-items: center; justify-content: space-between; padding: calc(var(--gap) * 0.6) var(--gap); }
+.wcx-status .px-num { font-size: var(--fs-num); line-height: 1; color: var(--yellow); }
+.wcx-strip { flex: none; display: flex; flex-wrap: wrap; gap: 6px; max-height: calc(var(--fs-body) * 2.6); overflow: hidden; }
+.wcx-strip span {
+  min-width: calc(var(--fs-body) * 1.3); text-align: center; font-size: var(--fs-body); line-height: 1.15;
+  border-radius: 4px; background: var(--inset); box-shadow: 0 0 0 2px var(--ink);
+}
+.wcx-strip span.seven { background: var(--red); }
+.wcx-results { flex: none; padding: var(--gap); }
+.wcx-results h2, .wcx-feed h2 { margin: 0 0 calc(var(--gap) * 0.6); }
+.wcx-results .px-results { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
+.wcx-feed { flex: 1 1 0; min-height: calc(var(--fs-body) * 4); display: flex; flex-direction: column; padding: var(--gap); }
+.wcx-feed ol {
+  flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none;
+  display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-body); line-height: 1.1;
+}
+.wcx-feed li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- Dock ---------- */
+.wcx-rack { flex: none; display: flex; align-items: center; gap: calc(var(--gap) * 0.8); min-width: 0; }
+.wcx-chipbtn {
+  display: flex; align-items: center; gap: 6px; min-height: var(--touch); min-width: var(--touch);
+  padding: 4px 10px 4px 4px; border: 0; border-radius: var(--radius); background: none; color: var(--text); cursor: pointer;
+  font-size: var(--fs-num); line-height: 1;
+}
+.wcx-chipbtn .px-chip { width: calc(var(--chip-rack) * 0.72) !important; height: calc(var(--chip-rack) * 0.72) !important; }
+.wcx-chipbtn.on { background: color-mix(in srgb, var(--yellow) 16%, transparent); }
+.wcx-chipbtn.on .px-chip { box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--yellow); }
+.wcx-chipbtn:focus-visible { outline: 3px solid var(--yellow); }
+.wcx-down { flex: none; margin-left: var(--gap); }
+.wcx-down .px-switch { width: auto; }
+.wcx-dock-btn { flex: 1; min-height: var(--h-btn); }
+.wcx-roll { font-size: var(--fs-title); }

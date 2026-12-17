@@ -13,7 +13,7 @@ import { HostControls } from '../../phone/screens/HostControls';
 import { SecretBanner } from '../../phone/components/SecretBanner';
 import { useBlackjackSounds } from '../../phone/screens/Blackjack';
 import { useBaccaratSounds } from '../../phone/screens/Baccarat';
-import { useCrapsSounds } from '../../phone/screens/Craps';
+import { useCrapsSounds } from '../../common/craps';
 import { ReactionLayer } from '../../TableTalk';
 
 /** House-game sounds (W3/W4/W5 move these hooks into common/<game>.ts; then this calls those). */
