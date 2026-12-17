@@ -68,6 +68,8 @@ export interface SeatView {
   handName?: string;
   won?: number;
   waiting: boolean; // still has to drop / arrange cards
+  sittingOut: boolean;    // joined mid-round: plays from the next round
+  extensionsLeft: number; // +30s chips left tonight (5 - used)
 }
 
 // ---------- Blackjack: the player who picks it is the bank ----------
@@ -122,6 +124,8 @@ export interface BJView {
   freeSplit: boolean;
   insuranceCost: number;
   rules: BJRules;
+  /** Bank panel: chips the bank has at stake against the players this round (0 when empty). */
+  atStake?: number;
 }
 
 // ---------- Baccarat: the player who picks it is the house. No commission anywhere. ----------
@@ -176,6 +180,8 @@ export interface BacView {
   myCards: { player: Card[]; banker: Card[] }; // the hand you're squeezing, before it's open to everyone
   road: BacRoadCell[];
   bankNet?: number;
+  /** Coup number within this baccarat session (1-based). */
+  coupNo?: number;
 }
 
 // ---------- Craps: the player who picks it is the house; the dice pass to the left ----------
@@ -214,6 +220,21 @@ export const CRAPS_HELP: { key: string; name: string; text: string }[] = [
   { key: 'hard', name: 'Hardways', text: 'The number as a pair (2+2, 3+3, 4+4, 5+5) before a 7 or the easy way. Hard 4/10 7:1, hard 6/8 9:1.' },
   { key: 'props', name: 'One-roll bets', text: 'Any 7 4:1. Any Craps (2, 3, 12) 7:1. Yo (11) 15:1. Horn (2, 3, 11, 12): 2 or 12 pays 27:4, 3 or 11 pays 3:1.' },
 ];
+
+// ---------- Party room: settings, dealer limits, seat colours ----------
+/** Seat colour = PLAYER_COLORS[seat]: 9 colours for 9 seats. */
+export const PLAYER_COLORS = ['#ffd23f', '#5fd38a', '#ff8ab8', '#7cc4ff', '#c59bff', '#ffb36b', '#7ee2d0', '#e0e0e0', '#ff9a9d'];
+export const TURN_SECS = [20, 30, 45, 60] as const;
+export type TurnSecs = typeof TURN_SECS[number];
+export const EXTENSIONS_PER_NIGHT = 5;
+export const ROOM_NAME_MAX = 24;
+export interface RoomSettings { startingChips: number; turnSecs: TurnSecs; secretBets: { on: boolean; amount: number } }
+/** rules: BJRules | BacRules | {} per game. botHouse: practice only, a bot is the bank/house. */
+export interface HouseLimits { min: number; max: number; rules?: unknown; botHouse?: boolean }
+export type HouseGameId = 'blackjack' | 'baccarat' | 'craps';
+export interface LastPick { game: GameId; target?: number; farthest?: boolean }
+/** The dealer's 10s Keep/Change step before a deal. */
+export interface Confirm { game: GameId; deadlineMs: number; bb?: number; min?: number; max?: number }
 
 export interface TableView {
   code: string;
@@ -256,6 +277,12 @@ export interface TableView {
   bj: BJView | null;
   bac: BacView | null;
   craps: CrapsView | null;
+  roomName: string;
+  settings: RoomSettings;
+  limits: { bb: number; house: Partial<Record<HouseGameId, HouseLimits>> };
+  lastPick: LastPick | null;
+  confirm: Confirm | null;
+  canExtend: boolean; // you can buy +30s right now
 }
 
 // ---------- Round feed, last result, reactions (shared by every game) ----------
@@ -303,10 +330,14 @@ export const CHAT_MAX = 120;
 export interface SecretHit { id: string; name: string; hitter: string; amount: number; payers: string[] }
 
 export type ClientMsg =
-  | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number }
+  | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number; weekday?: string } // any bots = practice with 4
+  | { t: 'rename'; name: string }   // host only
+  | { t: 'settings'; startingChips?: number; turnSecs?: number; bb?: number; secretBets?: { on: boolean; amount: number } } // host only
+  | { t: 'limits'; keep: true } | { t: 'limits'; keep: false; bb?: number; min?: number; max?: number } // the dealer, during confirm
+  | { t: 'extend' }
   | { t: 'join'; code: string; name: string; token?: string }
   | { t: 'start' }
-  | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number; rules?: Partial<BJRules> }; bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean }; craps?: { min: number; max: number; botHouse?: boolean } }
+  | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number; rules?: Partial<BJRules>; botHouse?: boolean }; bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean }; craps?: { min: number; max: number; botHouse?: boolean } }
   | { t: 'act'; action: Action; amount?: number }
   | { t: 'discard'; cards: Card[] }
   | { t: 'arrange'; cards: Card[] }

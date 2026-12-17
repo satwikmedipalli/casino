@@ -113,7 +113,6 @@ export const CRAPS_KEYS: CrapsKey[] = [
 
 interface Seat { id: string; bets: Record<CrapsKey, number>; net: number }
 
-const BET_MS = 25_000;
 const BOT_SHOOTER_MS = 7_000;
 const ROLL_MS = 1_300;
 const DONE_MS = 7_000;
@@ -135,6 +134,9 @@ export class CrapsRound {
   rolls: CrapsRoll[] = [];
   /** Tests: the next rolls to use instead of random dice. */
   rig: [number, number][] = [];
+
+  /** The shooter while bets are open (they can roll early); otherwise nobody. */
+  turn(): string | null { return this.step === 'bet' ? this.shooterId : null; }
 
   constructor(
     private host: Host,
@@ -165,7 +167,7 @@ export class CrapsRound {
   private openBetting() {
     this.step = 'bet';
     const shooter = this.host.player(this.shooterId);
-    const ms = shooter?.bot ? BOT_SHOOTER_MS : shooter?.connected && !shooter.leaving ? BET_MS : 8_000;
+    const ms = shooter?.bot ? BOT_SHOOTER_MS : shooter?.connected && !shooter.leaving ? this.host.turnMs : 8_000;
     this.host.timed(ms, () => { if (this.step === 'bet') this.roll(this.shooterId); });
     if (this.seats.some(y => this.host.player(y.id)?.bot)) this.host.bot(() => this.botsBet());
   }

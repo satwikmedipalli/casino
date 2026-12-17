@@ -623,22 +623,12 @@ input[type=range] { width: 100%; accent-color: var(--pink); height: 28px; }
   display: grid; place-items: center; font-style: normal; font-size: 10px; font-weight: 800;
   background: var(--pink); color: #fff; box-shadow: 0 0 0 2px var(--bg), 0 0 10px var(--pink); animation: pop .3s ease-out;
 }
-.chat-panel { overflow: hidden; gap: 10px; }
-.chat-panel.sheet { max-height: 78dvh; padding-top: 16px; }
-.chat-panel.side {
-  position: fixed; z-index: 20; right: 16px; top: calc(env(safe-area-inset-top) + 60px); bottom: 16px; width: 340px;
-  display: flex; flex-direction: column; padding: 16px;
-  background: linear-gradient(180deg, rgba(26,12,56,.97), rgba(8,4,22,.98)); border: 1.5px solid var(--violet); border-radius: 20px;
-  box-shadow: 0 0 30px rgba(139,92,255,.45), 0 24px 60px rgba(0,0,0,.7); animation: slideIn .28s cubic-bezier(.2,.8,.3,1) backwards;
-}
 @keyframes slideIn { from { transform: translateX(110%); } }
-.screen.chat-side { padding-right: 372px; }
 .chat-head { display: flex; align-items: center; justify-content: space-between; }
 .chat-list {
   flex: 1; min-height: 70px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 4px 2px;
   user-select: text; -webkit-user-select: text;
 }
-.chat-panel.sheet .chat-list { max-height: 26dvh; }
 .chat-line {
   align-self: flex-start; max-width: 85%; padding: 6px 11px; border-radius: 14px 14px 14px 4px;
   background: rgba(139,92,255,.16); border: 1px solid rgba(139,92,255,.3); font-size: 14px; line-height: 1.35; overflow-wrap: anywhere;

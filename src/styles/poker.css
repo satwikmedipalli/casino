@@ -1,28 +1,37 @@
 /* Poker table (M3). Arcade tokens and px- blocks only; every rule here is prefixed pk-. */
 
+/* Inside A5's LayoutShell: the swirl is the backdrop, the shell's columns sit above it. */
+.screen.pk-shell { background: var(--bg); }
+.pk-bg.px-swirl--fixed { z-index: 0; }
+.pk-shell > .l-sidebar, .pk-shell > .l-center, .pk-shell > .l-talk { position: relative; z-index: 1; }
+.pk-shell > .l-sidebar > .pk-side { position: static; flex: 1; max-height: none; }
+
 .pk-screen {
   box-sizing: border-box;
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: grid;
   grid-template-columns: 104px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: 1fr;
   gap: 12px;
   width: 100%;
-  max-width: 780px;
-  min-height: 100dvh;
-  margin: 0 auto;
-  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  padding: 12px max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
 }
+.pk-screen--wide { grid-template-columns: minmax(0, 1fr); padding: 16px 0; }
 .pk-screen *, .pk-screen *::before, .pk-screen *::after { box-sizing: border-box; }
 
 /* ---------- Sidebar ---------- */
 .pk-side {
   position: sticky;
-  top: 12px;
+  top: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 8px 8px 14px;
-  max-height: calc(100dvh - 24px);
+  max-height: calc(100dvh - 48px);
 }
 .pk-stat { padding: 6px 7px 7px; min-width: 0; }
 .pk-stat-num { font-size: 22px; line-height: 1; margin-top: 2px; overflow-wrap: anywhere; }
@@ -100,7 +109,7 @@
 .pk-hand { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .pk-hand-empty { min-height: 60px; display: grid; place-items: center; }
 .pk-hand-name { font-size: 22px; line-height: 1.1; text-align: center; color: var(--yellow); }
-.pk-cards { position: relative; display: flex; justify-content: center; align-items: flex-end; padding-top: 12px; }
+.pk-cards { position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; padding-top: 12px; }
 .pk-card {
   position: relative;
   min-width: var(--touch);
@@ -117,8 +126,9 @@
 .pk-card:focus-visible { outline: 3px solid var(--yellow); outline-offset: 4px; }
 .pk-card--pair-end { margin-right: 10px; }
 .pk-card--picked { transform: translateY(-12px); z-index: 2; }
+.pk-cards--group .pk-card { margin: 0 -2px; }
 .pk-cards--folded .pk-card { filter: grayscale(1); opacity: 0.45; }
-.pk-tag {
+.pk-ctag {
   position: absolute;
   top: -8px;
   right: -4px;
@@ -134,12 +144,14 @@
 .pk-pair--1 { background: var(--player-0); }
 .pk-pair--2 { background: var(--player-3); }
 .pk-pair--3 { background: var(--player-2); }
-.pk-tag--drop { right: auto; left: 50%; transform: translateX(-50%); background: var(--red); color: var(--text); }
+.pk-ctag--drop { right: auto; left: 50%; transform: translateX(-50%); background: var(--red); color: var(--text); }
+/* Sits under the face-down cards, never over them. */
 .pk-peek {
-  position: absolute;
-  left: 50%;
-  bottom: 8px;
-  transform: translateX(-50%);
+  flex-basis: 100%;
+  width: max-content;
+  max-width: 100%;
+  margin: 8px auto 0;
+  text-align: center;
   padding: 4px 8px;
   border-radius: 4px;
   background: var(--inset);
@@ -151,10 +163,10 @@
 
 /* Split games: two labelled hands side by side. */
 .pk-split { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.pk-split-hands { display: flex; justify-content: center; gap: 22px; }
+.pk-split-hands { display: flex; justify-content: center; align-items: flex-start; gap: 28px; }
 .pk-split-group { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.pk-split-label { color: var(--text); }
-.pk-cards--group { padding-top: 10px; }
+.pk-split-label { margin-top: 10px; color: var(--text); }
+.pk-cards--group { flex-wrap: nowrap; padding-top: 10px; }
 
 /* ---------- Actions ---------- */
 .pk-actions { display: flex; flex-direction: column; gap: 10px; }
@@ -167,10 +179,13 @@
 .pk-quick .px-btn { padding: 0 4px 4px; font-size: 11px; }
 .pk-range-row { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 8px; }
 .pk-range-amt { font-size: 28px; line-height: 1; color: var(--yellow); }
-.pk-range {
+.pk-range-row input.pk-range {
   grid-column: 1 / -1;
+  display: block;
   width: 100%;
   height: var(--touch);
+  min-height: var(--touch);
+  accent-color: var(--orange);
   margin: 0;
   background: none;
   appearance: none;

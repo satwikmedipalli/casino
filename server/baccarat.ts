@@ -133,6 +133,8 @@ export interface Host {
   /** The round is over: move on to the next game after ms. */
   finish(ms: number): void;
   chipStep: number;
+  /** How long each player decision lasts (the host's turn timer setting). */
+  turnMs: number;
   /** Add a line to the "This round" feed. */
   event(e: RoundEvent): void;
   /** Start a fresh feed (each phase change; Craps: after each roll). */
@@ -146,10 +148,6 @@ export interface Host {
 
 interface Seat { id: string; bets: Partial<Record<BacSpot, number>>; placed: boolean; staked: number; results?: { spot: BacSpot; win: number }[]; net?: number }
 
-const STEP_MS = 30_000;
-const MINI_STEP_MS = 15_000;
-const SQUEEZE_MS = 15_000;
-const DRAW_DECIDE_MS = 15_000;
 const CARD_MS = 900;
 const DONE_MS = 7_000;
 const MINI_DONE_MS = 4_000;
@@ -178,12 +176,19 @@ export class BaccaratRound {
     this.seats = order.map(id => ({ id, bets: {}, placed: false, staked: 0 }));
     const kind = { classic: 'Baccarat', ez: 'EZ Baccarat', super6: 'Super 6', chemmy: 'Chemin de Fer', squeeze: 'Squeeze Baccarat' }[rules.variant];
     host.say(`${kind}: ${host.player(bankerId)!.name} is the house (bets ${fmt(min)} to ${fmt(max)})`);
-    host.timed(rules.mini ? MINI_STEP_MS : STEP_MS, () => {
+    host.timed(host.turnMs, () => {
       if (this.step !== 'bet') return;
       for (const y of this.seats) if (!y.placed) y.placed = true;
       this.deal();
     });
     this.botsBet();
+  }
+
+  /** Whose move it is right now, or null while bets are open or nothing waits on one person. */
+  turn(): string | null {
+    if (this.step === 'squeeze') return (!this.open.player && this.squeezer.player) || (!this.open.banker && this.squeezer.banker) || null;
+    if (this.step === 'draw') return this.decider;
+    return null;
   }
 
   private get done() { return this.step === 'done'; }
@@ -278,7 +283,7 @@ export class BaccaratRound {
       this.open = { player: !this.squeezer.player, banker: !this.squeezer.banker };
       if (!this.open.player || !this.open.banker) {
         this.step = 'squeeze';
-        this.host.timed(SQUEEZE_MS, () => { if (this.step === 'squeeze') { this.open = { player: true, banker: true }; this.afterDeal(); } });
+        this.host.timed(this.host.turnMs, () => { if (this.step === 'squeeze') { this.open = { player: true, banker: true }; this.afterDeal(); } });
         const bots = [this.squeezer.player, this.squeezer.banker].filter(id => id && this.host.player(id)?.bot);
         if (bots.length) this.host.bot(() => { for (const id of bots) if (this.step === 'squeeze') this.openHand(id!); });
         return;
@@ -313,7 +318,7 @@ export class BaccaratRound {
       this.decider = this.biggest('player');
       if (this.decider) {
         this.step = 'draw';
-        this.host.timed(DRAW_DECIDE_MS, () => { if (this.step === 'draw') this.decide(this.decider!, true); });
+        this.host.timed(this.host.turnMs, () => { if (this.step === 'draw') this.decide(this.decider!, true); });
         if (this.host.player(this.decider)?.bot) this.host.bot(() => { if (this.step === 'draw') this.decide(this.decider!, Math.random() < 0.5); });
         return;
       }

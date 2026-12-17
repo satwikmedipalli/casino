@@ -6,20 +6,12 @@ import { AvatarTile } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { CardView, FlipCard, MiniCard } from '../ui/Card';
 import { Inset, Panel } from '../ui/Panel';
-import { Swirl } from '../ui/Swirl';
+import { CrtOverlay, Swirl } from '../ui/Swirl';
+import type { LayoutMode } from '../ui/layout';
 import { TurnBanner } from '../ui/TurnBanner';
 import { ChatButton, FeedBubble, ReactButton, ReactionLayer } from '../TableTalk';
 import type { Talk } from '../TableTalk';
 import '../styles/poker.css';
-
-/* ------------------------------------------------------------------------------------------
- * A3 (M2 server) adds `TableView.canExtend`, `SeatView.extensionsLeft` and `{t:'extend'}`.
- * Until that branch is merged these three lines read them loosely. Replace with the real
- * fields when a3-m2-server lands.
- * ---------------------------------------------------------------------------------------- */
-const canExtendOf = (s: TableView) => !!(s as TableView & { canExtend?: boolean }).canExtend;
-const extensionsLeftOf = (me?: SeatView) => (me as (SeatView & { extensionsLeft?: number }) | undefined)?.extensionsLeft ?? 0;
-const EXTEND = { t: 'extend' } as unknown as ClientMsg;
 
 const PAIR_TONES = ['pk-pair--1', 'pk-pair--2', 'pk-pair--3'];
 
@@ -75,6 +67,10 @@ export interface PokerTableProps {
   connected: boolean;
   /** Table talk: chat / react buttons, feed bubbles and reaction pops. */
   talk: Talk;
+  /** phone: the sidebar is the left column of this screen; wider: LayoutShell's sidebar slot holds it. */
+  layout: LayoutMode;
+  /** Host only: opens the Settings sheet. */
+  onSettings?: () => void;
   /** Card picking for the drop / arrange steps (indexes into your hole cards). */
   picked: number[];
   setPicked: (p: number[]) => void;
@@ -82,21 +78,22 @@ export interface PokerTableProps {
 }
 
 /** The Arcade poker table: sidebar + turn banner, board, This round, last hand, your cards, actions. */
-export function PokerTable({ s, send, connected, talk, picked, setPicked, onTapCard }: PokerTableProps) {
+export function PokerTable({ s, send, connected, talk, layout, onSettings, picked, setPicked, onTapCard }: PokerTableProps) {
   const mainRef = useRef<HTMLDivElement>(null);
   const mainW = useWidth(mainRef, 260);
   const me = s.seats.find(x => x.id === s.you);
   const seatOf = (id: string) => Math.max(0, s.seats.findIndex(x => x.id === id));
   const nameOf = (id: string) => (id === s.you ? 'You' : s.seats.find(x => x.id === id)?.name ?? 'Someone');
   const choosing = !!s.pending && !s.myReady && !!me && !me.folded;
-  const potTotal = s.pot + s.seats.reduce((t, x) => t + x.bet, 0);
-
-  const leave = () => { if (confirm('Leave the table?')) send({ t: 'leave' }); };
+  const phone = layout === 'phone';
 
   return (
-    <Swirl game="poker" className="pk-root">
-      <div className="pk-screen">
-        <PokerSidebar s={s} me={me} potTotal={potTotal} talk={talk} onLeave={leave} />
+    <>
+      {/* Backdrop behind the shell's columns; the CRT overlay sits over everything. */}
+      <Swirl game="poker" className="pk-bg" crt={false} />
+      <CrtOverlay />
+      <div className={`arcade pk-screen ${phone ? '' : 'pk-screen--wide'}`}>
+        {phone && <PokerSidebar s={s} send={send} talk={talk} onSettings={onSettings} />}
 
         <main className="pk-main" ref={mainRef}>
           {!connected && <div className="pk-reconnect px-label" role="status">Reconnecting…</div>}
@@ -126,15 +123,19 @@ export function PokerTable({ s, send, connected, talk, picked, setPicked, onTapC
             : <PokerActions s={s} me={me} send={send} />}
         </main>
       </div>
-    </Swirl>
+    </>
   );
 }
 
 /* ---------------------------------------- Sidebar ---------------------------------------- */
 
-function PokerSidebar({ s, me, potTotal, talk, onLeave }: {
-  s: TableView; me?: SeatView; potTotal: number; talk: Talk; onLeave: () => void;
+/** Your chips, pot, blinds, hand # + variant, Chat / React, Leave table. */
+export function PokerSidebar({ s, send, talk, onSettings }: {
+  s: TableView; send: (m: ClientMsg) => void; talk: Talk; onSettings?: () => void;
 }) {
+  const me = s.seats.find(x => x.id === s.you);
+  const potTotal = s.pot + s.seats.reduce((t, x) => t + x.bet, 0);
+  const onLeave = () => { if (confirm('Leave the table?')) send({ t: 'leave' }); };
   return (
     <Panel className="pk-side" aria-label="Table">
       <Inset className="pk-stat pk-stat--chips">
@@ -159,6 +160,7 @@ function PokerSidebar({ s, me, potTotal, talk, onLeave }: {
       <div className="pk-side-btns">
         <ChatButton talk={talk} />
         <ReactButton talk={talk} />
+        {onSettings && <Button size="sm" color="panel" onClick={onSettings}>Settings</Button>}
       </div>
       <button type="button" className="pk-leave" onClick={onLeave}>Leave table</button>
     </Panel>
@@ -203,7 +205,7 @@ function PokerBanner({ s, me, choosing, send, nameOf }: {
   return (
     <TurnBanner mine={mine || choosing} title={title} detail={detail}
       deadline={showClock ? deadline : undefined} total={showClock ? total : undefined}
-      onExtend={mine && canExtendOf(s) ? () => send(EXTEND) : undefined} extensionsLeft={extensionsLeftOf(me)} />
+      onExtend={mine && s.canExtend ? () => send({ t: 'extend' }) : undefined} extensionsLeft={me?.extensionsLeft ?? 0} />
   );
 }
 
@@ -334,8 +336,8 @@ export function MyCards({ s, me, picked, onTap, width }: {
             className={`pk-card ${grouped && i % 2 === 1 && i < n - 1 ? 'pk-card--pair-end' : ''} ${isPicked ? 'pk-card--picked' : ''}`}
             onClick={() => (choosing ? onTap(i) : toggle())}>
             <FlipCard card={c} up={up} width={cw} wild={isWild(s, c)} ring />
-            {pair != null && up && <span className={`pk-tag ${PAIR_TONES[pair]}`}>{pair + 1}</span>}
-            {isPicked && <span className="pk-tag pk-tag--drop">DROP</span>}
+            {pair != null && up && <span className={`pk-ctag ${PAIR_TONES[pair]}`}>{pair + 1}</span>}
+            {isPicked && <span className="pk-ctag pk-ctag--drop">DROP</span>}
           </button>
         );
       })}
