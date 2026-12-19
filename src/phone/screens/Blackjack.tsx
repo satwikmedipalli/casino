@@ -16,14 +16,22 @@ import { Segmented } from '../../ui/Switch';
 import { TurnBanner } from '../../ui/TurnBanner';
 import { HouseLayout } from './house/HouseLayout';
 import {
-  RESULT, STATUS_LABEL, bjAct, eventText, seatStake, sideLines, statusOf, totalLabel, turnAt, useBetPick, useBlackjackView, variantLabel,
+  RESULT, STATUS_LABEL, bjAct, eventText, seatStake, sideLines, statusOf, totalLabel, peelOf, turnAt, useBetPick, useBlackjackView, variantLabel,
   type Status,
 } from '../../common/blackjack';
-import { BlackjackCard } from '../../common/BlackjackCard';
+import { BlackjackCard, PeelSpot } from '../../common/BlackjackCard';
 import './blackjack.css';
 
 // PhoneShell still imports the sounds hook from here.
 export { useBlackjackSounds } from '../../common/blackjack';
+
+/** The card you peel, on its own row under the hand so it covers nothing. */
+function PeelRow({ bj, you, onTurn, label }: { bj: BJView; you: string; onTurn: (n: number) => void; label: string }) {
+  const peel = peelOf(bj, you);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest' }); }, [peel?.turn.n]);
+  return peel && <div className="bjp-peel-row" ref={ref}><PeelSpot key={peel.turn.n} {...peel} width={112} onTurn={onTurn} label={label} /></div>;
+}
 
 // ---------- the bank ----------
 
@@ -45,9 +53,10 @@ function BankPanel({ s, bj, name, seat, talk, onTurn }: { s: TableView; bj: BJVi
         {bj.dealer.length === 0
           ? <span className="bjp-muted">Waiting for bets</span>
           : bj.dealer.map((c, i) => <BlackjackCard key={`${s.handNo}-${i}`} card={c} width={44} seed={`bank-${s.handNo}-${i}`}
-              turn={turnAt(bj, bj.bankerId, null, i, bj.dealer.length)} onTurn={onTurn} label="Bank card" side="down" />)}
+              turn={turnAt(bj, bj.bankerId, null, i, bj.dealer.length)} you={s.you} />)}
         {tag && <span className={`bjp-total-badge ${bust ? 'bust' : ''}`}>{tag}</span>}
       </div>
+      {mine && <PeelRow bj={bj} you={s.you} onTurn={onTurn} label="Bank card" />}
       {(mine || settled) && (
         <div className="bjp-bank-money">
           {settled
@@ -63,7 +72,7 @@ function BankPanel({ s, bj, name, seat, talk, onTurn }: { s: TableView; bj: BJVi
 
 function FriendSpot({ bj, y, name, seat, status }: { bj: BJView; y: BJSeatView; name: string; seat: number; status: Status }) {
   const hands = y.hands.filter(h => h.cards.length);
-  const totals = hands.map(h => (h.total > 21 ? `${h.total}` : totalLabel(h))).join(' · ');
+  const totals = hands.filter(h => h.total > 0).map(h => (h.total > 21 ? `${h.total}` : totalLabel(h))).join(' · ');
   const bet = seatStake(y);
   return (
     <Panel className={`bjp-friend ${status === 'playing' ? 'bjp-friend--active' : ''}`} role="listitem" aria-label={name}>
@@ -121,9 +130,9 @@ function YourSpot({ s, bj, y, deadline, onTurn }: { s: TableView; bj: BJView; y:
         <div className="bjp-you-hand">
           <div className="bjp-you-cards">
             {h.cards.map((c, i) => <BlackjackCard key={`${s.handNo}-${k}-${hands.length}-${i}`} card={c} width={56} ring seed={`you-${s.handNo}-${i}`}
-              turn={turnAt(bj, y.id, k, i, h.cards.length)} onTurn={onTurn} label="Your card" style={{ marginLeft: i ? -12 : 0 }} />)}
+              turn={turnAt(bj, y.id, k, i, h.cards.length)} you={s.you} style={{ marginLeft: i ? -12 : 0 }} />)}
           </div>
-          <span className={`bjp-total-badge big ${h.total > 21 ? 'bust' : ''}`}>{h.total > 21 ? `bust ${h.total}` : totalLabel(h)}</span>
+          {h.total > 0 && <span className={`bjp-total-badge big ${h.total > 21 ? 'bust' : ''}`}>{h.total > 21 ? `bust ${h.total}` : totalLabel(h)}</span>}
           {sides.length > 0 && (
             <div className="bjp-side-chips">
               {sides.map(x => <span key={x.key} className={`bjp-side-chip ${x.cls}`}><Chip cents={x.cents} size={12} /><span className="px-num">{x.text}</span></span>)}
@@ -131,6 +140,7 @@ function YourSpot({ s, bj, y, deadline, onTurn }: { s: TableView; bj: BJView; y:
           )}
         </div>
       )}
+      <PeelRow bj={bj} you={s.you} onTurn={onTurn} label="Your card" />
       <div className="bjp-you-money">
         {h && <span className="px-num">Bet {fmt(h.bet)}{h.free ? ` + ${fmt(h.free)} free` : ''}{h.doubled ? ' · doubled' : ''}</span>}
         {!!y.insurance && <span className="px-num">Insured {fmt(y.insurance)}</span>}

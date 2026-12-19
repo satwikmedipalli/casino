@@ -30,7 +30,13 @@ const REACT_GAP_MS = 2_000; // one reaction per player every 2s (text has its ow
 const BIG_WIN_X = 10;       // Big win: 10x the big blind (poker) or 10x the table min (house games)
 const BJ_SIDE_IDS: BJSide[] = ['pp', 't213', 'buster'];
 // Blackjack pacing. Every hold depends only on cards the whole table can already see.
-const BJ_DEAL_MS = 900;       // opening deal: one card, then the next
+const BJ_DEAL_MS = 900;       // before the first opening card, and for the hole card, which stays face down
+// Opening cards land face down and turn by themselves: hold, turn, gap. `big` is the bank's up card, and a
+// second card next to an Ace or a ten. Everything shrinks together as seats fill, so 8 players take 18 to 25s.
+const BJ_OPEN = { hold: 500, turn: 700, gap: 200 };
+const BJ_OPEN_BIG = { hold: 1_700, turn: 900, gap: 200 };
+const BJ_OPEN_FULL_PACE = 3;    // up to this many players the pace above is untouched
+const BJ_OPEN_SHRINK = 0.064;   // and this much quicker for each one more
 const BJ_HOLD_MS = 1_000;     // an ordinary card waits face down this long (a bot, the bank's own pace, or someone away)
 const BJ_BIG_HOLD_MS = 2_400; // a card that matters waits longer
 const BJ_PEEL_MS = 5_000;     // a person at the table gets this long to peel their card before it turns by itself
@@ -150,6 +156,8 @@ interface BJTurn {
   by: string | null;   // who may peel it
   big: boolean;
   turning: boolean;
+  turnMs: number;
+  gapMs: number;       // the breath after it lands
   landed: () => void;  // it joined the hand: say what it made
   next: () => void;    // a beat later: carry on
 }
@@ -1274,19 +1282,29 @@ export class Room {
       return;
     }
     // Like at a real table: a card each, the bank's up card, a second card each, the bank's hole card face down.
-    const toBank = () => { bj.dealer.push(bj.deck.pop()!); };
+    // Each face-up card lands face down first, then turns.
+    const pace = 1 - BJ_OPEN_SHRINK * Math.max(0, playing.length - BJ_OPEN_FULL_PACE);
+    const open = (hand: BJHand | null, landed: () => void) => {
+      const big = !hand || (hand.cards.length === 1 && [1, 10].includes(cardValue(hand.cards[0])));
+      const t = big ? BJ_OPEN_BIG : BJ_OPEN;
+      this.bjShow(
+        { hand, hole: false, card: bj.deck.pop()!, by: null, big, landed, next: one },
+        { hold: t.hold * pace, turn: t.turn * pace, gap: t.gap * pace },
+      );
+    };
     const cards = [
-      ...playing.map(y => () => { y.hands[0].cards.push(bj.deck.pop()!); }),
-      toBank,
-      ...playing.map(y => () => { y.hands[0].cards.push(bj.deck.pop()!); this.bjFirstTwo(y); }),
-      toBank,
+      ...playing.map(y => () => open(y.hands[0], () => {})),
+      () => open(null, () => {}),
+      ...playing.map(y => () => open(y.hands[0], () => this.bjFirstTwo(y))),
+      () => {
+        bj.dealer.push(bj.deck.pop()!);
+        this.schedule(BJ_DEAL_MS * pace, () => this.bjDealt());
+      },
     ];
     bj.step = 'deal';
     this.turnDeadline = null;
     const one = () => {
-      if (this.bj !== bj || bj.step !== 'deal') return;
-      cards.shift()!();
-      this.schedule(BJ_DEAL_MS, cards.length ? one : () => this.bjDealt());
+      if (this.bj === bj && bj.step === 'deal') cards.shift()!();
     };
     this.schedule(BJ_DEAL_MS, one);
   }
@@ -1387,12 +1405,17 @@ export class Room {
   }
 
   /** Put a card face down on the table. Its owner can turn it; after the hold it turns by itself. */
-  private bjShow(c: Omit<BJTurn, 'n' | 'turning'>) {
+  private bjShow(c: Omit<BJTurn, 'n' | 'turning' | 'turnMs' | 'gapMs'>, pace?: { hold: number; turn: number; gap: number }) {
     const bj = this.bj!;
+    const { hold, turn, gap } = pace ?? {
+      hold: c.by ? (c.big ? BJ_BIG_PEEL_MS : BJ_PEEL_MS) : c.big ? BJ_BIG_HOLD_MS : BJ_HOLD_MS,
+      turn: c.big ? BJ_BIG_TURN_MS : BJ_TURN_MS,
+      gap: BJ_BEAT_MS,
+    };
     bj.busy = true;
-    bj.turn = { ...c, n: ++bj.turns, turning: false };
+    bj.turn = { ...c, n: ++bj.turns, turning: false, turnMs: Math.round(turn), gapMs: Math.round(gap) };
     this.turnDeadline = null;
-    this.schedule(c.by ? (c.big ? BJ_BIG_PEEL_MS : BJ_PEEL_MS) : c.big ? BJ_BIG_HOLD_MS : BJ_HOLD_MS, () => this.bjFlip());
+    this.schedule(Math.round(hold), () => this.bjFlip());
   }
 
   /** A card for a player's hand. `landed` runs once it has turned and counts. */
@@ -1410,13 +1433,13 @@ export class Room {
     if (!bj || !t || t.turning) return;
     t.turning = true;
     this.turnDeadline = null;
-    this.schedule(t.big ? BJ_BIG_TURN_MS : BJ_TURN_MS, () => {
+    this.schedule(t.turnMs, () => {
       if (this.bj !== bj || bj.turn !== t) return;
       if (t.hole) bj.holeShown = true;
       else (t.hand ? t.hand.cards : bj.dealer).push(t.card);
       bj.turn = null;
       t.landed();
-      this.schedule(BJ_BEAT_MS, () => {
+      this.schedule(t.gapMs, () => {
         if (this.bj !== bj) return;
         bj.busy = false;
         t.next();
@@ -1763,7 +1786,7 @@ export class Room {
       dealer,
       turn: t && {
         n: t.n, id: owner?.id ?? bj.bankerId, hand: owner ? owner.hands.indexOf(t.hand!) : null, by: t.by, big: t.big,
-        turning: t.turning, ms: t.big ? BJ_BIG_TURN_MS : BJ_TURN_MS,
+        turning: t.turning, ms: t.turnMs,
         // Only the person peeling it ever gets the face early.
         ...(t.by === forId && !t.turning ? { card: t.card } : {}),
       },

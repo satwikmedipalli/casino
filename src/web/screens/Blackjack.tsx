@@ -5,9 +5,9 @@ import { fmt } from '../../../shared/types';
 import type { BJHandView, BJSeatView, BJView, ClientMsg, TableView } from '../../../shared/types';
 import type { TableCore } from '../../common/useTableCore';
 import {
-  RESULT, SIDE_SHORT, STATUS_LABEL, bjAct, eventText, seatStake, sideLines, statusOf, totalLabel, turnAt, useBetPick, useBlackjackView, variantLabel,
+  RESULT, SIDE_SHORT, STATUS_LABEL, bjAct, eventText, seatStake, sideLines, statusOf, totalLabel, peelOf, turnAt, useBetPick, useBlackjackView, variantLabel,
 } from '../../common/blackjack';
-import { BlackjackCard } from '../../common/BlackjackCard';
+import { BlackjackCard, PeelSpot } from '../../common/BlackjackCard';
 import { FeedBubble, TableTalk } from '../../TableTalk';
 import type { Talk } from '../../TableTalk';
 import { AvatarTile } from '../../ui/Avatar';
@@ -51,19 +51,19 @@ function cardWidthFor(hands: number[], w: number, h: number, badge: number, max 
   return Math.round(Math.max(28, Math.min(byW, byH, max)));
 }
 
-function HandCards({ bj, id, k, h, cw, ring, seed, on, onTurn }: {
-  bj: BJView; id: string; k: number; h: BJHandView; cw: number; ring?: boolean; seed: string; on?: boolean; onTurn: (n: number) => void;
+function HandCards({ bj, id, k, h, cw, ring, seed, on, you }: {
+  bj: BJView; id: string; k: number; h: BJHandView; cw: number; ring?: boolean; seed: string; on?: boolean; you: string;
 }) {
   const bust = h.total > 21;
   return (
     <div className={`bjw-hand ${on ? 'on' : ''}`}>
       <div className="bjw-cards">
         {h.cards.map((c, i) => <BlackjackCard key={`${seed}-${i}`} card={c} width={cw} ring={ring} seed={`${seed}-${i}`}
-          turn={turnAt(bj, id, k, i, h.cards.length)} onTurn={onTurn} label="Your card"
+          turn={turnAt(bj, id, k, i, h.cards.length)} you={you}
           style={{ marginLeft: i ? -Math.round(cw * (1 - OVERLAP)) : 0 }} />)}
       </div>
       <div className="bjw-hand-tags">
-        <span className={`bjw-badge ${bust ? 'bust' : ''}`}>{bust ? `bust ${h.total}` : totalLabel(h)}</span>
+        {h.total > 0 && <span className={`bjw-badge ${bust ? 'bust' : ''}`}>{bust ? `bust ${h.total}` : totalLabel(h)}</span>}
         {h.result && <span className={`bjw-result bjw-result--${h.result}`}>{RESULT[h.result]}</span>}
       </div>
     </div>
@@ -91,6 +91,7 @@ function BankZone({ s, bj, v, talk, onTurn }: { s: TableView; bj: BJView; v: Vie
   const tag = bj.dealerTotal == null ? null : shown < 2 ? `shows ${bj.dealerTotal}` : bust ? `bust ${bj.dealerTotal}` : `has ${bj.dealerTotal}`;
   const name = v.nameOf(bj.bankerId);
   const cw = cardWidthFor([Math.max(2, bj.dealer.length)], box.w * 0.7, box.h, 0, 140);
+  const peel = v.iAmBank ? peelOf(bj, s.you) : null;
   return (
     <section className={`bjw-bank ${v.iAmBank ? 'bjw-bank--me' : ''}`} aria-label="The bank">
       <div className="bjw-bank-who">
@@ -99,12 +100,14 @@ function BankZone({ s, bj, v, talk, onTurn }: { s: TableView; bj: BJView; v: Vie
         {bj.botBank && <span className="bjw-tag">bot</span>}
         <FeedBubble talk={talk} playerId={bj.bankerId} />
       </div>
+      {/* The empty left side of the bank's row: clear of its cards and its total. */}
+      {peel && <PeelSpot key={peel.turn.n} {...peel} width={Math.round(Math.max(92, Math.min(150, box.h / 1.1)))} onTurn={onTurn} label="Bank card" className="bjw-bank-peel" />}
       <div className="bjw-bank-row">
         <div className="bjw-bank-cards" ref={ref}>
           {bj.dealer.length === 0
             ? <span className="bjw-muted">Waiting for bets</span>
             : bj.dealer.map((c, i) => <BlackjackCard key={`${s.handNo}-${i}`} card={c} width={cw} seed={`bank-${s.handNo}-${i}`}
-                turn={turnAt(bj, bj.bankerId, null, i, bj.dealer.length)} onTurn={onTurn} label="Bank card" side="down"
+                turn={turnAt(bj, bj.bankerId, null, i, bj.dealer.length)} you={s.you}
                 style={{ marginLeft: i ? -Math.round(cw * (1 - OVERLAP)) : 0 }} />)}
         </div>
         <div className="bjw-bank-side">
@@ -121,7 +124,10 @@ function BankZone({ s, bj, v, talk, onTurn }: { s: TableView; bj: BJView; v: Vie
   );
 }
 
-function PlayerBox({ s, bj, y, v, talk, compact, onTurn }: { s: TableView; bj: BJView; y: BJSeatView; v: View; talk: Talk; compact: boolean; onTurn: (n: number) => void }) {
+const HAND_MIN = 84; // room a hand needs above the card you peel
+const PEEL_MIN = 84; // a narrower card is too small to peel
+
+function PlayerBox({ s, bj, y, v, talk, compact, onTurn, out }: { s: TableView; bj: BJView; y: BJSeatView; v: View; talk: Talk; compact: boolean; onTurn: (n: number) => void; out: 'up' | 'down' }) {
   const [ref, box] = useBox<HTMLDivElement>();
   const you = y.id === s.you;
   const status = statusOf(bj, y, v.next);
@@ -132,13 +138,19 @@ function PlayerBox({ s, bj, y, v, talk, compact, onTurn }: { s: TableView; bj: B
   // The total badge overlaps the bottom of the cards (half a --fs-num line sticks out).
   // Split hands sit side by side, or stacked when that gives bigger cards (tall boxes).
   const counts = hands.map(h => Math.max(2, h.cards.length)); // sized for two from the first card, so the deal never resizes it
-  const row = cardWidthFor(counts, box.w, box.h, 22, 130);
-  const col = counts.length > 1 ? cardWidthFor([Math.max(...counts)], box.w, box.h / counts.length - 12, 22, 130) : 0;
+  // Peeling: your hands move to the top of the box and the large card lies under them. In a box too short
+  // for both (two rows of players) it lies just outside, over a neighbour instead of over your hand.
+  const peel = you ? peelOf(bj, s.you) : null;
+  const under = Math.min(150, (box.h - HAND_MIN) / 1.4);
+  const inside = under >= PEEL_MIN;
+  const handsH = peel && inside ? box.h - under * 1.4 - 10 : box.h;
+  const row = cardWidthFor(counts, box.w, handsH, 22, 130);
+  const col = counts.length > 1 ? cardWidthFor([Math.max(...counts)], box.w, handsH / counts.length - 12, 22, 130) : 0;
   const stacked = col > row;
   const cw = stacked ? col : row;
   const name = you ? 'You' : v.nameOf(y.id);
   return (
-    <article className={`bjw-box ${you ? 'bjw-box--you' : ''} ${active ? 'bjw-box--active' : ''} ${you && bj.turn?.by === s.you ? 'bjw-box--peel' : ''}`} aria-label={name}>
+    <article className={`bjw-box ${you ? 'bjw-box--you' : ''} ${active ? 'bjw-box--active' : ''} ${peel ? `bjw-box--peel ${inside ? 'bjw-box--in' : ''}` : ''}`} aria-label={name}>
       <header className="bjw-box-head">
         <AvatarTile name={v.nameOf(y.id)} seat={v.seatOf(y.id)} size={32} />
         <span className="px-label bjw-box-name">{name}</span>
@@ -147,8 +159,9 @@ function PlayerBox({ s, bj, y, v, talk, compact, onTurn }: { s: TableView; bj: B
       <div className={`bjw-box-hands ${stacked ? 'bjw-box-hands--col' : ''}`} ref={ref}>
         {hands.length
           ? hands.map((h, k) => <HandCards key={k} bj={bj} id={y.id} k={k} h={h} cw={cw} ring={you} seed={`${y.id}-${s.handNo}-${hands.length}-${k}`}
-              on={hands.length > 1 && (bj.turn?.id === y.id ? bj.turn.hand === k : active && bj.active!.hand === k)} onTurn={onTurn} />)
+              on={hands.length > 1 && (bj.turn?.id === y.id ? bj.turn.hand === k : active && bj.active!.hand === k)} you={s.you} />)
           : <BetSpot y={y} />}
+        {peel && <PeelSpot key={peel.turn.n} {...peel} width={Math.round(inside ? under : 100)} onTurn={onTurn} label="Your card" className={`bjw-peel bjw-peel--${inside ? 'in' : out}`} />}
       </div>
       <footer className="bjw-box-foot">
         {STATUS_LABEL[status] && status !== 'playing' && <span className={`bjw-status bjw-status--${status}`}>{STATUS_LABEL[status]}</span>}
@@ -174,7 +187,7 @@ function Felt({ s, bj, v, talk, send }: { s: TableView; bj: BJView; v: View; tal
     <div className={`bjw-felt bjw-felt--rows${rows}`}>
       <BankZone s={s} bj={bj} v={v} talk={talk} onTurn={onTurn} />
       <div className="bjw-boxes" role="list" aria-label="Players" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
-        {bj.players.map(y => <div key={y.id} role="listitem" className="bjw-box-cell"><PlayerBox s={s} bj={bj} y={y} v={v} talk={talk} compact={rows > 1 || cols > 4} onTurn={onTurn} /></div>)}
+        {bj.players.map((y, i) => <div key={y.id} role="listitem" className="bjw-box-cell"><PlayerBox s={s} bj={bj} y={y} v={v} talk={talk} compact={rows > 1 || cols > 4} onTurn={onTurn} out={rows > 1 && i < cols ? 'down' : 'up'} /></div>)}
         {n === 0 && <p className="bjw-muted bjw-center">Nobody is betting this round</p>}
       </div>
     </div>

@@ -171,6 +171,7 @@
 }
 .bjp-link:disabled { color: var(--muted); opacity: 1; text-decoration: line-through; cursor: default; }
 .bjp-link:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.bjp-peel-row { display: flex; justify-content: center; padding: 4px 0; }
 .bjp-peel-note { margin: 0; font-size: 20px; line-height: 1.1; }
 .bjp-chip-row { display: flex; justify-content: center; gap: 10px; }
 .bjp-chip-btn {
