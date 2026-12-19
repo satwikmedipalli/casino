@@ -104,7 +104,9 @@ function Felt({ b, handNo, send }: { b: Bac; handNo: number; send: WebScreenProp
 
   const you = b.me?.id ?? '';
   const tagsOn = (spot: BacSpot) => {
-    const { shown, rest } = spotBettors(bac, spot, you);
+    // One tag and "+N" where two would not fit: the narrow Tie spot, and long amounts, below a big window.
+    const long = bac.seats.some(y => fmt(y.bets[spot] ?? 0).length > 6);
+    const { shown, rest } = spotBettors(bac, spot, you, top.w < 1200 && (spot === 'tie' || long) ? 1 : 2);
     return (
       <>
         {shown.map(y => <ChipTag key={y.id} name={b.youOr(y.id)} seat={b.seatNo(y.id)} amount={y.bets[spot]!} className={y.id === you ? 'mine' : ''} />)}
