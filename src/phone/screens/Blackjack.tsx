@@ -129,7 +129,7 @@ function YourSpot({ s, bj, y, deadline, onTurn }: { s: TableView; bj: BJView; y:
       {h && (
         <div className="bjp-you-hand">
           <div className="bjp-you-cards">
-            {h.cards.map((c, i) => <BlackjackCard key={`${s.handNo}-${k}-${hands.length}-${i}`} card={c} width={56} ring seed={`you-${s.handNo}-${i}`}
+            {h.cards.map((c, i) => <BlackjackCard key={`${s.handNo}-${i}`} card={c} width={56} ring seed={`you-${s.handNo}-${i}`}
               turn={turnAt(bj, y.id, k, i, h.cards.length)} you={s.you} style={{ marginLeft: i ? -12 : 0 }} />)}
           </div>
           {h.total > 0 && <span className={`bjp-total-badge big ${h.total > 21 ? 'bust' : ''}`}>{h.total > 21 ? `bust ${h.total}` : totalLabel(h)}</span>}
@@ -268,6 +268,19 @@ function LastRound({ s, nameOf }: { s: TableView; nameOf: (id: string) => string
 
 // ---------- the screen ----------
 
+const SHORT = '(max-height: 740px)';
+/** Short phones (375x667): your spot goes above your friends, so your cards and total clear the buttons. */
+function useShort() {
+  const [short, setShort] = useState(() => window.matchMedia(SHORT).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(SHORT);
+    const on = () => setShort(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return short;
+}
+
 /** Blackjack with the party: the bank on top, friends in a row, your spot, the round feed; actions pinned at the bottom. */
 export function BlackjackScreen({ s, bj, send, talk, deadline, docked, onSettings, onLeave }: {
   s: TableView; bj: BJView; send: (m: ClientMsg) => void; talk: Talk; deadline?: number;
@@ -289,14 +302,16 @@ export function BlackjackScreen({ s, bj, send, talk, deadline, docked, onSetting
     </GameHeader>
   );
 
+  const friendsLast = useShort() && !iAmBank;
+  const friendSpots = friends.length > 0 && (
+    <div className={`bjp-friends ${friends.length > 3 ? 'bjp-friends--scroll' : ''}`} role="list" aria-label="Players">
+      {friends.map(z => <FriendSpot key={z.id} bj={bj} y={z} name={nameOf(z.id)} seat={seatOf(z.id)} status={statusOf(bj, z, next)} />)}
+    </div>
+  );
   const table = (
     <div className="bjp-table">
       <BankPanel s={s} bj={bj} name={nameOf(bj.bankerId)} seat={seatOf(bj.bankerId)} talk={talk} onTurn={onTurn} />
-      {friends.length > 0 && (
-        <div className={`bjp-friends ${friends.length > 3 ? 'bjp-friends--scroll' : ''}`} role="list" aria-label="Players">
-          {friends.map(z => <FriendSpot key={z.id} bj={bj} y={z} name={nameOf(z.id)} seat={seatOf(z.id)} status={statusOf(bj, z, next)} />)}
-        </div>
-      )}
+      {!friendsLast && friendSpots}
       <ReactionLayer talk={talk} />
     </div>
   );
@@ -342,6 +357,7 @@ export function BlackjackScreen({ s, bj, send, talk, deadline, docked, onSetting
           onExtend={s.canExtend ? () => send({ t: 'extend' }) : undefined} extensionsLeft={me?.extensionsLeft ?? 0} />}
         table={table}
         mine={mine && <div className="bjp-mine">{mine}</div>}
+        chips={friendsLast && friendSpots}
         feed={<Feed s={s} bj={bj} talk={talk} nameOf={nameOf} seatOf={seatOf} />}
         results={<LastRound s={s} nameOf={nameOf} />}
         actions={actions}

@@ -26,6 +26,9 @@ export function WebBaccarat({ core, overlay, extras }: WebScreenProps) {
 
   const info = bacBanner(s, b);
   const total = s.turnMsTotal || 30_000;
+  // The how-to half of a detail shows only where the header has room for all of it (baccarat.css).
+  const how = info.kind === 'turn' ? info.detail.match(/^(.*?)( a spot · .*| · swipe to open)$/) : null;
+  const detail = info.kind !== 'turn' ? null : how ? <>{how[1]}<span className={b.betting ? 'wb-how wb-how--long' : 'wb-how'}>{how[2]}</span></> : info.detail;
   const banner = info.kind === 'result'
     ? (
       <div className={`wb-result ${info.winner}`} role="status">
@@ -33,7 +36,7 @@ export function WebBaccarat({ core, overlay, extras }: WebScreenProps) {
         <span className="wb-result-line">{info.line}</span>
       </div>
     )
-    : <TurnBanner mine={info.mine} title={info.title} detail={info.detail}
+    : <TurnBanner mine={info.mine} title={info.title} detail={detail}
         deadline={info.timed ? core.deadline : undefined} total={info.timed ? total : undefined}
         onExtend={info.extend && s.canExtend ? () => send({ t: 'extend' }) : undefined} extensionsLeft={core.me?.extensionsLeft ?? 0} />;
 

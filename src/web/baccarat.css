@@ -164,3 +164,7 @@
 
 .wb-tags { flex-wrap: nowrap; }
 .bac-more { padding: 2px 8px; }
+
+/* Banner how-to text ("tap a spot, then Done", "swipe to open"): all of it or none, never cut. */
+@media (max-width: 1439.98px) { .wb-how { display: none; } }
+@media (max-width: 2399.98px) { .wb-how--long { display: none; } }

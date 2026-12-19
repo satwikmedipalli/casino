@@ -158,7 +158,7 @@ function PlayerBox({ s, bj, y, v, talk, compact, onTurn, out }: { s: TableView; 
       </header>
       <div className={`bjw-box-hands ${stacked ? 'bjw-box-hands--col' : ''}`} ref={ref}>
         {hands.length
-          ? hands.map((h, k) => <HandCards key={k} bj={bj} id={y.id} k={k} h={h} cw={cw} ring={you} seed={`${y.id}-${s.handNo}-${hands.length}-${k}`}
+          ? hands.map((h, k) => <HandCards key={k} bj={bj} id={y.id} k={k} h={h} cw={cw} ring={you} seed={`${y.id}-${s.handNo}-${k}`}
               on={hands.length > 1 && (bj.turn?.id === y.id ? bj.turn.hand === k : active && bj.active!.hand === k)} you={s.you} />)
           : <BetSpot y={y} />}
         {peel && <PeelSpot key={peel.turn.n} {...peel} width={Math.round(inside ? under : 100)} onTurn={onTurn} label="Your card" className={`bjw-peel bjw-peel--${inside ? 'in' : out}`} />}
