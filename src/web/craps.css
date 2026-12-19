@@ -189,3 +189,22 @@
   .wcx-rack { flex: none; }
   .wcx-dock-btn { flex: 1 0 0; min-width: 72px; padding-left: 4px; padding-right: 4px; white-space: normal; }
 }
+
+/* Short windows (1280x650): every row gets the height its text needs with a row of chip tags under it.
+   The Field keeps its numbers on one line, which frees the height for the line bets. */
+@media (max-height: 760px) {
+  .wcx-main { grid-template-rows: auto minmax(0, 1.28fr) minmax(0, 0.92fr) minmax(0, 0.61fr) minmax(0, 0.92fr); }
+  /* The odds and tag rows under a number take height only while they hold something. */
+  .wcx-point { display: flex; flex-direction: column; }
+  .wcx-point > .wcx-spot { flex: 1; }
+  .wcx-point-odds, .wcx-point-tags { flex: none; }
+  .wcx-point-tags { height: var(--tagh); }
+  .wcx-point-odds:empty, .wcx-point-tags:empty { display: none; }
+  .wcx-point:has(> .wcx-point-odds:not(:empty)) > .wcx-spot .wcx-spot-btn { flex-direction: row; justify-content: center; align-items: center; gap: 6px; padding: 0 2px; }
+  .wcx-point:has(> .wcx-point-odds:not(:empty)) > .wcx-spot .wcx-spot-label { font-size: var(--fs-title); line-height: 1; }
+  .wcx-point:has(> .wcx-point-odds:not(:empty)) > .wcx-spot:has(> .wcx-tags) .wcx-spot-btn { align-items: flex-start; }
+  .wcx-point:has(> .wcx-point-odds:not(:empty)) > .wcx-spot > .wcx-tags { bottom: 0; }
+  .wcx-spot.num:not(:has(> .wcx-tags)) .wcx-spot-btn, .wcx-spot.odds:not(:has(> .wcx-tags)) .wcx-spot-btn { padding-top: 2px; padding-bottom: 2px; gap: 0; }
+  .wcx-spot.field .wcx-spot-btn { flex-direction: row; justify-content: center; gap: 14px; }
+  .wcx-spot.field:has(> .wcx-tags) .wcx-spot-btn { align-items: flex-start; }
+}

@@ -1,13 +1,16 @@
 /* A Blackjack card on the table (web and phone): the deal, the hold and the slow turn. */
+/* Runs once, when the card is dealt. No state below may change `animation` on .bjc itself: switching it off and
+   on again would replay the deal under a card that has already landed. */
 .bjc { position: relative; display: block; flex: none; animation: bjc-in .32s ease-out backwards; }
 .bjc > .px-card { position: absolute; inset: 0; }
+.bjc--placed { animation: none; }
 @keyframes bjc-in { from { transform: translate(40px, -70px); opacity: 0; } }
 
 /* A card that matters breathes while everyone waits. */
 .bjc--big > .px-card { animation: bjc-breathe 1.2s ease-in-out infinite; }
 @keyframes bjc-breathe { 50% { transform: translateY(-4px); } }
 
-.bjc--turning { perspective: 700px; z-index: 3; animation: none; }
+.bjc--turning { perspective: 700px; z-index: 3; }
 .bjc-turner { position: absolute; inset: 0; transform-style: preserve-3d; animation: bjc-turn var(--turn) cubic-bezier(.45, 0, .3, 1) both; }
 .bjc-turner > * { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .bjc-front { display: block; transform: rotateY(180deg); }

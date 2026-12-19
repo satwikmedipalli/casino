@@ -179,9 +179,9 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
         </div>
         <div className="wcx-row wcx-row--line">
           {spot('pass', 'Pass line', '1:1', 'pass')}
-          {spot('passodds', 'Pass odds', point !== null ? ODDS_PAY[point] : 'after the point', 'odds')}
+          {spot('passodds', 'Pass odds', point !== null ? ODDS_PAY[point] : 'after point', 'odds')}
           {spot('dontpass', "Don't pass", 'bar 12', 'dont')}
-          {spot('dontodds', 'Lay odds', point !== null ? LAY_PAY[point] : 'after the point', 'odds')}
+          {spot('dontodds', 'Lay odds', point !== null ? LAY_PAY[point] : 'after point', 'odds')}
         </div>
       </div>
 

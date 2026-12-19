@@ -8,11 +8,12 @@ import { CardBack, CardView } from '../ui/Card';
 import { PeelCard } from '../ui/PeelCard';
 import './blackjackCard.css';
 
-function Turning({ card, width, ring }: { card: Card; width: number; ring?: boolean }) {
+/** Ends exactly as the landed card will lie (same tilt), so nothing jumps when it lands. */
+function Turning({ card, width, ring, seed }: { card: Card; width: number; ring?: boolean; seed?: string }) {
   return (
     <span className="bjc-turner">
-      <CardBack width={width} ring={ring} />
-      <span className="bjc-front"><CardView card={card} width={width} ring={ring} tilt={false} /></span>
+      <CardBack width={width} ring={ring} tilt={!!seed} seed={seed} />
+      <span className="bjc-front"><CardView card={card} width={width} ring={ring} tilt={!!seed} /></span>
     </span>
   );
 }
@@ -28,11 +29,15 @@ export function BlackjackCard({ card, width, ring, seed, style, turn, you }: {
 }) {
   const w = Math.round(width);
   const box = { ...boxOf(w, turn), ...style };
+  // Already face up when it first shows (a split moved it, or you came back mid-hand): it was dealt before, so it
+  // does not slide in again. Fixed for the life of the card.
+  const [placed] = useState(() => !turn && !!card);
+  const bjc = placed ? 'bjc bjc--placed' : 'bjc';
   // You are holding this one: its place in the hand waits for it.
-  if (turn && turn.by === you) return <span className="bjc bjc--held" style={box} aria-hidden="true" />;
-  if (turn?.turning && card) return <span className="bjc bjc--turning" style={box}><Turning card={card} width={w} ring={ring} /></span>;
+  if (turn && turn.by === you) return <span className={`${bjc} bjc--held`} style={box} aria-hidden="true" />;
+  if (turn?.turning && card) return <span className={`${bjc} bjc--turning`} style={box}><Turning card={card} width={w} ring={ring} seed={seed} /></span>;
   return (
-    <span className={`bjc ${turn?.big ? 'bjc--big' : ''}`} style={box}>
+    <span className={`${bjc} ${turn?.big ? 'bjc--big' : ''}`} style={box}>
       <CardView card={card} width={w} ring={ring} seed={seed} />
     </span>
   );
