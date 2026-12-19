@@ -10,6 +10,7 @@ import { FeedBubble, TableTalk } from '../../TableTalk';
 import { AvatarTile } from '../../ui/Avatar';
 import { Button, IconButton } from '../../ui/Button';
 import { Chip, ChipTag } from '../../ui/Chip';
+import { TapTip } from '../../ui/TapTip';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Inset, Panel } from '../../ui/Panel';
 import { ResultsGrid } from '../../ui/ResultsGrid';
@@ -37,29 +38,25 @@ function Dice({ c }: { c: CrapsView }) {
   );
 }
 
-/** Every seat's chips on one bet. */
-function Tags({ c, k, who }: { c: CrapsView; k: CrapsKey; who: Who }) {
-  const on = c.seats.filter(y => y.bets[k]);
-  if (!on.length) return null;
-  return (
-    <span className="wcx-tags">
-      {on.map(y => <ChipTag key={y.id} name={who.full(y.id)} seat={who.seat(y.id)} amount={y.bets[k]} />)}
-    </span>
-  );
-}
+/** Wide spots have room for more than one chip tag; every other spot shows one. */
+const TAGS_SHOWN: Partial<Record<CrapsKey, number>> = { pass: 2, come: 4, field: 5 };
 
-/** One point's tags: the first chip tag plus a "+N" tag for the rest (everyone's names and amounts in its tooltip). */
-function PointTags({ c, keys, who }: { c: CrapsView; keys: CrapsKey[]; who: Who }) {
-  const all = keys.flatMap(k => c.seats.filter(y => y.bets[k]).map(y => ({ k, y })));
+type Bet = { k: CrapsKey; y: CrapsView['seats'][number] };
+const betsOn = (c: CrapsView, keys: CrapsKey[], you: string): Bet[] =>
+  keys.flatMap(k => c.seats.filter(y => y.bets[k]).map(y => ({ k, y }))).sort((a, b) => Number(b.y.id === you) - Number(a.y.id === you));
+
+/** Who has chips here, yours first: `max` tags, then a "+N" that opens the rest on hover or tap
+ *  (under a number, where one player can have four bets, it lists them all). */
+function Tags({ c, keys, who, you, max = 1 }: { c: CrapsView; keys: CrapsKey[]; who: Who; you: string; max?: number }) {
+  const all = betsOn(c, keys, you);
   if (!all.length) return null;
-  const [first, ...rest] = all;
-  const line = (e: { k: CrapsKey; y: (typeof all)[number]['y'] }) => `${who.full(e.y.id)} ${crapsName(e.k)} ${fmt(e.y.bets[e.k])}`;
-  const tip = all.map(line).join(', ');
+  const rest = all.slice(max);
+  const line = ({ k, y }: Bet) => `${who.full(y.id)}${keys.length > 1 ? ` ${crapsName(k)}` : ''} ${fmt(y.bets[k])}`;
   return (
-    <span className="wcx-tags">
-      <ChipTag name={who.full(first.y.id)} seat={who.seat(first.y.id)} amount={first.y.bets[first.k]} />
+    <span className={`wcx-tags ${max === 1 ? 'one' : ''}`}>
+      {all.slice(0, max).map(({ k, y }) => <ChipTag key={`${k}${y.id}`} name={who.full(y.id)} seat={who.seat(y.id)} amount={y.bets[k]} />)}
       {rest.length > 0 && (
-        <span className="px-chiptag wcx-more" title={tip} aria-label={tip}><span className="px-num">+{rest.length}</span></span>
+        <TapTip className="px-chiptag wcx-more" tip={(keys.length > 1 ? all : rest).map(line).join(', ')}><span className="px-num">+{rest.length}</span></TapTip>
       )}
     </span>
   );
@@ -80,7 +77,8 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
         <span className="wcx-spot-label">{label}</span>
         {sub && <span className="wcx-spot-sub px-num">{sub}</span>}
       </button>
-      <Tags c={c} k={k} who={who} />
+      {/* Odds on a number show in the tags row under it. */}
+      {!cls.includes('mini') && <Tags c={c} keys={[k]} who={who} you={s.you} max={TAGS_SHOWN[k]} />}
     </div>
   );
 
@@ -164,7 +162,7 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
                 </div>
               )}
               <div className="wcx-point-tags">
-                <PointTags c={c} keys={[`come${n}`, `dc${n}`, `comeodds${n}`, `dcodds${n}`]} who={who} />
+                <Tags c={c} keys={[`come${n}`, `dc${n}`, `comeodds${n}`, `dcodds${n}`]} who={who} you={s.you} />
               </div>
             </div>
           ))}

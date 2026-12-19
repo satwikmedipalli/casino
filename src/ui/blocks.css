@@ -551,10 +551,9 @@ button.px-react:focus-visible { outline: 3px solid var(--focus); outline-offset:
 /* TapTip (ui/TapTip.tsx): detail that opens on tap as well as hover. */
 .px-taptip { position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .px-taptip-pop {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
+  position: fixed;
+  top: 0;
+  left: 0;
   z-index: 30;
   width: max-content;
   max-width: 220px;

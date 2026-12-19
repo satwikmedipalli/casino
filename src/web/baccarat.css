@@ -164,6 +164,9 @@
 
 .wb-tags { flex-wrap: nowrap; }
 .bac-more { padding: 2px 8px; }
+@media (max-width: 1439.98px) {
+  .wb-spot .wb-tags .px-chiptag { gap: 3px; padding: 2px 5px 2px 3px; }
+}
 
 /* Banner how-to text ("tap a spot, then Done", "swipe to open"): all of it or none, never cut. */
 @media (max-width: 1439.98px) { .wb-how { display: none; } }

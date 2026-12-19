@@ -45,7 +45,6 @@
 }
 .wcx-point-odds { height: var(--touch); display: flex; gap: calc(var(--gap) * 0.5); min-width: 0; }
 .wcx-point-odds > .wcx-spot { flex: 1; min-width: 0; }
-.wcx-point-odds > .wcx-spot > .wcx-tags { display: none; } /* shown in the tags row below */
 .wcx-point-tags { min-width: 0; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
 .wcx-point-tags > .wcx-tags { max-height: var(--tagh); flex-wrap: nowrap; min-width: 0; }
 .wcx-point-tags .px-chiptag { font-size: clamp(14px, 1.15vw, 22px); padding: 1px 4px 1px 2px; gap: 3px; min-width: 0; }
@@ -97,14 +96,26 @@
 .wcx-spot.prop .wcx-spot-label { color: var(--orange); }
 .wcx-spot.odds .wcx-spot-btn { box-shadow: 0 0 0 2px var(--blue); }
 .wcx-spot.mini .wcx-spot-btn { padding: 2px; gap: 0; }
-.wcx-spot.mini .wcx-spot-sub { font-size: var(--fs-label); }
+.wcx-spot.mini .wcx-spot-label, .wcx-spot.mini .wcx-spot-sub { font-size: var(--fs-label); }
+.wcx-spot.mini .wcx-spot-label { font-family: var(--font-num); font-weight: 400; } /* two of these share one number's width */
 
 /* Who has chips where: avatar + amount, one line, inside the spot's bottom edge. */
-.wcx-tags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; overflow: hidden; max-height: var(--tagh); }
+.wcx-tags { display: flex; flex-wrap: nowrap; gap: 4px; justify-content: center; overflow: hidden; max-height: var(--tagh); }
 .wcx-spot > .wcx-tags { position: absolute; left: 4px; right: 4px; bottom: 4px; pointer-events: none; }
 .wcx-tags .px-chiptag { height: var(--tagh); box-sizing: border-box; font-size: clamp(16px, calc(var(--tagh) * 0.62), 28px); padding: 1px 6px 1px 2px; gap: 4px; }
 .wcx-tags .px-chiptag .px-chip { display: none; }
-.wcx-spot.pass > .wcx-tags .px-chiptag { font-size: clamp(14px, 1.15vw, 22px); padding: 1px 4px 1px 2px; gap: 3px; }
+.wcx-tags .wcx-more { flex: none; pointer-events: auto; }
+.wcx-spot > .wcx-tags.one { top: 4px; max-height: none; align-items: flex-end; overflow: visible; }
+.wcx-spot > .wcx-tags.one .px-avatar { flex: 0 1 auto; min-width: 12px; }
+.wcx-spot > .wcx-tags.one .px-num, .wcx-point-tags .px-num { flex: none; }
+.wcx-spot.pass > .wcx-tags .px-chiptag, .wcx-spot.come > .wcx-tags .px-chiptag, .wcx-spot > .wcx-tags.one .px-chiptag { font-size: clamp(14px, 1.15vw, 22px); padding: 1px 4px 1px 2px; gap: 3px; }
+/* A narrow spot has room for one tag: the "+N" sits above it on the right edge, beside the pay. */
+.wcx-spot > .wcx-tags.one .wcx-more.px-chiptag {
+  position: absolute; right: -10px; bottom: calc(var(--tagh) + 2px); padding: 3px 5px; height: auto;
+}
+@media (max-width: 1599.98px) {
+  .wcx-point-tags .wcx-tags:has(.wcx-more) .px-avatar { display: none; } /* the amount in full, not the avatar */
+}
 
 /* Rules panel over the felt */
 .wcx-help {
