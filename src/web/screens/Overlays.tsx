@@ -206,7 +206,7 @@ function WebEndNight({ s, send, toast }: { s: TableView; send: (m: ClientMsg) =>
           </Panel>
           <div className="night-awards">
             {award('Best hand', aw.best, aw.best?.handName ?? '')}
-            {award('Hot dice', aw.hotDice, `${aw.hotDice?.rolls ?? 0} rolls`)}
+            {award('Hot dice', aw.hotDice, `${aw.hotDice?.rolls ?? 0} ${aw.hotDice?.rolls === 1 ? 'roll' : 'rolls'}`)}
             {award('Most hands', aw.mostHands, `${aw.mostHands?.hands ?? 0} ${aw.mostHands?.hands === 1 ? 'hand' : 'hands'}`)}
           </div>
         </div>

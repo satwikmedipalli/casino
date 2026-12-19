@@ -10,7 +10,7 @@ export const duration = (ms: number) => {
 };
 
 /** Shown with the house line: its chips are not part of the transfers. */
-export const HOUSE_NOTE = 'No-dealer rounds. Not settled.';
+export const HOUSE_NOTE = 'Unlimited bank. Nobody pays it back.';
 /** "incl. +1.65 from the house": how much of a net isn't in the transfers, or '' when nothing. */
 export const houseShare = (r: NightRank) => (r.vsHouse ? `incl. ${fmtNet(r.vsHouse).text} vs the house` : '');
 
