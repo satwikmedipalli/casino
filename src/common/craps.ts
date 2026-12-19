@@ -161,7 +161,7 @@ export function useCrapsTable(s: TableView, c: CrapsView, me: SeatView | undefin
     }
   }
   const roll = () => send({ t: 'craps_roll' });
-  const canStop = betting && c.stopIds.includes(you);
+  const canStop = betting && point === null && c.stopIds.includes(you);
   const stop = () => send({ t: 'craps_stop' });
 
   return {
