@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { peelFeed } from './common/peelFeed';
 import type { ClientMsg, ReactKind, SecretHit, ServerMsg, TableView } from '../shared/types';
 
 export interface ReactionEvent { from: string; kind: ReactKind; at: number }
@@ -74,6 +75,8 @@ export function usePoker(): Poker {
           for (const fn of reactionListeners.current) fn(r);
         } else if (msg.t === 'secret') {
           for (const fn of secretListeners.current) fn(msg.hit);
+        } else if (msg.t === 'peel') {
+          peelFeed.push(msg);
         } else if (msg.t === 'left') {
           session.current = null; saveSession(null); setHasSession(false); setState(null);
         }

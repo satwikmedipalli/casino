@@ -1,8 +1,10 @@
 // Baccarat client helpers shared by the web and phone screens: spots, betting state, banner text, sounds.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BAC_SPOTS, BAC_VARIANTS, fmt } from '../../shared/types';
-import type { BacRules, BacSeatView, BacSpot, BacView, Card, ClientMsg, RoundEvent, TableView } from '../../shared/types';
+import { BAC_SPOTS, BAC_VARIANTS, HOUSE_ID, HOUSE_NAME, fmt } from '../../shared/types';
+import type { BacFocus, BacRules, BacSeatView, BacSpot, BacView, Card, ClientMsg, RoundEvent, TableView } from '../../shared/types';
 import { chipSizes } from './chips';
+import { useReducedMotion } from '../ui/motion';
+import { SLOW_TURN_MS, TURN_MS } from '../ui/PeelCard';
 import { sfx } from '../sound';
 
 export const spotInfo = (id: BacSpot) => BAC_SPOTS.find(x => x.id === id)!;
@@ -27,6 +29,25 @@ export function points(cards: Card[]) {
 const stakeOf = (y: BacSeatView) => Object.values(y.bets).reduce((t, v) => t + (v ?? 0), 0);
 export { stakeOf as bacStake };
 
+/** "Player · third card" for the card in the middle. */
+export const focusName = (f: Pick<BacFocus, 'side' | 'i'>) => `${f.side === 'player' ? 'Player' : 'Banker'} · ${['first', 'second', 'third'][f.i]} card`;
+
+/** A card someone else opens turns slowly from the second one on: those decide the hand. */
+export const isSlowTurn = (f: BacFocus) => f.i > 0;
+
+/** False while the card just opened is still turning over in the middle, so its hand and total don't give it away first. */
+function useLanded(f: BacFocus | null, you: string, coup: number) {
+  const reduced = useReducedMotion();
+  const key = f?.open ? `${coup} ${f.side} ${f.i}` : '';
+  const [landed, setLanded] = useState(key); // joined or reloaded with it already open: nothing to wait for
+  useEffect(() => {
+    if (!f || !key || key === landed) return;
+    const t = setTimeout(() => setLanded(key), f.by !== you && isSlowTurn(f) ? SLOW_TURN_MS : TURN_MS);
+    return () => clearTimeout(t);
+  }, [key]);
+  return !key || key === landed || reduced;
+}
+
 /** Card sounds as cards land, chips as they go down, and a chime when you win. */
 export function useBaccaratSounds(bac: BacView | null, you: string) {
   const prev = useRef<BacView | null>(null);
@@ -34,9 +55,11 @@ export function useBaccaratSounds(bac: BacView | null, you: string) {
     const before = prev.current;
     prev.current = bac;
     if (!bac || !before) return;
-    const n = (v: BacView) => v.player.filter(Boolean).length + v.banker.filter(Boolean).length;
-    const added = n(bac) - n(before);
-    if (added > 0) sfx.flip(Math.min(added, 4));
+    const down = (v: BacView) => v.player.length + v.banker.length;
+    const open = (v: BacView) => v.player.filter(Boolean).length + v.banker.filter(Boolean).length;
+    if (down(bac) > down(before)) sfx.card();
+    // A card you turned yourself already made its sound under your finger.
+    if (open(bac) > open(before) && !before.myCard) sfx.flip(1);
     const staked = (v: BacView) => v.seats.reduce((t, y) => t + stakeOf(y), 0);
     if (bac.step === 'bet' && staked(bac) > staked(before)) sfx.chip(2);
     if (bac.step === 'done' && before.step !== 'done') {
@@ -51,7 +74,7 @@ export function useBaccarat(s: TableView, send: (m: ClientMsg) => void) {
   const bac = s.bac!;
   const me = s.seats.find(x => x.id === s.you);
   const seatNo = (id: string) => Math.max(0, s.seats.findIndex(x => x.id === id));
-  const nameOf = (id: string) => s.seats.find(x => x.id === id)?.name ?? '?';
+  const nameOf = (id: string) => (id === HOUSE_ID ? HOUSE_NAME : s.seats.find(x => x.id === id)?.name ?? '?');
   const youOr = (id: string) => (id === s.you ? 'You' : nameOf(id));
   const variant = BAC_VARIANTS.find(v => v.id === bac.rules.variant)!;
   const mySeat = bac.seats.find(y => y.id === s.you);
@@ -81,11 +104,17 @@ export function useBaccarat(s: TableView, send: (m: ClientMsg) => void) {
   };
   const done = () => send({ t: 'bac_done' });
 
-  const sqSides = (['player', 'banker'] as const).filter(side =>
-    bac.step === 'squeeze' && bac.squeeze[side] && !bac.squeeze[side === 'player' ? 'playerOpen' : 'bankerOpen']);
-  const mySqueeze = (['player', 'banker'] as const)
-    .filter(side => bac.myCards[side].length)
-    .map(side => ({ side, cards: bac.myCards[side] }));
+  /** The card being squeezed right now, and whether that is you. */
+  const peeling = bac.step === 'squeeze' ? bac.focus : null;
+  const myPeel = !!peeling && peeling.by === s.you;
+  const landed = useLanded(bac.focus, s.you, s.handNo);
+  /** This slot's card is in the middle of the table, still face down or turning. */
+  const inMiddle = (side: 'player' | 'banker', i: number) => bac.focus?.side === side && bac.focus.i === i && (!bac.focus.open || !landed);
+  /** The hand's points, counting a card only once it has finished turning. */
+  const totalOf = (side: 'player' | 'banker') => {
+    const seen = bac[side].filter((c, i): c is Card => !!c && !inMiddle(side, i));
+    return seen.length ? points(seen) : null;
+  };
   const deciding = bac.step === 'draw' && bac.decider === s.you;
 
   /** Win / miss marking of a spot once the coup is settled. */
@@ -101,7 +130,7 @@ export function useBaccarat(s: TableView, send: (m: ClientMsg) => void) {
 
   return {
     bac, me, seatNo, nameOf, youOr, variant, mySeat, amHouse, betting, mainSpots, sideSpots, sizes, chipNow, setChip,
-    myBets, myStake, add, undo, done, sqSides, mySqueeze, deciding, spotResult, onTable,
+    myBets, myStake, add, undo, done, peeling, myPeel, inMiddle, landed, totalOf, deciding, spotResult, onTable,
     houseName: nameOf(bac.bankerId),
   };
 }
@@ -109,7 +138,7 @@ export type Bac = ReturnType<typeof useBaccarat>;
 
 /** "Classic · Priya is the house · no commission" (variant left out for Classic). */
 export function bacSubtitle(b: Bac) {
-  return `${b.variant.name === 'Classic' ? '' : `${b.variant.name} · `}${b.amHouse ? "You're" : `${b.houseName} is`} the house · no commission`;
+  return `${b.variant.name === 'Classic' ? '' : `${b.variant.name} · `}${b.bac.bankerId === HOUSE_ID ? 'No dealer' : `${b.amHouse ? "You're" : `${b.houseName} is`} the house`} · no commission`;
 }
 
 /** What the turn banner says right now. kind 'result' = the coup is settled (coloured by the winner). */
@@ -136,19 +165,20 @@ export function bacBanner(s: TableView, b: Bac): BacBanner {
       ? { kind: 'turn', mine: true, title: `Coup ${bac.coupNo} · place your bets`, detail: `${fmt(bac.min)} to ${fmt(bac.max)} a spot · tap a spot, then Done`, timed: true, extend: true }
       : { kind: 'turn', mine: false, title: `Coup ${bac.coupNo} · bets open`, detail: waiting.length ? `Waiting for ${waiting.join(', ')}` : 'Dealing…', timed: true, extend: false };
   }
-  if (bac.step === 'squeeze') {
-    const others = b.sqSides.filter(side => bac.squeeze[side] !== s.you)
-      .map(side => `${nameOf(bac.squeeze[side]!)} is squeezing the ${side === 'player' ? 'Player' : 'Banker'} cards…`);
-    return b.mySqueeze.length
-      ? { kind: 'turn', mine: true, title: 'Your squeeze', detail: others.length ? others.join(' ') : 'Peel the corners, then show the table', timed: true, extend: true }
-      : { kind: 'turn', mine: false, title: `Coup ${bac.coupNo} · squeeze`, detail: others.join(' ') || 'Turning the cards…', timed: true, extend: false };
+  const f = bac.focus;
+  if (bac.step === 'squeeze' && f?.by) {
+    return b.myPeel
+      ? { kind: 'turn', mine: true, title: 'Your squeeze', detail: `${focusName(f)} · swipe to open`, timed: true, extend: true }
+      : { kind: 'turn', mine: false, title: `${nameOf(f.by)} is squeezing`, detail: focusName(f), timed: true, extend: false };
   }
   if (bac.step === 'draw' && bac.decider) {
     return bac.decider === s.you
       ? { kind: 'turn', mine: true, title: 'Player has 5 · your call', detail: 'Draw a third card, or stand?', timed: true, extend: true }
       : { kind: 'turn', mine: false, title: `${nameOf(bac.decider)} is deciding…`, detail: 'Player has 5: draw or stand', timed: true, extend: false };
   }
-  return { kind: 'turn', mine: false, title: `Coup ${bac.coupNo}`, detail: 'Dealing…', timed: false, extend: false };
+  const has = (side: 'player' | 'banker') => `${side === 'player' ? 'Player' : 'Banker'} has ${b.totalOf(side)}`;
+  const detail = !f ? 'Dealing…' : f.open && b.landed ? has(f.side) : `Turning ${focusName(f)}`;
+  return { kind: 'turn', mine: false, title: `Coup ${bac.coupNo}`, detail, timed: false, extend: false };
 }
 
 /** One line of the Play by play feed. */
@@ -159,7 +189,10 @@ export function bacEventText(e: RoundEvent, who: string, house: boolean) {
     case 'takedown': return `${who} ${who === 'You' ? 'take' : 'takes'} ${fmt(e.amount ?? 0)} off ${spot}`;
     case 'done': return e.amount ? `${who} ${who === 'You' ? 'are' : 'is'} in for ${fmt(e.amount)}` : `${who} ${who === 'You' ? 'sit' : 'sits'} this one out`;
     case 'squeeze': return `${who} ${who === 'You' ? 'squeeze' : 'squeezes'} the ${e.note === 'banker' ? 'Banker' : 'Player'} cards`;
-    case 'reveal': return `${who} ${who === 'You' ? 'turn' : 'turns'} the cards over`;
+    case 'reveal': {
+      const [side, third] = (e.note ?? 'player').split(' ');
+      return `${who} ${who === 'You' ? 'turn' : 'turns'} the ${side === 'banker' ? 'Banker' : 'Player'} ${third ? 'third card' : 'cards'} over`;
+    }
     case 'draw': return house || e.note === 'banker' ? 'Banker draws' : `${who} ${who === 'You' ? 'draw' : 'draws'} on 5`;
     case 'stand': return `${who} ${who === 'You' ? 'stand' : 'stands'} on 5`;
     default: return `${who} ${e.kind}`;

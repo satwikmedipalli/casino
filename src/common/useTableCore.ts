@@ -63,8 +63,12 @@ export function useTableCore(poker: Poker): TableCore {
     if (!prev || s.bj || s.bac || s.craps) return;
     const sameHand = prev.handNo === s.handNo;
     let chips = !sameHand && s.phase === 'playing';
-    if (!sameHand && s.phase === 'playing') sfx.deal(s.seats.filter(x => x.inHand).length * 2);
-    if (sameHand && s.board.length > prev.board.length) sfx.flip(s.board.length - prev.board.length);
+    const count = (v: TableView) => v.seats.reduce((n, x) => n + x.cards.length, 0);
+    const onBoard = (v: TableView) => v.board.length + v.board2.length;
+    const shown = (v: TableView) => v.seats.filter(x => x.shown).length;
+    if (s.dealing?.kind === 'hole' && count(s) > (sameHand ? count(prev) : 0)) sfx.card(); // one card, one sound
+    if (s.dealing?.kind === 'board' && s.dealing.down != null && (prev.dealing?.kind !== 'board' || prev.dealing.down == null)) sfx.card();
+    if (sameHand && (onBoard(s) > onBoard(prev) || shown(s) > shown(prev))) sfx.flip();
     for (const p of prev.seats) {
       const now = s.seats.find(x => x.id === p.id);
       if (now && sameHand && now.bet > p.bet) chips = true;

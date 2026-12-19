@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { fmt } from '../../../shared/types';
+import { HOUSE_NAME, fmt } from '../../../shared/types';
 import type { ClientMsg, TableView } from '../../../shared/types';
 import { AvatarTile } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { fmtNet } from '../../ui/format';
 import { Panel } from '../../ui/Panel';
 import { Swirl } from '../../ui/Swirl';
-import { duration, shareNight } from '../../common/night';
+import { HOUSE_NOTE, duration, houseShare, shareNight } from '../../common/night';
 import '../styles/win.css';
 
 /** Everyone sees this when the host ends the night. Only the host can start again. */
@@ -42,15 +42,23 @@ export function EndNight({ s, send, toast }: { s: TableView; send: (m: ClientMsg
               <li key={r.id} className={`night-row ${i === 0 ? 'night-row--first' : ''}`}>
                 <span className="night-rank">{i + 1}</span>
                 <AvatarTile name={r.name} seat={seatOf(r.id)} size={24} />
-                <span className="night-name">{r.id === s.you ? 'You' : r.name}</span>
+                <span className="night-name">{r.id === s.you ? 'You' : r.name}{r.vsHouse !== 0 && <small>{houseShare(r)}</small>}</span>
                 <span className={`px-num ${n.cls}`}>{n.text}</span>
               </li>
             );
           })}
+          {sm.house && (
+            <li className="night-row night-row--house">
+              <span className="night-rank" />
+              <AvatarTile name={HOUSE_NAME} seat={0} size={24} />
+              <span className="night-name">{HOUSE_NAME}<small>{HOUSE_NOTE}</small></span>
+              <span className={`px-num ${fmtNet(sm.house.net).cls}`}>{fmtNet(sm.house.net).text}</span>
+            </li>
+          )}
         </ol>
         <Panel className="night-panel">
-          <span className="px-label">Settle up</span>
-          {sm.transfers.length === 0 && <span className="night-wait">All even</span>}
+          <span className="px-label">{sm.house ? 'Settle up between players' : 'Settle up'}</span>
+          {sm.transfers.length === 0 && <span className="night-wait">{sm.house ? 'Nobody owes anybody' : 'All even'}</span>}
           {sm.transfers.map((t, i) => (
             <div key={i} className="night-pay">
               <span>{t.fromName} → {t.toName}</span>
@@ -60,7 +68,7 @@ export function EndNight({ s, send, toast }: { s: TableView; send: (m: ClientMsg
         </Panel>
         <div className="night-awards">
           {award('Best hand', aw.best, aw.best?.handName ?? '')}
-          {award('Hot dice', aw.hotDice, `${aw.hotDice?.rolls ?? 0} rolls`)}
+          {award('Hot dice', aw.hotDice, `${aw.hotDice?.rolls ?? 0} ${aw.hotDice?.rolls === 1 ? 'roll' : 'rolls'}`)}
           {award('Most hands', aw.mostHands, `${aw.mostHands?.hands ?? 0} ${aw.mostHands?.hands === 1 ? 'hand' : 'hands'}`)}
         </div>
         </div>

@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Room } from './table';
+import { FastRoom as Room } from './fastRoom'; // poker dealing pauses skipped
+import { landDice } from './testDice';
+import { drain } from './bjDrain';
 import type { CrapsRound } from './craps';
 import type { RoundResultInput } from './session';
 
@@ -186,10 +188,9 @@ test('Big win in house games: round net of 10x the table min (blackjack), nets w
   room.choose(bank.id, 'blackjack', undefined, undefined, { min: 20, max: 200 });
   // Deal order: B, C, bank, B, C, bank. B: blackjack. C: 16. Bank: 17.
   room.bj!.deck = ['As', '9s', '9h', 'Kh', '7d', '8c'].reverse();
-  room.bjBet(b.id, 200);
-  room.bjBet(c.id, 20);
-  room.bjAct(c.id, 'stand');
-  room.runTimer();
+  room.bjBet(b.id, 200); drain(room);
+  room.bjBet(c.id, 20); drain(room);
+  room.bjAct(c.id, 'stand'); drain(room);
   const last = room.lastResult!;
   assert.equal(last.game, 'blackjack');
   assert.deepEqual(last.nets, { [bank.id]: -280, [b.id]: 300, [c.id]: -20 });
@@ -271,7 +272,7 @@ test('craps: shooter streak = rolls before the seven-out; result facts carry eve
   const c = room.house as CrapsRound;
   c.rig = [[3, 3], [2, 3], [4, 4], [5, 2]];
   room.crapsBet(a.id, 'pass', 10);
-  for (let i = 0; i < 4; i++) { room.crapsRoll(a.id); room.runTimer(); }
+  for (let i = 0; i < 4; i++) { room.crapsRoll(a.id); landDice(room); }
   assert.equal(c.step, 'done');
   assert.equal(room.stats.players.get(a.id)!.streak, 3);
   const input = record.mock.calls[0].arguments[0] as RoundResultInput;
@@ -292,7 +293,7 @@ test('baccarat reports its result with the road before the coup', t => {
   room.chooserId = house.id;
   room.choose(house.id, 'baccarat', undefined, undefined, undefined, { min: 20, max: 200 });
   room.bacBet(a.id, { player: 100 });
-  for (let i = 0; i < 10 && room.lastResult === null; i++) room.runTimer();
+  for (let i = 0; i < 40 && room.lastResult === null; i++) room.runTimer();
   const input = record.mock.calls[0].arguments[0] as RoundResultInput;
   assert.deepEqual(input.facts[a.id].bacBets, { player: 100 });
   assert.deepEqual(input.facts[a.id].roadBefore, []);
@@ -315,7 +316,7 @@ test('practice poker: lastResult nets always sum to 0 and match the chip moves',
       const h = room.hand!;
       if (h.pending) { for (const x of h.hp.values()) if (!x.folded && !x.ready) r.autoPending(x); r.finishPending(); }
       else if (h.toAct) { const d = r.botDecide(h.toAct); try { room.act(h.toAct, d.action, d.amount); } catch { room.act(h.toAct, 'call'); } }
-      else r.endStreet();
+      else room.runTimer();
     }
     const last = room.lastResult!;
     assert.equal(last.handNo, room.handNo);
@@ -351,7 +352,7 @@ test('showdown: chips only one player put in come back as a refund, not a win', 
   // P0 shoves 1000, P1 calls all in for 300: 700 of P0's chips were never matched.
   const h = room.hand!;
   while (room.phase === 'playing' && h.toAct) room.act(h.toAct, h.toAct === ps[0].id ? 'allin' : 'call');
-  while (room.phase === 'playing') (room as any).endStreet();
+  while (room.phase === 'playing') room.runTimer();
   const last = room.lastResult!;
   assert.deepEqual(last.winners.map(w => [w.id, w.amount]), [[ps[1].id, 600]]);
   assert.deepEqual(last.nets, { [ps[0].id]: -300, [ps[1].id]: 300 });
@@ -368,7 +369,7 @@ test('showdown: the side-pot owner who loses the main pot only gets a refund, no
   rig(room, { P0: 'As Ad', P1: '7c 2d' }, '3h 8c 9s Jd 4c');
   const h = room.hand!;
   while (room.phase === 'playing' && h.toAct) room.act(h.toAct, h.toAct === ps[0].id ? 'allin' : 'call');
-  while (room.phase === 'playing') (room as any).endStreet();
+  while (room.phase === 'playing') room.runTimer();
   const last = room.lastResult!;
   assert.deepEqual(last.winners.map(w => [w.id, w.amount]), [[ps[0].id, 600]], 'the 700 refund is not counted');
   assert.equal(last.nets[ps[0].id], 300);
@@ -419,8 +420,8 @@ test('craps: the streak is recorded however the turn ends (house out of chips he
   const c = room.house as CrapsRound;
   c.rig = [[3, 3], [4, 2]];
   room.crapsBet(a.id, 'pass', 10);
-  room.crapsRoll(a.id); room.runTimer(); // point 6
-  room.crapsRoll(a.id); room.runTimer(); // 6 made: the house pays its last 10
+  room.crapsRoll(a.id); landDice(room); // point 6
+  room.crapsRoll(a.id); landDice(room); // 6 made: the house pays its last 10
   assert.equal(c.step, 'done');
   assert.match(c.ended!, /out of chips/);
   assert.equal(room.stats.players.get(a.id)!.streak, 2);

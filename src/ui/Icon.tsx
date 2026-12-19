@@ -108,19 +108,52 @@ const ART = {
   ],
   diamond: SUIT_DIAMOND,
   club: SUIT_CLUB,
-  cards: [
-    '....cccccc',
-    '....kkkccc',
-    'cccccckccc',
-    'crrcccckcc',
-    'crrcccckcc',
-    'cccccckccc',
-    'cccccckccc',
-    'cccccckccc',
-    'ccccrrc...',
-    'ccccrrc...',
-    'cccccc....',
-  ].map((r) => r.slice(0, 10)),
+  /** Blackjack: an Ace and a Jack make 21. */
+  blackjack: [
+    '.cccccccc.kkcccccccck',
+    'cccccccccckcccccccccc',
+    'ccckkkcccckcccccrrccc',
+    'cckkckkccckcccccrrccc',
+    'cckkckkccckcccccrrccc',
+    'cckkkkkccckccrrcrrccc',
+    'cckkckkccckccrrcrrccc',
+    'cckkckkccckcccrrrcccc',
+    'cccccccccckcccccccccc',
+    'cccccccccckcccccccccc',
+    'cccccccccckcccccccccc',
+    '.eeekkkkkkkkkkkkkeeek',
+    '...kkkkkkkkkkkkkkkkkk',
+    '...kkkwwwkkkkwwkkk...',
+    '...kkwwkwwkkwwwkkk...',
+    '...kkkkkwwkkkwwkkk...',
+    '...kkkkwwkkkkwwkkk...',
+    '...kkkwwkkkkkwwkkk...',
+    '...kkwwwwwkkkwwkkk...',
+    '....kkkkkkkkkkkkk....',
+  ],
+  /** Baccarat: the Player and Banker cards, and the 9 everyone wants. */
+  baccarat: [
+    '.bbbbbbbb.kkRRRRRRRRk',
+    'bbbbbbbbbbkRRRRRRRRRR',
+    'bbwwwwbbbbkRRRwwwwRRR',
+    'bbwwbwwbbbkRRRwwRwwRR',
+    'bbwwbwwbbbkRRRwwwwRRR',
+    'bbwwwwbbbbkRRRwwRwwRR',
+    'bbwwbbbbbbkRRRwwRwwRR',
+    'bbwwbbbbbbkRRRwwwwRRR',
+    'bbbbbbbbbbkRRRRRRRRRR',
+    'bbbbbbbbbbkRRRRRRRRRR',
+    'bbbbbbbbbbkRRRRRRRRRR',
+    '.kkkkkkkkkkkkkkkkkkkk',
+    '.....kkkkkkkkkkkkkkkk',
+    '.....kkkkwwwkkkk.....',
+    '.....kkkwwkwwkkk.....',
+    '.....kkkwwkwwkkk.....',
+    '.....kkkkwwwwkkk.....',
+    '.....kkkkkkwwkkk.....',
+    '.....kkkkwwwkkkk.....',
+    '......kkkkkkkkk......',
+  ],
   dice: dieFace(5),
   chat: [
     '.xxxxxxxxx.',
@@ -293,7 +326,7 @@ export const ICON_NAMES = Object.keys(ART) as IconName[];
 
 /** Suits by card letter, drawn without the outline so they sit cleanly on a card face. */
 export const SUIT_ICON: Record<string, IconName> = { s: 'spade', h: 'heart', d: 'diamond', c: 'club' };
-const SUIT_PLAIN: Record<string, Grid> = { spade: SUIT_SPADE, heart: SUIT_HEART, diamond: SUIT_DIAMOND, club: SUIT_CLUB };
+export const SUIT_PLAIN: Record<string, Grid> = { spade: SUIT_SPADE, heart: SUIT_HEART, diamond: SUIT_DIAMOND, club: SUIT_CLUB };
 
 interface Built { w: number; h: number; runs: { x: number; y: number; n: number; c: string }[] }
 const cache = new Map<string, Built>();
@@ -368,6 +401,12 @@ export function Icon({ name, scale = 2, label, outline = true, className = '', s
 export function iconSize(name: IconName, outline = true): { w: number; h: number } {
   const b = build(name, (!outline && SUIT_PLAIN[name]) || ART[name], outline);
   return { w: b.w, h: b.h };
+}
+
+/** The whole-number scale that draws an icon closest to `px` CSS pixels on its longest side. */
+export function iconScaleFor(name: IconName, px: number): number {
+  const { w, h } = iconSize(name);
+  return Math.max(1, Math.round(px / Math.max(w, h)));
 }
 
 // ---- Reactions ----

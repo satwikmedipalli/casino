@@ -53,8 +53,14 @@ export function bannerText(s: TableView, me: SeatView | undefined, nameOf: (id: 
     title = "Dealer's choice";
     detail = s.chooserId === s.you ? 'Pick the next game' : `${nameOf(s.chooserId ?? '')} is picking the game…`;
   } else if (s.phase === 'showdown') {
-    title = 'Showdown';
+    title = s.lastResult?.foldWin ? 'Everyone folded' : 'Showdown';
     detail = 'Next hand soon';
+  } else if (s.dealing) {
+    const d = s.dealing;
+    title = d.kind === 'hole' ? 'Dealing' : s.street === 'showdown' ? 'Showdown' : d.kind === 'show' ? 'All in' : street;
+    detail = d.kind === 'hole' ? 'One card at a time'
+      : d.kind === 'board' ? (s.street === 'flop' ? 'Here comes the flop' : d.down == null ? 'There it is' : `Here comes the ${s.street}…`)
+      : d.id == null ? 'All hands are up' : d.id === s.you ? 'Your hand turns over' : `${nameOf(d.id)}'s hand turns over`;
   } else if (s.pending) {
     title = choosing ? `${street} · your move` : street;
     const waiting = s.seats.filter(x => x.waiting).map(x => nameOf(x.id));
@@ -74,8 +80,10 @@ export function bannerText(s: TableView, me: SeatView | undefined, nameOf: (id: 
 
 /** Status line when it isn't your action ('' when there's nothing to say). */
 export function idleText(s: TableView, me?: SeatView): string {
+  if (s.canShow) return 'Your cards are hidden';
   if (s.pending) return s.myReady ? 'Locked in. Waiting for the others…' : '';
   if (s.phase === 'playing' && s.toAct) return me?.folded ? 'You folded this hand' : `Waiting for ${s.seats.find(x => x.id === s.toAct)?.name ?? '…'}`;
+  if (s.phase === 'showdown' && me?.shown) return 'Everyone can see your cards';
   if (s.phase === 'showdown') return 'Next hand coming up';
   return '';
 }
@@ -129,3 +137,15 @@ export function pairIndex(s: TableView, picked: number[], arranging: boolean, i:
   }
   return s.pairs && n > 2 ? Math.floor(i / 2) : null;
 }
+
+const RANK: Record<string, string> = {
+  Aces: 'As', Kings: 'Ks', Queens: 'Qs', Jacks: 'Js', Tens: '10s', Nines: '9s', Eights: '8s', Sevens: '7s', Sixes: '6s', Fives: '5s', Fours: '4s', Threes: '3s', Twos: '2s',
+};
+/**
+ * A hand's name where there's little room: "Two Pair, Tens and Sixes" -> "Two Pair", "Three Queens" -> "Three Qs".
+ * Split games give one per half, in board order: "High: Flush, Ace high · Low: 8-6-4-3-2" -> "Flush", "8-6-4-3-2".
+ */
+export const shortNames = (name: string) => name.split(' · ').map(half => {
+  const n = half.replace(/^[^:]+: /, '').split(', ')[0].replace(/ (\w+)$/, (all, r) => (RANK[r] ? ` ${RANK[r]}` : all));
+  return n === 'Straight Flush' ? 'Str. Flush' : n;
+});

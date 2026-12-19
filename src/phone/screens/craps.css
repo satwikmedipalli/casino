@@ -20,7 +20,8 @@
 .cx-roll-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .cx-roller { display: flex; align-items: center; gap: 8px; }
 .cx-roller .px-label { color: var(--text); }
-.cx-roll .cx-outcome { color: var(--yellow); font-size: 14px; }
+.cx-die-wait { opacity: 0.45; }
+.cx-roll .cx-outcome { color: var(--text); font-size: 14px; }
 .cx-screen .px-header-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cx-ended { color: var(--text); }
 .cx-strip { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -44,7 +45,7 @@
   font-family: var(--font-pixel); font-size: var(--fs-min); font-weight: 700; line-height: 1;
   padding: 3px 4px; border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: 0 0 0 2px var(--ink);
 }
-.cx-point.on .cx-spot-btn { box-shadow: 0 0 0 3px var(--yellow); }
+.cx-point.on .cx-spot-btn { background: var(--lit-soft); box-shadow: 0 0 0 2px var(--card), 0 6px 0 2px rgba(0, 0, 0, 0.35); }
 .cx-puck-off { text-align: center; }
 .cx-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .cx-row--props { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -59,15 +60,15 @@
 }
 .cx-spot-btn:disabled { cursor: default; box-shadow: 0 0 0 2px color-mix(in srgb, var(--card) 25%, transparent); } /* dimmed ring, text stays full contrast */
 .cx-spot-btn:not(:disabled):active { transform: translateY(2px); }
-.cx-spot-btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
-.cx-spot.mine .cx-spot-btn { background: color-mix(in srgb, var(--yellow) 18%, transparent); }
+.cx-spot-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.cx-spot.mine .cx-spot-btn { background: var(--lit-soft); }
 .cx-spot-label { font-family: var(--font-pixel); font-weight: 700; font-size: var(--fs-min); text-align: center; }
 .cx-spot-sub { font-size: 16px; color: var(--muted); text-align: center; line-height: 1; }
 .cx-spot.num .cx-spot-label { font-size: 16px; }
 .cx-spot.come .cx-spot-btn { background: color-mix(in srgb, var(--blue) 55%, transparent); }
-.cx-spot.pass .cx-spot-btn { background: var(--yellow); color: var(--ink); min-height: 52px; }
+.cx-spot.pass .cx-spot-btn { background: var(--card); color: var(--ink); min-height: 52px; }
 .cx-spot.pass .cx-spot-sub { color: var(--ink); }
-.cx-spot.pass .cx-spot-btn:disabled { background: color-mix(in srgb, var(--yellow) 70%, var(--ink)); }
+.cx-spot.pass .cx-spot-btn:disabled { background: color-mix(in srgb, var(--card) 70%, var(--ink)); }
 .cx-spot.dont .cx-spot-btn { background: color-mix(in srgb, var(--ink) 55%, transparent); }
 .cx-spot.prop .cx-spot-label { color: var(--orange); }
 .cx-spot.odds .cx-spot-btn { box-shadow: 0 0 0 2px var(--blue); }
@@ -85,7 +86,7 @@
   align-self: center; min-height: var(--touch); padding: 0 12px; border: 0; background: none;
   color: var(--yellow); text-decoration: underline; cursor: pointer;
 }
-.cx-link:focus-visible { outline: 3px solid var(--yellow); }
+.cx-link:focus-visible { outline: 3px solid var(--focus); }
 
 /* Feed */
 .cx-feed ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 20px; }
@@ -98,7 +99,7 @@
 /* The +30s chip sits on the status line (chip and "n left" side by side) so the bar stays short. */
 .cx-status .cx-extend { flex-direction: row; gap: 6px; }
 .cx-status .cx-extend .px-extend-left { margin-top: 0; }
-.cx-clock { font-size: 22px; color: var(--yellow); }
+.cx-clock { font-size: 22px; color: var(--text); }
 .cx-clock.warn { color: var(--red-loss); }
 .cx-chips { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .cx-act { display: flex; align-items: center; gap: 12px; }
@@ -111,8 +112,8 @@
   background: none; color: var(--text); cursor: pointer; font-size: 18px;
 }
 .cx-chipbtn .px-chip { transition: transform 0.12s; }
-.cx-chipbtn.on .px-chip { box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--yellow); }
-.cx-chipbtn:focus-visible { outline: 3px solid var(--yellow); }
+.cx-chipbtn.on .px-chip { box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--pick); }
+.cx-chipbtn:focus-visible { outline: 3px solid var(--focus); }
 .cx-rollbtn { font-size: 22px; min-height: 56px; }
 .cx-shake { text-align: center; }
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { Room } from './table';
+import { FastRoom as Room } from './fastRoom'; // poker dealing pauses skipped
 
 /** +30s in the house games must push the round's real timer, not only the countdown. */
 const T0 = 1_800_000_000_000;

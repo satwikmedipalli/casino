@@ -9,7 +9,7 @@ const names = new Map([['h', 'House'], ['a', 'Ann'], ['b', 'Bo'], ['c', 'Cy']]);
 function host(): Host {
   return {
     player: id => (names.has(id) ? ({ id, name: names.get(id)!, chips: 100000, bot: false } as any) : undefined),
-    say() {}, timed() {}, schedule() {}, bot() {}, finish() {}, chipStep: 25, turnMs: 30_000,
+    say() {}, timed() {}, schedule() {}, timeLeft: () => 0, bot() {}, finish() {}, chipStep: 25, turnMs: 30_000,
     event() {}, clearEvents() {}, result() {}, shooterStreak() {},
   } as Host;
 }
@@ -27,10 +27,13 @@ test('chipSizes', () => {
 test('baccarat turn(): null while betting, squeezer while squeezing, decider in chemmy draw', () => {
   const r = new BaccaratRound(host(), 'h', 100, 10000, rules as any, ['a', 'b'], []);
   assert.equal(r.turn(), null);
-  r.step = 'squeeze'; r.squeezer = { player: 'a', banker: 'b' };
+  r.squeezer = { player: 'a', banker: 'b' };
+  r.step = 'squeeze'; r.focus = { side: 'player', i: 0, by: 'a', open: false, edge: 's', amt: 0 };
   assert.equal(r.turn(), 'a');
-  r.open.player = true;
+  r.focus = { side: 'banker', i: 0, by: 'b', open: false, edge: 's', amt: 0 };
   assert.equal(r.turn(), 'b');
+  r.step = 'deal'; r.focus = { side: 'banker', i: 1, by: null, open: false, edge: 's', amt: 0 };
+  assert.equal(r.turn(), null, 'the table turning a card waits on nobody');
   r.step = 'draw'; r.decider = 'c';
   assert.equal(r.turn(), 'c');
 });

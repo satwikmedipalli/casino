@@ -30,11 +30,11 @@
 .wcx-dice > span { display: inline-flex; }
 .wcx-dice .px-ic { width: var(--die); height: auto; }
 .wcx-dice .wcx-die-2 { animation-delay: 0.06s; }
-.wcx-dice.idle { opacity: 0.45; }
+.wcx-dice.idle, .wcx-die-wait { opacity: 0.45; }
 .wcx-roll-text { min-width: 0; display: flex; flex-direction: column; gap: calc(var(--gap) * 0.5); }
 .wcx-roller { display: flex; align-items: center; gap: var(--gap); min-width: 0; }
 .wcx-roller .px-label { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wcx-outcome { color: var(--yellow); }
+.wcx-outcome { color: var(--text); }
 .wcx-puckline { color: var(--muted); }
 
 /* Place numbers */
@@ -55,7 +55,7 @@
   font-family: var(--font-pixel); font-size: var(--fs-label); font-weight: 700; line-height: 1;
   padding: 6px 5px; border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: 0 0 0 2px var(--ink);
 }
-.wcx-point.on .wcx-spot-btn { box-shadow: 0 0 0 3px var(--yellow); }
+.wcx-point.on > .wcx-spot .wcx-spot-btn { background: var(--lit-soft); box-shadow: 0 0 0 2px var(--card), 0 6px 0 2px rgba(0, 0, 0, 0.35); }
 
 /* Rows under the numbers */
 .wcx-row { min-height: 0; display: grid; gap: var(--gap); }
@@ -76,10 +76,10 @@
 .wcx-spot-btn:disabled { cursor: default; box-shadow: 0 0 0 2px color-mix(in srgb, var(--card) 25%, transparent); }
 .wcx-spot-btn:not(:disabled):hover { background: color-mix(in srgb, var(--ink) 20%, transparent); }
 .wcx-spot-btn:not(:disabled):active { transform: translateY(2px); }
-.wcx-spot-btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.wcx-spot-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 /* A spot with chips on it keeps its bottom free for the tags, so the pay text is never covered. */
 .wcx-spot:has(> .wcx-tags) .wcx-spot-btn { justify-content: flex-start; gap: 0; padding-top: 4px; padding-bottom: calc(var(--tagh) + 6px); }
-.wcx-spot.mine .wcx-spot-btn { background: color-mix(in srgb, var(--yellow) 18%, transparent); }
+.wcx-spot.mine .wcx-spot-btn { background: var(--lit-soft); }
 .wcx-spot-label {
   font-family: var(--font-pixel); font-weight: 700; font-size: var(--fs-btn); line-height: 1.15;
   text-align: center; overflow-wrap: normal; word-break: keep-all;
@@ -89,10 +89,10 @@
 .wcx-spot.pass .wcx-spot-label, .wcx-spot.field .wcx-spot-label, .wcx-spot.come .wcx-spot-label { font-size: var(--fs-title); }
 .wcx-spot.come .wcx-spot-btn { background: color-mix(in srgb, var(--blue) 55%, transparent); }
 .wcx-spot.field .wcx-spot-btn { background: color-mix(in srgb, var(--green-win) 30%, transparent); }
-.wcx-spot.field .wcx-spot-sub { color: var(--yellow); }
-.wcx-spot.pass .wcx-spot-btn { background: var(--yellow); color: var(--ink); }
+.wcx-spot.field .wcx-spot-sub { color: var(--text); }
+.wcx-spot.pass .wcx-spot-btn { background: var(--card); color: var(--ink); }
 .wcx-spot.pass .wcx-spot-sub { color: var(--ink); }
-.wcx-spot.pass .wcx-spot-btn:disabled { background: color-mix(in srgb, var(--yellow) 70%, var(--ink)); }
+.wcx-spot.pass .wcx-spot-btn:disabled { background: color-mix(in srgb, var(--card) 70%, var(--ink)); }
 .wcx-spot.dont .wcx-spot-btn { background: color-mix(in srgb, var(--ink) 55%, transparent); }
 .wcx-spot.prop .wcx-spot-label { color: var(--orange); }
 .wcx-spot.odds .wcx-spot-btn { box-shadow: 0 0 0 2px var(--blue); }
@@ -104,6 +104,7 @@
 .wcx-spot > .wcx-tags { position: absolute; left: 4px; right: 4px; bottom: 4px; pointer-events: none; }
 .wcx-tags .px-chiptag { height: var(--tagh); box-sizing: border-box; font-size: clamp(16px, calc(var(--tagh) * 0.62), 28px); padding: 1px 6px 1px 2px; gap: 4px; }
 .wcx-tags .px-chiptag .px-chip { display: none; }
+.wcx-spot.pass > .wcx-tags .px-chiptag { font-size: clamp(14px, 1.15vw, 22px); padding: 1px 4px 1px 2px; gap: 3px; }
 
 /* Rules panel over the felt */
 .wcx-help {
@@ -119,7 +120,8 @@
 /* ---------- Rail ---------- */
 .wcx-players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--gap) * 0.6); overflow-y: auto; min-height: 0; flex: 0 1 auto; }
 .wcx-players li { display: flex; align-items: center; gap: calc(var(--gap) * 0.8); padding: calc(var(--gap) * 0.6) var(--gap); }
-.wcx-players li.shooter { box-shadow: var(--ring), 0 0 0 4px var(--yellow); }
+.wcx-players li.shooter { background: var(--lit); box-shadow: var(--lift); transform: translateY(var(--lift-by)); }
+.wcx-players:has(li.shooter) li:not(.shooter) { opacity: var(--dim); }
 .wcx-players .px-avatar { width: var(--avatar) !important; height: var(--avatar) !important; }
 .wcx-pname { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .wcx-pname > .px-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -152,16 +154,16 @@
   font-size: var(--fs-num); line-height: 1;
 }
 .wcx-chipbtn .px-chip { width: calc(var(--chip-rack) * 0.72) !important; height: calc(var(--chip-rack) * 0.72) !important; }
-.wcx-chipbtn.on { background: color-mix(in srgb, var(--yellow) 16%, transparent); }
-.wcx-chipbtn.on .px-chip { box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--yellow); }
-.wcx-chipbtn:focus-visible { outline: 3px solid var(--yellow); }
+.wcx-chipbtn.on { background: var(--lit-soft); }
+.wcx-chipbtn.on .px-chip { box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--pick); }
+.wcx-chipbtn:focus-visible { outline: 3px solid var(--focus); }
 .wcx-down { flex: none; margin-left: var(--gap); }
 .wcx-down .px-switch { width: auto; }
 .wcx-dock-btn { flex: 1; min-height: var(--h-btn); }
 .wcx-roll { font-size: var(--fs-title); }
 
-/* Small web windows (900-1099): the rack shrinks and compacts so Roll always stays fully in the dock. */
-@media (max-width: 1099.98px) {
+/* Smaller web windows (900-1439): the rack shrinks and compacts so Roll always stays fully in the dock. */
+@media (max-width: 1439.98px) {
   .wcx-rack { flex: 0 1 auto; min-width: 0; gap: 2px; }
   .wcx-chipbtn { gap: 4px; padding: 2px 6px 2px 2px; min-width: 0; font-size: var(--fs-body); }
   .wcx-chipbtn .px-chip { width: calc(var(--chip-rack) * 0.6) !important; height: calc(var(--chip-rack) * 0.6) !important; }
@@ -180,4 +182,29 @@
   .wcx-status .px-num { font-size: calc(var(--fs-num) * 1.3); }
   .wcx-feed ol { gap: calc(var(--gap) * 0.4); }
   .wcx-feed li { font-size: calc(var(--fs-body) * 1.15); min-height: calc(var(--fs-body) * 2.1); padding: 0 calc(var(--gap) * 0.6); border-radius: 4px; background: rgba(0, 0, 0, 0.22); }
+}
+
+/* 1100-1439: the chips keep their amounts; Stop takes two lines so it and Roll share what is left. */
+@media (min-width: 1100px) and (max-width: 1439.98px) {
+  .wcx-rack { flex: none; }
+  .wcx-dock-btn { flex: 1 0 0; min-width: 72px; padding-left: 4px; padding-right: 4px; white-space: normal; }
+}
+
+/* Short windows (1280x650): every row gets the height its text needs with a row of chip tags under it.
+   The Field keeps its numbers on one line, which frees the height for the line bets. */
+@media (max-height: 760px) {
+  .wcx-main { grid-template-rows: auto minmax(0, 1.28fr) minmax(0, 0.92fr) minmax(0, 0.61fr) minmax(0, 0.92fr); }
+  /* The odds and tag rows under a number take height only while they hold something. */
+  .wcx-point { display: flex; flex-direction: column; }
+  .wcx-point > .wcx-spot { flex: 1; }
+  .wcx-point-odds, .wcx-point-tags { flex: none; }
+  .wcx-point-tags { height: var(--tagh); }
+  .wcx-point-odds:empty, .wcx-point-tags:empty { display: none; }
+  .wcx-point:has(> .wcx-point-odds:not(:empty)) > .wcx-spot .wcx-spot-btn { flex-direction: row; justify-content: center; align-items: center; gap: 6px; padding: 0 2px; }
+  .wcx-point:has(> .wcx-point-odds:not(:empty)) > .wcx-spot .wcx-spot-label { font-size: var(--fs-title); line-height: 1; }
+  .wcx-point:has(> .wcx-point-odds:not(:empty)) > .wcx-spot:has(> .wcx-tags) .wcx-spot-btn { align-items: flex-start; }
+  .wcx-point:has(> .wcx-point-odds:not(:empty)) > .wcx-spot > .wcx-tags { bottom: 0; }
+  .wcx-spot.num:not(:has(> .wcx-tags)) .wcx-spot-btn, .wcx-spot.odds:not(:has(> .wcx-tags)) .wcx-spot-btn { padding-top: 2px; padding-bottom: 2px; gap: 0; }
+  .wcx-spot.field .wcx-spot-btn { flex-direction: row; justify-content: center; gap: 14px; }
+  .wcx-spot.field:has(> .wcx-tags) .wcx-spot-btn { align-items: flex-start; }
 }

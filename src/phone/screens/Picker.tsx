@@ -2,7 +2,7 @@ import type { ClientMsg, TableView } from '../../../shared/types';
 import { CATEGORIES, CATEGORY_ICON, POKER_VARIANTS, gameName, useCustomTarget, usePicker } from '../../common/lobby';
 import { Button } from '../../ui/Button';
 import { CountdownBar, Timer } from '../../ui/Countdown';
-import { Icon } from '../../ui/Icon';
+import { Icon, iconScaleFor } from '../../ui/Icon';
 import { Panel } from '../../ui/Panel';
 import { Segmented } from '../../ui/Switch';
 import { LimitsPrompt } from './LimitsPrompt';
@@ -14,7 +14,7 @@ import './picker.css';
 
 export function Picker({ s, send, error }: { s: TableView; send: (m: ClientMsg) => void; error?: string | null }) {
   const pk = usePicker(s, send);
-  const { view, setView, bots, setBot, myChips, mine, chooser, deadline, auto, pick, again, againLabel, doAgain, tag } = pk;
+  const { view, setView, banks, setBank, myChips, mine, chooser, deadline, auto, pick, again, againLabel, doAgain } = pk;
   const custom = useCustomTarget(send);
   const countdown = auto && (
     <div className="pk-auto">
@@ -47,9 +47,9 @@ export function Picker({ s, send, error }: { s: TableView; send: (m: ClientMsg) 
 
   const back = () => setView('tiles');
   const setup = { s, myChips, send, back, error };
-  if (view === 'blackjack') return <BlackjackSetup {...setup} botHouse={bots.blackjack} setBotHouse={setBot('blackjack')} />;
-  if (view === 'baccarat') return <BaccaratSetup {...setup} botHouse={bots.baccarat} setBotHouse={setBot('baccarat')} />;
-  if (view === 'craps') return <CrapsSetup {...setup} botHouse={bots.craps} setBotHouse={setBot('craps')} />;
+  if (view === 'blackjack') return <BlackjackSetup {...setup} bank={banks.blackjack} setBank={setBank('blackjack')} />;
+  if (view === 'baccarat') return <BaccaratSetup {...setup} bank={banks.baccarat} setBank={setBank('baccarat')} />;
+  if (view === 'craps') return <CrapsSetup {...setup} bank={banks.craps} setBank={setBank('craps')} />;
 
   if (view === 'custom') {
     return (
@@ -103,10 +103,9 @@ export function Picker({ s, send, error }: { s: TableView; send: (m: ClientMsg) 
       <div className="pk-grid">
         {CATEGORIES.map(c => (
           <button key={c.id} className={`pk-tile pk-tile--${c.id}${pk.catLocked(c.id) ? ' pk-tile--locked' : ''}`} disabled={pk.catLocked(c.id)} onClick={() => pk.openCategory(c.id)}>
-            <span className="pk-art" aria-hidden="true"><Icon name={CATEGORY_ICON[c.id]} scale={3} /></span>
+            <span className="pk-art" aria-hidden="true"><Icon name={CATEGORY_ICON[c.id]} scale={iconScaleFor(CATEGORY_ICON[c.id], 44)} /></span>
             <strong>{c.name}</strong>
             <span className="pk-line">{c.blurb}</span>
-            <span className="pk-tag">{tag(c.id)}</span>
           </button>
         ))}
       </div>

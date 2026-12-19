@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
-import type { BacRoadCell, BacRules, BacSeatView, BacSideGroup, BacSpot, BacStep, BacView, Card, RoundEvent } from '../shared/types';
+import type { BacFocus, BacRoadCell, BacRules, BacSeatView, BacSide, BacSideGroup, BacSpot, BacStep, BacView, Card, PeelEdge, PeelMsg, RoundEvent } from '../shared/types';
 import type { RoundFacts, RoundResultInput } from './session';
-import { BAC_SPOTS, fmt } from '../shared/types';
+import { BAC_SPOTS, HOUSE_ID, PEEL_EDGES, fmt } from '../shared/types';
 import { RANKS, SUITS } from './cards';
 import { GameError } from './errors';
 
@@ -122,10 +122,13 @@ export interface HousePlayer { id: string; name: string; chips: number; bot: boo
 
 /** What a house game needs from the table it runs on. */
 export interface Host {
+  /** A seated player, or the table's own bottomless bank for HOUSE_ID. */
   player(id: string): HousePlayer | undefined;
   say(msg: string): void;
   /** A deadline everyone sees as a countdown (replaces any other table timer). */
   timed(ms: number, fn: () => void): void;
+  /** What is left on that countdown. */
+  timeLeft(): number;
   /** A plain step timer with no countdown. */
   schedule(ms: number, fn: () => void): void;
   /** Let the bots think for a moment, then run fn. */
@@ -152,7 +155,27 @@ const coupsDealt = new WeakMap<BacRoadCell[], number>();
 interface Seat { id: string; bets: Partial<Record<BacSpot, number>>; placed: boolean; staked: number; results?: { spot: BacSpot; win: number }[]; net?: number }
 
 const MAX_TAPS_PER_SEC = 10;
-const CARD_MS = 900;
+/**
+ * How long each beat of a coup lasts (ms). `hold` is how long a card the table turns lies face down in
+ * the middle first, by its place in the hand: first, second, third. It depends only on that place,
+ * never on what the card is. `open` is the pause after a card opens, `result` after the last one.
+ */
+const PACE = {
+  normal: { deal: 900, hold: [900, 2000, 2500], open: 1200, result: 2000 },
+  mini: { deal: 180, hold: [180, 180, 450], open: 200, result: 700 },
+};
+/** A squeezer has this long per card (never more than the turn timer); the Squeeze table gives the full turn timer. */
+const PEEL_MS = 20_000;
+/** A squeezer who drops off gets at most this long to come back before the table turns the card. */
+const AWAY_MS = 10_000;
+/** Peel progress from one squeezer is passed on at most this often. */
+const PEEL_GAP_MS = 80;
+/** How a bot works a card before turning it: how far it bends, and for how long. */
+const BOT_PEEL: [number, number][][] = [
+  [[0.22, 500], [0.34, 600], [0.2, 400]],
+  [[0.2, 600], [0.34, 700], [0.26, 500], [0.45, 800]],
+  [[0.18, 600], [0.32, 700], [0.22, 500], [0.4, 700], [0.52, 900]],
+];
 const DONE_MS = 7_000;
 const MINI_DONE_MS = 4_000;
 
@@ -163,7 +186,10 @@ export class BaccaratRound {
   deck: Card[] = bacShoe();
   player: Card[] = [];
   banker: Card[] = [];
-  open = { player: false, banker: false };
+  /** How many cards of each hand are face up for the table (cards open in the order they were dealt). */
+  up = { player: 0, banker: 0 };
+  /** The card in the middle: being peeled, held before the table turns it, or just opened. */
+  focus: BacFocus | null = null;
   squeezer: { player: string | null; banker: string | null } = { player: null, banker: null };
   decider: string | null = null;
   bankNet?: number;
@@ -181,7 +207,7 @@ export class BaccaratRound {
     this.seats = order.map(id => ({ id, bets: {}, placed: false, staked: 0 }));
     this.coupNo = (coupsDealt.get(road) ?? 0) + 1;
     const kind = { classic: 'Baccarat', ez: 'EZ Baccarat', super6: 'Super 6', chemmy: 'Chemin de Fer', squeeze: 'Squeeze Baccarat' }[rules.variant];
-    host.say(`${kind}: ${host.player(bankerId)!.name} is the house (bets ${fmt(min)} to ${fmt(max)})`);
+    host.say(`${kind}: ${bankerId === HOUSE_ID ? 'no dealer' : `${host.player(bankerId)!.name} is the house`} (bets ${fmt(min)} to ${fmt(max)})`);
     host.timed(host.turnMs, () => {
       if (this.step !== 'bet') return;
       for (const y of this.seats) if (!y.placed) y.placed = true;
@@ -192,7 +218,7 @@ export class BaccaratRound {
 
   /** Whose move it is right now, or null while bets are open or nothing waits on one person. */
   turn(): string | null {
-    if (this.step === 'squeeze') return (!this.open.player && this.squeezer.player) || (!this.open.banker && this.squeezer.banker) || null;
+    if (this.step === 'squeeze') return this.focus?.by ?? null;
     if (this.step === 'draw') return this.decider;
     return null;
   }
@@ -213,7 +239,7 @@ export class BaccaratRound {
   waiting(id: string) {
     const y = this.seats.find(z => z.id === id);
     if (this.step === 'bet') return !!y && !y.placed;
-    if (this.step === 'squeeze') return (this.squeezer.player === id && !this.open.player) || (this.squeezer.banker === id && !this.open.banker);
+    if (this.step === 'squeeze') return this.focus?.by === id;
     if (this.step === 'draw') return this.decider === id;
     return false;
   }
@@ -335,10 +361,16 @@ export class BaccaratRound {
     });
   }
 
-  /** Biggest bet on a spot, for squeezing and the Chemin de Fer draw. */
-  private biggest(spot: BacSpot): string | null {
+  private here(id: string | null) {
+    const p = id && this.host.player(id);
+    return !!p && !p.leaving && p.connected !== false;
+  }
+
+  /** Biggest bet still at the table (on a spot, or in all), for squeezing and the Chemin de Fer draw. */
+  private biggest(spot?: BacSpot): string | null {
+    const on = (y: Seat) => (spot ? y.bets[spot] ?? 0 : y.staked);
     let best: Seat | null = null;
-    for (const y of this.seats) if ((y.bets[spot] ?? 0) > (best?.bets[spot] ?? 0)) best = y;
+    for (const y of this.seats) if (this.here(y.id) && on(y) > (best ? on(best) : 0)) best = y;
     return best?.id ?? null;
   }
 
@@ -352,47 +384,118 @@ export class BaccaratRound {
       return;
     }
     this.host.clearEvents();
-    for (let i = 0; i < 2; i++) { this.player.push(this.deck.pop()!); this.banker.push(this.deck.pop()!); }
-    if (this.rules.variant === 'squeeze') {
-      this.squeezer = { player: this.biggest('player'), banker: this.biggest('banker') };
-      this.open = { player: !this.squeezer.player, banker: !this.squeezer.banker };
-      if (!this.open.player || !this.open.banker) {
-        this.step = 'squeeze';
-        if (this.squeezer.player) this.host.event({ who: this.squeezer.player, kind: 'squeeze', note: 'player' });
-        if (this.squeezer.banker) this.host.event({ who: this.squeezer.banker, kind: 'squeeze', note: 'banker' });
-        this.host.timed(this.host.turnMs, () => { if (this.step === 'squeeze') { this.open = { player: true, banker: true }; this.afterDeal(); } });
-        const bots = [this.squeezer.player, this.squeezer.banker].filter(id => id && this.host.player(id)?.bot);
-        if (bots.length) this.host.bot(() => { for (const id of bots) if (this.step === 'squeeze') this.openHand(id!); });
-        return;
+    this.step = 'deal';
+    // The biggest bettor on each side squeezes that hand. Mini is for speed, so the table turns every card.
+    // At a Squeeze table players open every card: a side nobody backed goes to the biggest bettor of the coup.
+    const own = this.rules.variant === 'squeeze';
+    if (own || !this.rules.mini) {
+      const any = own ? this.biggest() : null;
+      this.squeezer = { player: this.biggest('player') ?? any, banker: this.biggest('banker') ?? any };
+      for (const side of ['player', 'banker'] as const) {
+        const who = this.squeezer[side];
+        if (who) this.host.event({ who, kind: 'squeeze', note: side });
       }
     }
-    this.open = { player: true, banker: true };
-    this.afterDeal();
+    this.dealNext(['player', 'banker', 'player', 'banker'], () =>
+      this.turnCards('player', 0, () => this.playerOpen()));
   }
 
-  /** Squeeze: the squeezer turns their hand face up for the table. */
-  openHand(id: string) {
-    if (this.step !== 'squeeze') throw new GameError('Nothing to open right now');
-    let ok = false;
-    if (this.squeezer.player === id && !this.open.player) { this.open.player = true; ok = true; }
-    if (this.squeezer.banker === id && !this.open.banker) { this.open.banker = true; ok = true; }
-    if (!ok) throw new GameError("You're not squeezing a hand");
-    this.host.event({ who: id, kind: 'reveal' });
-    this.host.say(`${this.host.player(id)!.name} turns the cards`);
-    if (this.open.player && this.open.banker) this.afterDeal();
+  private get pace() { return PACE[this.rules.mini ? 'mini' : 'normal']; }
+
+  /** Cards come off the shoe one at a time, face down, in this order. */
+  private dealNext(order: BacSide[], then: () => void) {
+    const [side, ...rest] = order;
+    if (!side) return then();
+    this.host.schedule(this.pace.deal, () => {
+      this.focus = null;
+      this[side].push(this.deck.pop()!);
+      if (rest.length) this.dealNext(rest, then);
+      else this.host.schedule(this.pace.deal, then);
+    });
   }
 
-  /** Naturals end it; otherwise the Player hand draws first, then the Banker by the tableau. */
-  private afterDeal() {
-    this.step = 'deal';
-    const p = points(this.player);
-    const b = points(this.banker);
-    if (p >= 8 || b >= 8) {
-      this.host.say(`Natural ${p >= 8 ? `${p} for Player` : ''}${p >= 8 && b >= 8 ? ' and ' : ''}${b >= 8 ? `${b} for Banker` : ''}`);
-      this.host.schedule(CARD_MS, () => this.settle());
+  /** Open a hand from card i on, one card at a time: squeezed by its player, or turned by the table after a hold. */
+  private turnCards(side: BacSide, i: number, then: () => void) {
+    if (i >= this[side].length) return then();
+    const by = this.here(this.squeezer[side]) ? this.squeezer[side] : null;
+    this.focus = { side, i, by, open: false, edge: 's', amt: 0 };
+    this.touched = false;
+    this.opened = () => {
+      this.step = 'deal';
+      this.up[side] = i + 1;
+      this.focus = { ...this.focus!, open: true, amt: 0 };
+      this.host.schedule(this.pace.open, () => this.turnCards(side, i + 1, then));
+    };
+    if (!by) {
+      this.step = 'deal';
+      this.host.schedule(this.pace.hold[i], () => this.opened());
       return;
     }
-    if (this.rules.variant === 'chemmy' && p === 5) {
+    this.step = 'squeeze';
+    if (this.host.player(by)!.bot) { this.botPeel(BOT_PEEL[i], PEEL_EDGES[randomInt(PEEL_EDGES.length)]); return; }
+    this.peelClock(this.rules.variant === 'squeeze' ? this.host.turnMs : Math.min(this.host.turnMs, PEEL_MS));
+  }
+
+  /** Time's up: the card turns itself. Someone who never touched it isn't there, so the table turns the rest of that hand too. */
+  private peelClock(ms: number) {
+    this.host.timed(ms, () => {
+      if (this.step !== 'squeeze' || !this.focus) return;
+      if (!this.touched) this.squeezer[this.focus.side] = null;
+      this.opened();
+    });
+  }
+
+  /** Someone lost their connection: don't hold the table up for long if they were squeezing. This only ever shortens the clock. */
+  away(id: string) {
+    if (this.step === 'squeeze' && this.focus?.by === id) this.peelClock(Math.min(this.host.timeLeft(), AWAY_MS));
+  }
+
+  /** What opening the card in the middle does next; only while step is 'squeeze' or the table holds it. */
+  private opened: () => void = () => {};
+  /** The squeezer has bent the card in the middle at least once. */
+  private touched = false;
+  private lastPeel = 0;
+
+  private botPeel(steps: [number, number][], edge: PeelEdge) {
+    const [now, ...rest] = steps;
+    if (!now) { this.openHand(this.focus!.by!); return; }
+    this.focus = { ...this.focus!, edge, amt: now[0] };
+    this.host.schedule(now[1], () => this.botPeel(rest, edge));
+  }
+
+  /** The squeezer turns the card in the middle face up. `at` names the card they meant, so a late or double tap never opens the next one. */
+  openHand(id: string, at?: { side: BacSide; i: number }) {
+    if (at && (at.side !== this.focus?.side || at.i !== this.focus.i || this.focus.open)) return;
+    if (this.step !== 'squeeze' || !this.focus) throw new GameError('Nothing to open right now');
+    if (this.focus.by !== id) throw new GameError("You're not squeezing a hand");
+    const { side, i } = this.focus;
+    if (i > 0) {
+      this.host.event({ who: id, kind: 'reveal', note: i === 2 ? `${side} third` : side });
+      this.host.say(`${this.host.player(id)!.name} turns the ${side === 'player' ? 'Player' : 'Banker'} ${i === 2 ? 'third card' : 'cards'}`);
+    }
+    this.opened();
+  }
+
+  /** How far the squeezer has bent the card, for everyone watching. Anything off (not theirs, too fast, not a number) is dropped. */
+  peel(id: string, edge: unknown, amt: unknown): PeelMsg | null {
+    const f = this.focus;
+    if (this.step !== 'squeeze' || !f || f.by !== id) return null;
+    if (!PEEL_EDGES.includes(edge as PeelEdge) || typeof amt !== 'number' || !Number.isFinite(amt)) return null;
+    const now = Date.now();
+    if (now - this.lastPeel < PEEL_GAP_MS) return null;
+    this.lastPeel = now;
+    this.touched = true;
+    f.edge = edge as PeelEdge;
+    f.amt = Math.round(Math.max(0, Math.min(1, amt)) * 100) / 100;
+    return { side: f.side, i: f.i, edge: f.edge, amt: f.amt };
+  }
+
+  /**
+   * The Player hand is open. Chemin de Fer: on a 5 the biggest Player bettor calls draw or stand now, before
+   * any Banker card shows. They are always asked, so being asked says nothing about the Banker hand.
+   */
+  private playerOpen() {
+    if (this.rules.variant === 'chemmy' && points(this.player) === 5) {
       this.decider = this.biggest('player');
       if (this.decider) {
         this.step = 'draw';
@@ -401,7 +504,25 @@ export class BaccaratRound {
         return;
       }
     }
-    this.host.schedule(CARD_MS, () => this.playerThird(playerDraws(this.player)));
+    this.openBanker(playerDraws(this.player));
+  }
+
+  private openBanker(draw: boolean) {
+    this.step = 'deal';
+    this.turnCards('banker', 0, () => this.afterDeal(draw));
+  }
+
+  /** Naturals end it (whatever the Player called); otherwise the Player hand draws first, then the Banker by the tableau. */
+  private afterDeal(draw: boolean) {
+    this.step = 'deal';
+    const p = points(this.player);
+    const b = points(this.banker);
+    if (p >= 8 || b >= 8) {
+      this.host.say(`Natural ${p >= 8 ? `${p} for Player` : ''}${p >= 8 && b >= 8 ? ' and ' : ''}${b >= 8 ? `${b} for Banker` : ''}`);
+      this.finishCoup();
+      return;
+    }
+    this.playerThird(draw);
   }
 
   /** Chemin de Fer: the biggest Player bettor draws or stands on 5. */
@@ -410,20 +531,23 @@ export class BaccaratRound {
     this.host.event({ who: id, kind: draw ? 'draw' : 'stand', note: 'on 5' });
     this.host.say(`${this.host.player(id)!.name} ${draw ? 'draws' : 'stands'} on 5`);
     this.decider = null;
-    this.step = 'deal';
-    this.playerThird(draw);
+    this.openBanker(draw);
   }
 
   private playerThird(draw: boolean) {
-    let third: Card | null = null;
-    if (draw) { third = this.deck.pop()!; this.player.push(third); }
-    this.host.schedule(CARD_MS, () => {
-      if (bankerDraws(this.banker, third)) {
-        this.banker.push(this.deck.pop()!);
-        this.host.event({ who: this.bankerId, kind: 'draw', note: 'banker' });
-        this.host.schedule(CARD_MS, () => this.settle());
-      } else this.settle();
-    });
+    if (!draw) { this.bankerThird(null); return; }
+    this.dealNext(['player'], () => this.turnCards('player', 2, () => this.bankerThird(this.player[2])));
+  }
+
+  private bankerThird(third: Card | null) {
+    if (!bankerDraws(this.banker, third)) { this.finishCoup(); return; }
+    this.host.event({ who: this.bankerId, kind: 'draw', note: 'banker' });
+    this.dealNext(['banker'], () => this.turnCards('banker', 2, () => this.finishCoup()));
+  }
+
+  /** A short beat on the finished hands, then the result lands. */
+  private finishCoup() {
+    this.host.schedule(this.pace.result, () => this.settle());
   }
 
   /** Losing stakes go to the house first, then winners are paid from it in seat order until it runs dry. */
@@ -488,18 +612,17 @@ export class BaccaratRound {
   leave(id: string) {
     const y = this.seats.find(z => z.id === id);
     if (y && this.step === 'bet' && !y.placed) this.lockIn(id);
-    if (this.step === 'squeeze' && (this.squeezer.player === id || this.squeezer.banker === id)) {
-      if (this.squeezer.player === id) this.open.player = true;
-      if (this.squeezer.banker === id) this.open.banker = true;
-      if (this.open.player && this.open.banker) this.afterDeal();
-    }
+    // The table turns whatever this player had left to squeeze.
+    const mine = this.step === 'squeeze' && this.focus?.by === id;
+    for (const side of ['player', 'banker'] as const) if (this.squeezer[side] === id) this.squeezer[side] = null;
+    if (mine) this.opened();
     if (this.step === 'draw' && this.decider === id) this.decide(id, true);
   }
 
   view(forId: string): BacView {
-    const shown = (hand: Card[], open: boolean) => hand.map(c => (open ? c : null));
-    const pOpen = this.step !== 'bet' && this.open.player;
-    const bOpen = this.step !== 'bet' && this.open.banker;
+    const shown = (side: BacSide) => this[side].map((c, i) => (i < this.up[side] ? c : null));
+    const total = (side: BacSide) => (this.up[side] ? points(this[side].slice(0, this.up[side])) : null);
+    const f = this.focus;
     const seats: BacSeatView[] = this.seats.map(y => ({ id: y.id, bets: y.bets, placed: y.placed, results: y.results, net: y.net }));
     const done = this.step === 'done';
     const p = points(this.player);
@@ -510,19 +633,17 @@ export class BaccaratRound {
       bankerId: this.bankerId,
       rules: this.rules,
       step: this.step,
-      player: shown(this.player, pOpen),
-      banker: shown(this.banker, bOpen),
-      playerTotal: pOpen && this.player.length ? p : null,
-      bankerTotal: bOpen && this.banker.length ? b : null,
+      player: shown('player'),
+      banker: shown('banker'),
+      playerTotal: total('player'),
+      bankerTotal: total('banker'),
       winner: done && this.player.length ? (p > b ? 'player' : b > p ? 'banker' : 'tie') : null,
       natural: done && this.player.length === 2 && this.banker.length === 2 && (p >= 8 || b >= 8),
       seats,
-      squeeze: { player: this.squeezer.player, banker: this.squeezer.banker, playerOpen: this.open.player, bankerOpen: this.open.banker },
+      squeeze: { ...this.squeezer },
+      focus: f,
       decider: this.decider,
-      myCards: {
-        player: this.step === 'squeeze' && this.squeezer.player === forId && !this.open.player ? this.player : [],
-        banker: this.step === 'squeeze' && this.squeezer.banker === forId && !this.open.banker ? this.banker : [],
-      },
+      myCard: f && this.step === 'squeeze' && f.by === forId ? this[f.side][f.i] : null,
       road: this.road,
       bankNet: this.bankNet,
       coupNo: this.coupNo,

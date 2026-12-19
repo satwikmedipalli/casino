@@ -1,12 +1,12 @@
 // Web overlays (W6): Big win, End of the night, Settings modal, host menu. WinToast, SittingOutNote and SecretBanner are shared with the phone.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { fmt, GAMES, isHouseGame } from '../../../shared/types';
+import { fmt, GAMES, HOUSE_NAME, isHouseGame } from '../../../shared/types';
 import type { ClientMsg, GameId, TableView } from '../../../shared/types';
 import type { Poker } from '../../net';
 import type { TableCore } from '../../common/useTableCore';
 import { isNightOver, lastResultOf } from '../../common/nightApi';
-import { duration, shareNight, endNight, canEndNight } from '../../common/night';
+import { HOUSE_NOTE, duration, houseShare, shareNight, endNight, canEndNight } from '../../common/night';
 import { okCents, toCents } from '../../common/money';
 import { AvatarTile } from '../../ui/Avatar';
 import { Button, IconButton } from '../../ui/Button';
@@ -136,6 +136,7 @@ function WebBigWin({ s, send }: { s: TableView; send: (m: ClientMsg) => void }) 
           <div className="wbw-now">You now have <b>{fmt(me?.chips ?? 0)}</b>{best ? ' · best hand tonight' : ''}</div>
           <div className="wbw-actions">
             <Button block color="blue" onClick={() => setDismissed(lr.handNo)}>Next hand</Button>
+            {s.canShow && <Button block color="panel" onClick={() => send({ t: 'show_cards' })}>Show cards</Button>}
             {canEnd && <Button block color="panel" onClick={() => endNight(send)}>End the night</Button>}
           </div>
         </Panel>
@@ -176,17 +177,25 @@ function WebEndNight({ s, send, toast }: { s: TableView; send: (m: ClientMsg) =>
               <li key={r.id} className={`night-row ${i === 0 ? 'night-row--first' : ''}`}>
                 <span className="night-rank">{i + 1}</span>
                 <AvatarTile name={r.name} seat={seatOf(r.id)} size={av} />
-                <span className="night-name">{r.id === s.you ? 'You' : r.name}</span>
+                <span className="night-name">{r.id === s.you ? 'You' : r.name}{r.vsHouse !== 0 && <small>{houseShare(r)}</small>}</span>
                 <span className={`px-num ${n.cls}`}>{n.text}</span>
               </li>
             );
           })}
+          {sm.house && (
+            <li className="night-row night-row--house">
+              <span className="night-rank" />
+              <AvatarTile name={HOUSE_NAME} seat={0} size={av} />
+              <span className="night-name">{HOUSE_NAME}<small>{HOUSE_NOTE}</small></span>
+              <span className={`px-num ${fmtNet(sm.house.net).cls}`}>{fmtNet(sm.house.net).text}</span>
+            </li>
+          )}
         </ol>
         <div className="wen-side">
           <Panel className="night-panel wen-settle">
-            <span className="px-label">Settle up</span>
+            <span className="px-label">{sm.house ? 'Settle up between players' : 'Settle up'}</span>
             <div className="wen-settle-list">
-              {sm.transfers.length === 0 && <span className="night-wait">All even</span>}
+              {sm.transfers.length === 0 && <span className="night-wait">{sm.house ? 'Nobody owes anybody' : 'All even'}</span>}
               {sm.transfers.map((t, i) => (
                 <div key={i} className="night-pay">
                   <span>{t.fromName} → {t.toName}</span>
@@ -197,7 +206,7 @@ function WebEndNight({ s, send, toast }: { s: TableView; send: (m: ClientMsg) =>
           </Panel>
           <div className="night-awards">
             {award('Best hand', aw.best, aw.best?.handName ?? '')}
-            {award('Hot dice', aw.hotDice, `${aw.hotDice?.rolls ?? 0} rolls`)}
+            {award('Hot dice', aw.hotDice, `${aw.hotDice?.rolls ?? 0} ${aw.hotDice?.rolls === 1 ? 'roll' : 'rolls'}`)}
             {award('Most hands', aw.mostHands, `${aw.mostHands?.hands ?? 0} ${aw.mostHands?.hands === 1 ? 'hand' : 'hands'}`)}
           </div>
         </div>

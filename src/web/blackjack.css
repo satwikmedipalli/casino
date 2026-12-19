@@ -1,7 +1,7 @@
 /* Web Blackjack: felt (bank on top, player boxes across), rail (players, feed, last round), dock (actions).
    Sizes come from web/type.css tokens; nothing under 14px. Cards are sized in JS from their own box. */
 .bjw-muted { color: var(--muted); }
-.bjw-yellow { color: var(--yellow); }
+.bjw-yellow { color: var(--text); } /* blackjack!, You're up */
 .bjw-center { text-align: center; align-self: center; justify-self: center; grid-column: 1 / -1; }
 .bjw-grow { flex: 1 1 0; min-width: 0; }
 .bjw-tag {
@@ -23,7 +23,6 @@
 }
 .bjw-bank-who { position: relative; display: flex; align-items: center; gap: var(--gap); min-width: 0; }
 .bjw-bank-who .px-label { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bjw-bank--me .bjw-bank-who .px-label { color: var(--yellow); }
 .bjw-bank-row {
   min-height: 0; width: 100%;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); align-items: center; gap: var(--gap);
@@ -62,18 +61,31 @@
   background: rgba(0, 0, 0, .16);
   box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .16);
 }
-.bjw-box--you { box-shadow: var(--ring), 0 0 0 5px var(--yellow); background: rgba(0, 0, 0, .24); }
-.bjw-box--active { background: rgba(255, 210, 63, .12); box-shadow: inset 0 0 0 3px var(--yellow); }
-.bjw-box--you.bjw-box--active { box-shadow: var(--ring), 0 0 0 5px var(--yellow), inset 0 0 0 3px var(--yellow); }
+.bjw-box--you { background: rgba(255, 255, 255, .07); }
+.bjw-box { transition: transform .2s, opacity .2s, background .2s; }
+.bjw-box--active { background: var(--lit-soft); box-shadow: var(--lift); transform: translateY(var(--lift-by)); }
+.bjw-boxes:has(.bjw-box--active) .bjw-box:not(.bjw-box--active, :has(.talk-feed-bubble)) { opacity: var(--dim); }
 .bjw-box-head { position: relative; display: flex; align-items: center; gap: calc(var(--gap) * 0.7); min-width: 0; }
 /* Names up to 12 characters show in full (wrap to a second line in narrow boxes); the status tag sits in the foot. */
 .bjw-box-name { flex: 1; min-width: 0; color: var(--text); line-height: 1.2; overflow-wrap: anywhere; word-break: break-all; }
-.bjw-box--you .bjw-box-name { color: var(--yellow); }
 .bjw-box-head .talk-feed-bubble { position: absolute; left: 0; top: 100%; z-index: 7; margin: 6px 0 0; max-width: 100%; }
 .bjw-box-hands { min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: min(20px, var(--gap) * 1.2); overflow: hidden; }
+/* The card you peel lies apart from the hand: under it, or just outside a short box. */
+.bjw-box--peel { z-index: 8; }
+.bjw-box--peel .bjw-box-hands { position: relative; overflow: visible; }
+/* The bet line steps aside for the moment you are peeling. */
+.bjw-box--peel .bjw-box-foot { display: none; }
+.bjw-box--in .bjw-box-hands { align-items: flex-start; }
+.bjw-box--in .bjw-box-hands--col { align-items: center; justify-content: flex-start; }
+.bjc.bjw-peel { position: absolute; left: 50%; translate: -50% 0; }
+.bjw-peel--in { bottom: 0; }
+.bjw-peel--down { top: calc(100% + 34px); }
+.bjw-peel--up { bottom: calc(100% + 48px); }
+.bjc.bjw-bank-peel { position: absolute; left: 4%; top: 2px; }
 .bjw-box-hands--col { flex-direction: column; gap: 12px; }
 .bjw-hand { position: relative; display: flex; flex-direction: column; align-items: center; padding: 3px 3px calc(var(--fs-num) * 0.55); border-radius: var(--radius); }
-.bjw-hand.on { box-shadow: 0 0 0 3px var(--yellow); }
+.bjw-hand.on { background: var(--lit-soft); }
+.bjw-box-hands:has(.bjw-hand.on) .bjw-hand:not(.on) { opacity: var(--dim); }
 .bjw-cards { display: flex; align-items: center; padding: 0 4px; }
 /* Total (and result) sit over the bottom edge of the cards. */
 .bjw-hand-tags {
@@ -86,7 +98,7 @@
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   border-radius: 50%; border: 3px dashed rgba(255, 255, 255, .22); color: var(--muted); font-size: var(--fs-body);
 }
-.bjw-spot.on { border-style: solid; border-color: rgba(255, 210, 63, .55); color: var(--text); }
+.bjw-spot.on { border-style: solid; border-color: rgba(255, 255, 255, .5); color: var(--text); }
 .bjw-box-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px calc(var(--gap) * 0.8); min-width: 0; font-size: var(--fs-body); line-height: 1.1; }
 .bjw-box-foot b { font-weight: normal; font-size: var(--fs-num); }
 .bjw-side-dots { display: inline-flex; gap: 3px; }
@@ -98,7 +110,7 @@
   font-family: var(--font-pixel); font-size: var(--fs-label); line-height: 1.2;
   padding: 2px 6px; border-radius: 3px; background: var(--inset); color: var(--muted); white-space: nowrap;
 }
-.bjw-status--playing, .bjw-status--blackjack { background: var(--yellow); color: var(--ink); }
+.bjw-status--playing, .bjw-status--blackjack { background: var(--pick); color: var(--ink); }
 .bjw-status--next { background: var(--blue); color: var(--text); }
 .bjw-status--bust { background: var(--red); color: var(--text); }
 .bjw-status--stood { color: var(--text); }
@@ -113,12 +125,12 @@
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: calc(var(--gap) * 0.7);
   padding: 3px 6px; border-radius: var(--radius); font-size: var(--fs-body); line-height: 1.1;
 }
-.bjw-players li.you { background: rgba(255, 210, 63, .1); }
-.bjw-players li.acting { box-shadow: inset 0 0 0 3px var(--yellow); }
+.bjw-players li.you { background: rgba(255, 255, 255, .06); }
+.bjw-players li.acting { background: var(--lit); box-shadow: var(--lift); transform: translateY(var(--lift-by)); }
+.bjw-players:has(li.acting) li:not(.acting) { opacity: var(--dim); }
 .bjw-pl-who { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .bjw-pl-who > .px-num { line-height: 1; }
 .bjw-pl-name { max-width: 100%; font-family: var(--font-pixel); font-size: var(--fs-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bjw-players li.you .bjw-pl-name { color: var(--yellow); }
 .bjw-pl-bet { color: var(--yellow); }
 .bjw-pl-st { font-family: var(--font-pixel); font-size: var(--fs-label); color: var(--muted); white-space: nowrap; }
 .bjw-pl-chips { font-weight: normal; text-align: right; }
@@ -144,8 +156,8 @@
   border: 0; border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: var(--ring); cursor: pointer;
 }
 .bjw-chip .px-num { font-size: var(--fs-body); }
-.bjw-chip.on { box-shadow: var(--ring), 0 0 0 5px var(--yellow); }
-.bjw-chip:focus-visible, .bjw-side-btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 6px; }
+.bjw-chip.on { background: var(--pick); color: var(--ink); }
+.bjw-chip:focus-visible, .bjw-side-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 6px; }
 .bjw-sides > .px-label { flex-shrink: 0; color: var(--muted); }
 .bjw-side-btn {
   flex: 1 1 0; min-width: 0; min-height: var(--touch);
@@ -154,9 +166,14 @@
 }
 .bjw-side-btn .bjw-side-name { font-family: var(--font-pixel); font-size: var(--fs-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bjw-side-btn .px-num { font-size: var(--fs-body); }
-.bjw-side-btn.on { background: var(--yellow); color: var(--ink); }
+.bjw-side-btn.on { background: var(--pick); color: var(--ink); }
 
 /* 900-1279: narrower dock, side bets label goes */
 @media (max-width: 1279.98px) {
   .bjw-sides > .px-label { display: none; }
+}
+
+/* Two rows of players on a short laptop screen: the bank needs the height more than the printed rules do. */
+@media (max-height: 800px) {
+  .bjw-felt--rows2 .bjw-felt-print { display: none; }
 }

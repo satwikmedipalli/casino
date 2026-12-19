@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { BAC_SIDE_GROUPS, BAC_VARIANTS, BJ_SIDES, BJ_VARIANTS } from '../../../shared/types';
 import type { BacSideGroup, BJSide, ClientMsg, TableView } from '../../../shared/types';
-import { useBaccaratSetup, useBlackjackSetup, useCrapsSetup, type House } from '../../common/lobby';
+import { useBaccaratSetup, useBlackjackSetup, useCrapsSetup, bankOptions, type Bank, type House } from '../../common/lobby';
 import { Button } from '../../ui/Button';
 import { Segmented, Switch } from '../../ui/Switch';
 import { Block, LobbyModal, OptionList, WebMoneyField } from './lobbyKit';
@@ -15,8 +15,8 @@ export interface WebSetupProps {
   myChips: number;
   back: () => void;
   error?: string | null;
-  botHouse: boolean;
-  setBotHouse: (v: boolean) => void;
+  bank: Bank;
+  setBank: (v: Bank) => void;
 }
 
 export function WebSetup(p: WebSetupProps) {
@@ -25,21 +25,17 @@ export function WebSetup(p: WebSetupProps) {
   return <CrapsSetup {...p} />;
 }
 
-/** Limits + (practice only) who is the house: the last column of every setup. */
+/** Who the dealer is + the limits: the last column of every setup. */
 function LimitsBlock({ p, min, max, setMin, setMax, note }: {
   p: WebSetupProps; min: string; max: string; setMin: (v: string) => void; setMax: (v: string) => void; note?: string;
 }) {
   return (
-    <Block title="Table limits">
+    <Block title="Dealer and limits">
+      <Segmented label="Dealer" value={p.bank} onChange={p.setBank} options={bankOptions(p.s.practice)} />
       <div className="wl-pair">
         <WebMoneyField label="Min bet" value={min} onChange={setMin} />
         <WebMoneyField label="Max bet" value={max} onChange={setMax} />
       </div>
-      {p.s.practice && <>
-        <span className="px-label">{p.game === 'blackjack' ? 'Bank' : 'House'}</span>
-        <Segmented label="House" value={p.botHouse ? 'bot' : 'you'} onChange={v => p.setBotHouse(v === 'bot')}
-          options={[{ value: 'you', label: 'You' }, { value: 'bot', label: 'A bot' }]} />
-      </>}
       {note && <p className="wl-note">{note}</p>}
     </Block>
   );
@@ -60,7 +56,7 @@ function Frame({ p, title, intro, problem, deal, children, cols }: {
 }
 
 function BlackjackSetup(p: WebSetupProps) {
-  const x = useBlackjackSetup(p.s, p.send, p.myChips, p.botHouse);
+  const x = useBlackjackSetup(p.s, p.send, p.myChips, p.bank);
   const { rules, set } = x;
   const yesNo = [{ value: 'y', label: 'Yes' }, { value: 'n', label: 'No' }];
   return (
@@ -96,7 +92,7 @@ function BlackjackSetup(p: WebSetupProps) {
 }
 
 function BaccaratSetup(p: WebSetupProps) {
-  const x = useBaccaratSetup(p.s, p.send, p.myChips, p.botHouse);
+  const x = useBaccaratSetup(p.s, p.send, p.myChips, p.bank);
   const { rules, setRules } = x;
   return (
     <Frame p={p} title="Baccarat" intro={x.intro} problem={x.problem} deal={x.deal} cols={3}>
@@ -122,7 +118,7 @@ function BaccaratSetup(p: WebSetupProps) {
 }
 
 function CrapsSetup(p: WebSetupProps) {
-  const x = useCrapsSetup(p.s, p.send, p.myChips, p.botHouse);
+  const x = useCrapsSetup(p.s, p.send, p.myChips, p.bank);
   return (
     <Frame p={p} title="Craps" intro={x.intro} problem={x.problem} deal={x.deal} cols={2}>
       <Block title="How the table runs">

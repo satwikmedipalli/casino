@@ -28,14 +28,13 @@
 .bjp-muted { color: var(--muted); }
 .bjp-nowrap { white-space: nowrap; }
 .bjp-center { text-align: center; margin: 8px 0; }
-.bjp-yellow { color: var(--yellow); }
+.bjp-yellow { color: var(--text); } /* blackjack!, You're up */
 .bjp-row { display: flex; gap: 10px; }
 .bjp-grow { flex: 1; }
 
 /* ---------- bank ---------- */
 .bjp-table { position: relative; display: flex; flex-direction: column; gap: 12px; }
 .px-inset.bjp-bank { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; }
-.px-inset.bjp-bank--me { box-shadow: var(--ring), 0 0 0 6px var(--yellow); }
 .bjp-bank-who { position: relative; display: flex; align-items: center; gap: 10px; min-height: 24px; }
 .bjp-bank-name { font-size: 14px; color: var(--text); }
 .bjp-tag {
@@ -75,7 +74,8 @@
 }
 .bjp-friends--scroll > * { scroll-snap-align: start; }
 .px-panel.bjp-friend { display: flex; flex-direction: column; gap: 4px; padding: 8px; min-width: 0; }
-.px-panel.bjp-friend--active { box-shadow: var(--ring), 0 0 0 6px var(--yellow), var(--bevel); }
+.px-panel.bjp-friend--active { background: var(--lit); box-shadow: var(--lift); transform: translateY(var(--lift-by)); }
+.bjp-friends:has(.bjp-friend--active) .bjp-friend:not(.bjp-friend--active) { opacity: var(--dim); }
 /* Avatar, then the name on its own line(s): names up to 12 characters show in full, wrapping to two lines. */
 .bjp-friend-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .bjp-friend-name {
@@ -88,7 +88,10 @@
 }
 .bjp-friend-cards { display: flex; flex-wrap: wrap; gap: 4px; min-height: 28px; }
 .bjp-mini-hand { display: inline-flex; gap: 2px; }
-.bjp-mini-hand.on { outline: 2px solid var(--yellow); outline-offset: 2px; border-radius: 3px; }
+.bjp-mini-turn { animation: bjp-mini-turn .9s ease-in-out; }
+@keyframes bjp-mini-turn { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .bjp-mini-turn { animation: none; } }
+.bjp-friend-cards:has(.bjp-mini-hand.on) .bjp-mini-hand:not(.on) { opacity: var(--dim); }
 .bjp-friend-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-height: 20px; }
 .bjp-friend-total { font-size: 22px; line-height: 1; }
 .bjp-friend-money { font-size: 20px; line-height: 1; color: var(--muted); }
@@ -100,21 +103,21 @@
   background: var(--inset);
   color: var(--muted);
 }
-.bjp-status--playing { background: var(--yellow); color: var(--ink); }
+.bjp-status--playing { background: var(--pick); color: var(--ink); }
 .bjp-status--next { background: var(--blue); color: var(--text); }
 .bjp-status--bust { background: var(--red); color: var(--text); }
-.bjp-status--blackjack { background: var(--yellow); color: var(--ink); }
+.bjp-status--blackjack { background: var(--pick); color: var(--ink); }
 .bjp-status--stood { color: var(--text); }
 
 /* ---------- your spot ---------- */
 .bjp-mine { display: flex; flex-direction: column; gap: 10px; }
 .bjp-play-row .px-btn { padding-left: 4px; padding-right: 4px; min-width: 0; }
 .px-panel.bjp-you { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 14px; }
-.px-panel.bjp-you--turn { box-shadow: var(--ring), 0 0 0 6px var(--yellow), var(--bevel); }
+.px-panel.bjp-you--turn { background: var(--lit); box-shadow: var(--lift); transform: translateY(var(--lift-by)); }
 .bjp-you-head { display: flex; align-items: center; justify-content: space-between; }
-.bjp-you--turn .bjp-you-head .px-label { color: var(--yellow); }
-.bjp-countdown { color: var(--yellow); }
-.bjp-you-hand { display: flex; align-items: center; gap: 10px; }
+.bjp-you--turn .bjp-you-head .px-label { color: var(--text); }
+.bjp-countdown { color: var(--text); }
+.bjp-you-hand { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .bjp-you-cards { display: flex; align-items: center; padding: 4px 6px; }
 .bjp-you-money { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; font-size: 22px; }
 .bjp-result { font-family: var(--font-pixel); font-size: 14px; color: var(--muted); }
@@ -147,8 +150,8 @@
   white-space: nowrap;
 }
 .bjp-tab .px-num { font-size: 18px; }
-.bjp-tab.on { background: var(--yellow); color: var(--ink); }
-.bjp-tab:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+.bjp-tab.on { background: var(--pick); color: var(--ink); }
+.bjp-tab:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 
 /* ---------- actions ---------- */
 .bjp-actions { display: flex; flex-direction: column; gap: 10px; }
@@ -167,7 +170,9 @@
   cursor: pointer;
 }
 .bjp-link:disabled { color: var(--muted); opacity: 1; text-decoration: line-through; cursor: default; }
-.bjp-link:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.bjp-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.bjp-peel-row { display: flex; justify-content: center; padding: 4px 0; }
+.bjp-peel-note { margin: 0; font-size: 20px; line-height: 1.1; }
 .bjp-chip-row { display: flex; justify-content: center; gap: 10px; }
 .bjp-chip-btn {
   display: flex;
@@ -187,8 +192,8 @@
   cursor: pointer;
 }
 .bjp-chip-btn .px-num { font-size: 18px; }
-.bjp-chip-btn.on { box-shadow: var(--ring), 0 0 0 6px var(--yellow); }
-.bjp-chip-btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 6px; }
+.bjp-chip-btn.on { background: var(--pick); color: var(--ink); }
+.bjp-chip-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 6px; }
 .bjp-side-pick { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .bjp-side-pick .px-seg { flex-shrink: 0; }
 .bjp-side-name { display: flex; flex-direction: column; flex: 1 1 160px; min-width: 0; }

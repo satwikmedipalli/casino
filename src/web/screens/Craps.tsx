@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { CRAPS_HELP, CRAPS_POINTS, crapsName, fmt } from '../../../shared/types';
 import type { CrapsKey, CrapsView } from '../../../shared/types';
 import {
-  HARD_WAYS, LAY_PAY, ODDS_PAY, ONE_ROLL, PLACE_PAY, feedLine, useCrapsTable, useDiceFaces, type Who,
+  HARD_WAYS, LAY_PAY, ODDS_PAY, ONE_ROLL, PLACE_PAY, feedLine, houseLabel, useCrapsTable, useDiceFaces, type Who,
 } from '../../common/craps';
 import { FeedBubble, TableTalk } from '../../TableTalk';
 import { AvatarTile } from '../../ui/Avatar';
@@ -24,16 +24,15 @@ const face = (n: number) => `die-${Math.min(6, Math.max(1, n))}` as IconName;
 
 /** Two pixel dice; the felt scales them with CSS (the svg keeps its viewBox). */
 function Dice({ c }: { c: CrapsView }) {
-  const { faces: [a, b], rolling, idle, reduced } = useDiceFaces(c);
-  const anim = reduced || idle ? '' : rolling ? 'px-tumble' : 'px-pop';
-  const label = rolling ? 'Rolling' : idle ? undefined : `${a} and ${b}`;
-  // Reduced motion: no tumbling faces, the dice just dim until they land.
-  const dim = idle || (rolling && reduced);
+  const { faces: [a, b], down, rolling, idle, reduced } = useDiceFaces(c);
+  const label = rolling ? (down[0] ? `${a}, one still rolling` : 'Rolling') : idle ? undefined : `${a} and ${b}`;
+  // Each die tumbles until it lands, then pops once. Reduced motion: it just stays dim until it lands.
+  const cls = (i: 0 | 1) => (idle ? '' : reduced ? (down[i] ? '' : 'wcx-die-wait') : down[i] ? 'px-pop' : 'px-tumble');
   return (
-    <div className={`wcx-dice ${dim ? 'idle' : ''}`} key={rolling ? 'r' : c.rollNo} role={label ? 'img' : undefined}
+    <div className={`wcx-dice ${idle ? 'idle' : ''}`} role={label ? 'img' : undefined}
       aria-label={label} aria-hidden={label ? undefined : true}>
-      <span className={anim}><Icon name={face(a)} scale={4} /></span>
-      <span className={`${anim} wcx-die-2`}><Icon name={face(b)} scale={4} /></span>
+      <span key={`a${c.rollNo}${down[0]}`} className={cls(0)}><Icon name={face(a)} scale={4} /></span>
+      <span key={`b${c.rollNo}${down[1]}`} className={`${cls(1)} wcx-die-2`}><Icon name={face(b)} scale={4} /></span>
     </div>
   );
 }
@@ -180,9 +179,9 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
         </div>
         <div className="wcx-row wcx-row--line">
           {spot('pass', 'Pass line', '1:1', 'pass')}
-          {spot('passodds', 'Pass odds', point !== null ? ODDS_PAY[point] : 'after the point', 'odds')}
+          {spot('passodds', 'Pass odds', point !== null ? ODDS_PAY[point] : 'after point', 'odds')}
           {spot('dontpass', "Don't pass", 'bar 12', 'dont')}
-          {spot('dontodds', 'Lay odds', point !== null ? LAY_PAY[point] : 'after the point', 'odds')}
+          {spot('dontodds', 'Lay odds', point !== null ? LAY_PAY[point] : 'after point', 'odds')}
         </div>
       </div>
 
@@ -227,7 +226,7 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
       {t.canStop && <Button color="red" className="wcx-dock-btn" onClick={t.stop}>Stop craps</Button>}
       {t.canRoll
         ? <Button color="yellow" className="wcx-dock-btn wcx-roll" onClick={t.roll}>Roll</Button>
-        : <div className="w-dock-status">{t.done ? t.statusLine
+        : !t.canStop && <div className="w-dock-status">{t.done ? t.statusLine
           : !y ? (t.amHouse ? 'Everyone bets against your chips' : 'Watching this round')
           : c.step === 'rolling' ? `${t.shooterName} ${t.amShooter ? 'are' : 'is'} rolling…`
           : `Place your bets · ${t.shooterName} rolls`}</div>}
@@ -243,7 +242,7 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
 
   return (
     <WebShell game="craps" title="Craps"
-      sub={<>{t.amHouse ? "You're the house" : `${who.full(c.bankerId)} is the house`} · <span className="px-num">{fmt(c.min)}–{fmt(c.max)}</span></>}
+      sub={<>{houseLabel(c, s.you, who)} · <span className="px-num">{fmt(c.min)}–{fmt(c.max)}</span></>}
       banner={banner}
       tools={<>
         <Button size="sm" color="panel" aria-expanded={help} aria-label="How the bets work" onClick={() => setHelp(h => !h)}>Rules</Button>

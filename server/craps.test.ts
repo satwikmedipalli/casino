@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './table';
+import { landDice } from './testDice';
 import type { CrapsRound } from './craps';
 
 /** A table with a human house and two players; A shoots first. */
@@ -32,7 +33,7 @@ test('craps: the betting window is 30s and the dice roll by themselves at the en
   room.runTimer(); // the deadline: the shooter never tapped Roll
   assert.equal(c.step, 'rolling', 'dice rolled at the deadline');
   assert.throws(() => room.crapsBet(b.id, 'pass', 10), /dice/, 'no bets once the dice are rolling');
-  room.runTimer(); // they land
+  landDice(room); // they land
   assert.deepEqual(c.dice, [5, 6]);
   assert.equal(a.chips, 1000 + 10, 'pass wins on 11');
   assert.equal(b.chips, 1000 + 20, 'field wins on 11');
@@ -59,7 +60,7 @@ test('craps: take-down rules are unchanged', () => {
   room.crapsBet(b.id, 'field', 10);
   room.crapsRemove(b.id, 'field');
   assert.equal(b.chips, 990, 'one-roll bet comes back before the roll');
-  room.crapsRoll(a.id); room.runTimer();
+  room.crapsRoll(a.id); landDice(room);
   assert.equal(c.point, 4);
   assert.throws(() => room.crapsRemove(a.id, 'pass'), /stay up/, 'pass is a contract once there is a point');
   room.crapsBet(b.id, 'dontodds', 20);
@@ -67,7 +68,7 @@ test('craps: take-down rules are unchanged', () => {
   assert.equal(b.chips, 1000, "taking down don't pass takes its odds with it");
   room.crapsBet(a.id, 'come', 10);
   c.rig = [[3, 3]];
-  room.crapsRoll(a.id); room.runTimer();
+  room.crapsRoll(a.id); landDice(room);
   assert.equal(c.seats.find(y => y.id === a.id)!.bets.come6, 10, 'come bet moved to 6');
   assert.throws(() => room.crapsRemove(a.id, 'come6'), /stay up/);
   assert.throws(() => room.crapsRemove(a.id, 'field'), /don't have/);
@@ -82,7 +83,7 @@ test('craps: the feed lists bets and take-downs since the last roll, then the ro
   room.crapsRemove(b.id, 'field');
   room.crapsRoll(a.id);
   assert.deepEqual(room.events.map(e => e.kind), ['bet', 'bet', 'takedown'], 'the roll is not fed while the dice tumble');
-  room.runTimer();
+  landDice(room);
   assert.deepEqual(room.events.map(e => [e.who, e.kind, e.amount, e.note]), [
     [a.id, 'bet', 10, 'Pass line'],
     [b.id, 'bet', 20, 'Field'],
@@ -92,7 +93,7 @@ test('craps: the feed lists bets and take-downs since the last roll, then the ro
   assert.equal(room.events.length, 4, 'the roll stays in the feed after the dice land');
   room.crapsBet(b.id, 'place6', 12);
   assert.deepEqual(room.events.map(e => e.kind), ['bet'], 'the first bet after a roll starts a new feed');
-  room.runTimer(); room.runTimer(); // auto-roll at the deadline, then the dice land: fed too
+  room.runTimer(); landDice(room); // auto-roll at the deadline, then the dice land: fed too
   assert.deepEqual(room.events.map(e => e.kind), ['bet', 'roll']);
   assert.equal(room.events[1].who, a.id, 'the auto-roll is the shooter\'s');
   room.dispose();
@@ -105,13 +106,13 @@ test('craps: the shooter streak is recorded at the seven-out and lastResult nets
   c.rig = [[3, 3], [2, 3], [4, 5], [5, 3], [3, 4]];
   room.crapsBet(a.id, 'pass', 10);
   room.crapsBet(b.id, 'dontpass', 20);
-  room.crapsRoll(a.id); room.runTimer();
+  room.crapsRoll(a.id); landDice(room);
   room.crapsBet(a.id, 'passodds', 50);
   room.crapsBet(b.id, 'place8', 12);
   room.crapsBet(b.id, 'hard8', 10);
   for (let i = 0; i < 4; i++) {
     assert.equal(total(room, c), before, `chips conserved before roll ${i + 2}`);
-    room.crapsRoll(a.id); room.runTimer();
+    room.crapsRoll(a.id); landDice(room);
   }
   assert.equal(c.step, 'done');
   assert.equal(total(room, c), before, 'chips conserved at the end');
@@ -133,7 +134,7 @@ test('craps: Big win when a player\'s round net is at least 10x the table min', 
   const { room, a, b, c } = table('CT6');
   c.rig = [[5, 6]];
   room.crapsBet(b.id, 'yo', 10); // 15:1 = +150
-  room.crapsRoll(a.id); room.runTimer(); // 11 on the come-out: round over
+  room.crapsRoll(a.id); landDice(room); // 11 on the come-out: round over
   assert.equal(c.step, 'done');
   assert.ok(room.lastResult!.big.includes(b.id), 'a +1.50 night at a 0.10 table is a Big win');
   assert.ok(!room.lastResult!.big.includes(a.id));
@@ -162,9 +163,9 @@ test('craps: a moved come / don\'t come bet can still be named for a take-down',
   const { room, a, b, c } = table('CT8');
   c.rig = [[2, 2], [3, 3]];
   room.crapsBet(a.id, 'pass', 10);
-  room.crapsRoll(a.id); room.runTimer();
+  room.crapsRoll(a.id); landDice(room);
   room.crapsBet(b.id, 'dontcome', 10);
-  room.crapsRoll(a.id); room.runTimer();
+  room.crapsRoll(a.id); landDice(room);
   assert.equal(c.seats.find(y => y.id === b.id)!.bets.dc6, 10);
   room.crapsRemove(b.id, 'dc6');
   assert.equal(b.chips, 1000);
@@ -195,7 +196,7 @@ test('craps: the house or the shooter can stop craps between rolls; bets come ba
   room.crapsBet(b.id, 'field', 20);
   room.crapsRoll(a.id);
   assert.throws(() => room.crapsStop(house.id), /land/, 'not while the dice are rolling');
-  room.runTimer(); // point is 4, b loses the field
+  landDice(room); // point is 4, b loses the field
   const before = total(room, c);
   assert.throws(() => room.crapsStop(b.id), /house or the shooter/, 'a bettor cannot stop it');
   const r0 = room as any;
@@ -221,7 +222,7 @@ test('craps: the house can stop craps too', () => {
 /** Roll once with rigged dice and let them land. */
 function rollOnce(room: Room, c: CrapsRound, d: [number, number]) {
   c.rig = [d];
-  room.crapsRoll(c.shooterId); room.runTimer();
+  room.crapsRoll(c.shooterId); landDice(room);
 }
 
 for (const [d, label] of [[[3, 4], 'natural 7'], [[1, 1], 'craps 2'], [[1, 2], 'craps 3'], [[6, 6], 'craps 12']] as [[number, number], string][]) {

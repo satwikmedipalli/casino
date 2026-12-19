@@ -95,6 +95,7 @@ export function BigWin({ s, send }: { s: TableView; send: (m: ClientMsg) => void
         <div className="win-now">You now have <b>{fmt(me?.chips ?? 0)}</b>{best ? ' · best hand tonight' : ''}</div>
         <div className="win-foot">
           <div className="win-actions"><Button block color="blue" onClick={() => setDismissed(lr.handNo)}>Next hand</Button></div>
+          {s.canShow && <div className="win-actions"><Button block size="sm" color="panel" onClick={() => send({ t: 'show_cards' })}>Show cards</Button></div>}
           {s.hostId === s.you && !s.practice && (
             <div className="win-actions"><Button block size="sm" color="panel" onClick={() => { if (confirm('End the night for everyone?')) send({ t: 'end_night', tz: new Date().getTimezoneOffset() }); }}>End the night</Button></div>
           )}

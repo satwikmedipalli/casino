@@ -7,12 +7,12 @@ import { SetupFrame } from './Frame';
 import type { SetupProps } from './Frame';
 
 /** Blackjack: whoever picks it is the bank and sets the table limits. */
-export function BlackjackSetup({ s, myChips, send, back, error, botHouse, setBotHouse }: SetupProps) {
-  const x = useBlackjackSetup(s, send, myChips, botHouse);
+export function BlackjackSetup({ s, myChips, send, back, error, bank, setBank }: SetupProps) {
+  const x = useBlackjackSetup(s, send, myChips, bank);
   const { rules, set } = x;
   const yesNo = [{ value: 'y', label: 'Yes' }, { value: 'n', label: 'No' }];
   return (
-    <SetupFrame title="Blackjack" s={s} bot={botHouse} onBot={setBotHouse} min={x.min} max={x.max} setMin={x.setMin} setMax={x.setMax}
+    <SetupFrame title="Blackjack" s={s} bank={bank} setBank={setBank} min={x.min} max={x.max} setMin={x.setMin} setMax={x.setMax}
       intro={x.intro} problem={x.problem} error={error} back={back} deal={x.deal}>
       <Panel>
         <div className="px-label" style={{ marginBottom: 8 }}>Variation</div>

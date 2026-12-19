@@ -1,6 +1,6 @@
 // Web Baccarat (Classic, EZ, Super 6, Squeeze, Chemin de Fer): WebShell with players + feed + road in the rail,
-// both hands and every bet spot on the felt at once, chips / Undo / Done (or Draw / Stand, Show the table) in the dock.
-import { useEffect, useState, type ReactNode } from 'react';
+// both hands and every bet spot on the felt at once, chips / Undo / Done (or Draw / Stand, Turn it over) in the dock.
+import { useEffect, useRef, type ReactNode } from 'react';
 import { fmt } from '../../../shared/types';
 import type { BacRoadCell, BacSpot } from '../../../shared/types';
 import { CardView } from '../../ui/Card';
@@ -11,8 +11,8 @@ import { TurnBanner } from '../../ui/TurnBanner';
 import { fmtNet } from '../../ui/format';
 import { useReducedMotion } from '../../ui/motion';
 import { FeedBubble, ReactionLayer, TableTalk } from '../../TableTalk';
-import { ROAD_ROWS, bacBanner, bacEventText, bacStake, bacSubtitle, points, sideGrid, spotBettors, spotInfo, useBaccarat, useBox, type Bac } from '../../common/baccarat';
-import { SqueezeStage, squeezeDone, type SqueezeOpen } from '../../common/BaccaratSqueeze';
+import { ROAD_ROWS, bacBanner, bacEventText, bacStake, bacSubtitle, sideGrid, spotBettors, spotInfo, useBaccarat, useBox, type Bac } from '../../common/baccarat';
+import { BacFocusStage } from '../../common/BaccaratSqueeze';
 import { WebShell, useTalkDocked } from '../WebShell';
 import type { WebScreenProps } from '../types';
 import { WebHostMenu } from './Overlays';
@@ -23,11 +23,12 @@ export function WebBaccarat({ core, overlay, extras }: WebScreenProps) {
   const b = useBaccarat(s, send);
   const { bac } = b;
   const docked = useTalkDocked();
-  const [sqOpen, setSqOpen] = useState<SqueezeOpen>({});
-  useEffect(() => { setSqOpen({}); }, [s.handNo]);
 
   const info = bacBanner(s, b);
   const total = s.turnMsTotal || 30_000;
+  // The how-to half of a detail shows only where the header has room for all of it (baccarat.css).
+  const how = info.kind === 'turn' ? info.detail.match(/^(.*?)( a spot · .*| · swipe to open)$/) : null;
+  const detail = info.kind !== 'turn' ? null : how ? <>{how[1]}<span className={b.betting ? 'wb-how wb-how--long' : 'wb-how'}>{how[2]}</span></> : info.detail;
   const banner = info.kind === 'result'
     ? (
       <div className={`wb-result ${info.winner}`} role="status">
@@ -35,7 +36,7 @@ export function WebBaccarat({ core, overlay, extras }: WebScreenProps) {
         <span className="wb-result-line">{info.line}</span>
       </div>
     )
-    : <TurnBanner mine={info.mine} title={info.title} detail={info.detail}
+    : <TurnBanner mine={info.mine} title={info.title} detail={detail}
         deadline={info.timed ? core.deadline : undefined} total={info.timed ? total : undefined}
         onExtend={info.extend && s.canExtend ? () => send({ t: 'extend' }) : undefined} extensionsLeft={core.me?.extensionsLeft ?? 0} />;
 
@@ -50,8 +51,8 @@ export function WebBaccarat({ core, overlay, extras }: WebScreenProps) {
   return (
     <WebShell game="bac" title="Baccarat" sub={bacSubtitle(b)} banner={banner} tools={tools}
       rail={<Rail b={b} s={s} talk={talk} />}
-      stage={<Felt b={b} handNo={s.handNo} sqOpen={sqOpen} setSqOpen={setSqOpen} send={send} />}
-      dock={<Dock b={b} sqOpen={sqOpen} send={send} rebuy={s.startingChips} />}
+      stage={<Felt b={b} handNo={s.handNo} send={send} />}
+      dock={<Dock b={b} send={send} rebuy={s.startingChips} />}
       talk={<TableTalk talk={talk} as="docked" />} talkOpen={talk.open} onTalkClose={() => talk.setOpen(false)}
       overlay={overlay}>
       <ReactionLayer talk={talk} />
@@ -60,45 +61,43 @@ export function WebBaccarat({ core, overlay, extras }: WebScreenProps) {
   );
 }
 
-/* ---------- the felt: hands (or your squeeze) on top, every bet spot below ---------- */
-function Felt({ b, handNo, sqOpen, setSqOpen, send }: {
-  b: Bac; handNo: number; sqOpen: SqueezeOpen; setSqOpen: (f: (o: SqueezeOpen) => SqueezeOpen) => void; send: WebScreenProps['core']['send'];
-}) {
+/* ---------- the felt: hands on top (the card being opened between them), every bet spot below ---------- */
+function Felt({ b, handNo, send }: { b: Bac; handNo: number; send: WebScreenProps['core']['send'] }) {
   const { bac } = b;
   const reduced = useReducedMotion();
   const [topRef, top] = useBox<HTMLDivElement>();
-  const squeezing = b.mySqueeze.length > 0;
+  const live = bac.step !== 'bet'; // bets are locked: the card being opened takes the middle
 
   // Cards fill the hands band: two hands side by side, up to 3 cards each (2.6 card widths with the overlap).
-  const handW = (top.w - 3 * 16) / 2;
+  // The card in the middle: as tall as the band allows, a third of its width at most.
+  const focusW = Math.max(90, Math.min(380, Math.floor(Math.min(top.w * 0.32, (top.h - 64) / 1.4))));
+  const handW = live ? (top.w - focusW - 6 * 16) / 2 : (top.w - 3 * 16) / 2;
   const cardH = top.h - 96; // hand header + padding
   const cardW = Math.max(48, Math.min(220, Math.floor(Math.min(handW / 2.8, cardH / 1.4))));
-  // Squeeze: your 2-3 face-down cards per side, side by side across the band.
-  const sqCards = b.mySqueeze.reduce((t, x) => t + x.cards.length, 0) || 2;
-  const sqW = Math.max(80, Math.min(240, Math.floor(Math.min((top.w - 48 - (sqCards + b.mySqueeze.length) * 24) / sqCards, (top.h - 120) / 1.4))));
-
   const hand = (side: 'player' | 'banker') => {
     const cards = bac[side];
-    const tot = side === 'player' ? bac.playerTotal : bac.bankerTotal;
+    const tot = b.totalOf(side);
     const won = bac.winner === side;
     const lost = !!bac.winner && bac.winner !== 'tie' && !won;
     const squeezer = bac.squeeze[side];
-    const beingSqueezed = b.sqSides.includes(side);
     return (
       <div className={`wb-hand ${side} ${won ? 'won' : ''} ${lost ? 'lost' : ''}`}>
         <div className="wb-hand-head">
           <span className={`wb-side-tag ${side}`}>{side === 'player' ? 'Player' : 'Banker'}</span>
-          {beingSqueezed && squeezer && <span className="wb-hand-note">{b.youOr(squeezer)} {squeezer === b.me?.id ? 'are' : 'is'} squeezing…</span>}
           <span className="wb-points px-num" aria-label={`${side} points`}>{tot ?? '–'}</span>
         </div>
-        <div className={`wb-hand-cards ${beingSqueezed && !reduced ? 'squeezing' : ''}`}>
+        <div className="wb-hand-cards">
           {cards.length === 0
             ? [0, 1].map(i => <div key={i} className="wb-slot" style={{ width: cardW, height: Math.round(cardW * 1.4) }} />)
-            : cards.map((c, i) => (
-              <CardView key={`${handNo}-${side}-${i}-${c ?? 'x'}`} card={c} width={cardW} seed={`${handNo}${side}${i}`}
-                className={reduced ? '' : 'bac-deal'} style={cards.length > 2 && i > 0 ? { marginLeft: -cardW * 0.2 } : undefined} />
-            ))}
+            : cards.map((c, i) => {
+              const tuck = cards.length > 2 && i > 0 ? { marginLeft: -cardW * 0.2 } : undefined;
+              return b.inMiddle(side, i)
+                ? <div key={`${handNo}-${side}-${i}-up`} className="wb-slot" style={{ width: cardW, height: Math.round(cardW * 1.4), ...tuck }} />
+                : <CardView key={`${handNo}-${side}-${i}-${c ?? 'x'}`} card={c} width={cardW} seed={`${handNo}${side}${i}`}
+                    className={reduced ? '' : 'bac-deal'} style={tuck} />;
+            })}
         </div>
+        {live && squeezer && <div className="wb-hand-note">{squeezer === b.me?.id ? 'You squeeze' : `${b.nameOf(squeezer)} squeezes`}</div>}
       </div>
     );
   };
@@ -122,12 +121,11 @@ function Felt({ b, handNo, sqOpen, setSqOpen, send }: {
   const sides = sideGrid(b.sideSpots.length, b.sideSpots.length <= 5 ? 1 : 2); // one row up to 5, else two full rows
 
   return (
-    <div className={`wb-felt ${b.sideSpots.length ? 'has-sides' : ''} ${b.sideSpots.length > 5 ? 'two-rows' : ''} ${squeezing ? 'squeezing' : ''}`}>
+    <div className={`wb-felt ${b.sideSpots.length ? 'has-sides' : ''} ${b.sideSpots.length > 5 ? 'two-rows' : ''} ${live ? 'live' : ''}`}>
       <div className="wb-top" ref={topRef}>
-        {squeezing
-          ? <SqueezeStage key={`${handNo}-${b.mySqueeze.map(x => x.side).join()}`} sides={b.mySqueeze} send={send}
-              cardW={sqW} points={points} open={sqOpen} setOpen={setSqOpen} button={false} help={false} />
-          : <>{hand('player')}{hand('banker')}</>}
+        {hand('player')}
+        {live && <BacFocusStage b={b} handNo={handNo} width={focusW} send={send} />}
+        {hand('banker')}
       </div>
       <div className={`wb-spots n${b.mainSpots.length}`}>
         {b.mainSpots.map(id => (
@@ -158,16 +156,13 @@ function Felt({ b, handNo, sqOpen, setSqOpen, send }: {
 
 
 /* ---------- the dock: your action for this moment, or a status line ---------- */
-function Dock({ b, sqOpen, send, rebuy }: { b: Bac; sqOpen: SqueezeOpen; send: WebScreenProps['core']['send']; rebuy: number }) {
+function Dock({ b, send, rebuy }: { b: Bac; send: WebScreenProps['core']['send']; rebuy: number }) {
   const { bac, me, mySeat, myStake } = b;
-  if (b.mySqueeze.length) {
-    const done = squeezeDone(b.mySqueeze, sqOpen);
+  if (b.myPeel) {
     return (
       <>
-        <span className="w-dock-status wb-dock-help">{done ? 'Now show everyone.' : 'Drag a corner to peel, or click to peel a little.'}</span>
-        <Button color={done ? 'yellow' : 'panel'} className="wb-dock-main" onClick={() => send({ t: 'bac_open' })}>
-          {done ? 'Show the table' : 'Just flip them'}
-        </Button>
+        <span className="w-dock-status wb-dock-help">Drag any side or corner to bend it. Swipe across to open.</span>
+        <Button color="panel" className="wb-dock-main" onClick={() => send({ t: 'bac_open', side: b.peeling!.side, i: b.peeling!.i })}>Turn it over</Button>
       </>
     );
   }
@@ -222,6 +217,8 @@ function Dock({ b, sqOpen, send, rebuy }: { b: Bac; sqOpen: SqueezeOpen; send: W
 /* ---------- the rail: players and their bets, Play by play, bead road ---------- */
 function Rail({ b, s, talk }: { b: Bac; s: WebScreenProps['core']['s']; talk: WebScreenProps['core']['talk'] }) {
   const { bac } = b;
+  const feed = useRef<HTMLOListElement>(null);
+  useEffect(() => { feed.current?.scrollTo({ top: feed.current.scrollHeight }); }, [s.events.length]);
   return (
     <>
       <ul className="wb-players" aria-label="Players">
@@ -230,8 +227,7 @@ function Rail({ b, s, talk }: { b: Bac; s: WebScreenProps['core']['s']; talk: We
           const house = x.id === bac.bankerId;
           const stake = y ? bacStake(y) : 0;
           const net = house ? bac.bankNet : y?.net;
-          const acting = (bac.step === 'bet' && y && !y.placed) || bac.decider === x.id && bac.step === 'draw'
-            || (bac.step === 'squeeze' && b.sqSides.some(side => bac.squeeze[side] === x.id));
+          const acting = (bac.step === 'bet' && y && !y.placed) || bac.decider === x.id && bac.step === 'draw' || b.peeling?.by === x.id;
           return (
             <li key={x.id} className={`px-panel ${acting ? 'acting' : ''}`}>
               <AvatarTile name={x.name} seat={i} size={28} house={house} />
@@ -250,7 +246,7 @@ function Rail({ b, s, talk }: { b: Bac; s: WebScreenProps['core']['s']; talk: We
       </ul>
       <section className="px-panel wb-feed">
         <h2 className="px-label">Play by play</h2>
-        <ol className="wb-feed-list">
+        <ol className="wb-feed-list" ref={feed}>
           {s.events.length === 0 && <li className="wb-feed-empty">Bets go up here as they land.</li>}
           {s.events.map((e, i) => {
             const lastOfWho = !s.events.slice(i + 1).some(x => x.who === e.who);

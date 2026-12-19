@@ -4,14 +4,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fmt } from '../../../shared/types';
 import type { BJHandView, BJSeatView, BJView, ClientMsg, TableView } from '../../../shared/types';
 import type { TableCore } from '../../common/useTableCore';
-import {
-  RESULT, SIDE_SHORT, STATUS_LABEL, bjAct, eventText, seatStake, sideLines, statusOf, totalLabel, useBetPick, useBlackjackView, variantLabel,
+import { bankLabel, feedName,
+  RESULT, SIDE_SHORT, STATUS_LABEL, bjAct, eventText, seatStake, sideLines, statusOf, totalLabel, peelOf, turnAt, useBetPick, useBlackjackView, variantLabel,
 } from '../../common/blackjack';
+import { BlackjackCard, PeelSpot } from '../../common/BlackjackCard';
 import { FeedBubble, TableTalk } from '../../TableTalk';
 import type { Talk } from '../../TableTalk';
 import { AvatarTile } from '../../ui/Avatar';
 import { Button, IconButton } from '../../ui/Button';
-import { CardView } from '../../ui/Card';
 import { Chip } from '../../ui/Chip';
 import { fmtNet } from '../../ui/format';
 import { Inset } from '../../ui/Panel';
@@ -51,16 +51,19 @@ function cardWidthFor(hands: number[], w: number, h: number, badge: number, max 
   return Math.round(Math.max(28, Math.min(byW, byH, max)));
 }
 
-function HandCards({ h, cw, ring, seed, on }: { h: BJHandView; cw: number; ring?: boolean; seed: string; on?: boolean }) {
+function HandCards({ bj, id, k, h, cw, ring, seed, on, you }: {
+  bj: BJView; id: string; k: number; h: BJHandView; cw: number; ring?: boolean; seed: string; on?: boolean; you: string;
+}) {
   const bust = h.total > 21;
   return (
     <div className={`bjw-hand ${on ? 'on' : ''}`}>
       <div className="bjw-cards">
-        {h.cards.map((c, i) => <CardView key={`${i}-${c}`} card={c} width={cw} ring={ring} seed={`${seed}-${i}`}
+        {h.cards.map((c, i) => <BlackjackCard key={`${seed}-${i}`} card={c} width={cw} ring={ring} seed={`${seed}-${i}`}
+          turn={turnAt(bj, id, k, i, h.cards.length)} you={you}
           style={{ marginLeft: i ? -Math.round(cw * (1 - OVERLAP)) : 0 }} />)}
       </div>
       <div className="bjw-hand-tags">
-        <span className={`bjw-badge ${bust ? 'bust' : ''}`}>{bust ? `bust ${h.total}` : totalLabel(h)}</span>
+        {h.total > 0 && <span className={`bjw-badge ${bust ? 'bust' : ''}`}>{bust ? `bust ${h.total}` : totalLabel(h)}</span>}
         {h.result && <span className={`bjw-result bjw-result--${h.result}`}>{RESULT[h.result]}</span>}
       </div>
     </div>
@@ -80,27 +83,31 @@ function BetSpot({ y }: { y: BJSeatView }) {
 
 // ---------- the felt ----------
 
-function BankZone({ s, bj, v, talk }: { s: TableView; bj: BJView; v: View; talk: Talk }) {
+function BankZone({ s, bj, v, talk, onTurn }: { s: TableView; bj: BJView; v: View; talk: Talk; onTurn: (n: number) => void }) {
   const [ref, box] = useBox<HTMLDivElement>();
-  const shown = bj.dealer.filter(Boolean).length;
+  const shown = bj.dealer.filter(Boolean).length - (bj.turn?.hand === null && bj.turn.turning ? 1 : 0); // turned and counted
   const bust = (bj.dealerTotal ?? 0) > 21;
   const settled = bj.step === 'done' && bj.bankNet !== undefined;
   const tag = bj.dealerTotal == null ? null : shown < 2 ? `shows ${bj.dealerTotal}` : bust ? `bust ${bj.dealerTotal}` : `has ${bj.dealerTotal}`;
   const name = v.nameOf(bj.bankerId);
   const cw = cardWidthFor([Math.max(2, bj.dealer.length)], box.w * 0.7, box.h, 0, 140);
+  const peel = v.iAmBank ? peelOf(bj, s.you) : null;
   return (
     <section className={`bjw-bank ${v.iAmBank ? 'bjw-bank--me' : ''}`} aria-label="The bank">
       <div className="bjw-bank-who">
         <AvatarTile name={name} seat={v.seatOf(bj.bankerId)} size={36} house />
-        <span className="px-label">{v.iAmBank ? "You're the bank" : `${name} is the bank`}</span>
+        <span className="px-label">{bankLabel(bj, s.you, name)}</span>
         {bj.botBank && <span className="bjw-tag">bot</span>}
         <FeedBubble talk={talk} playerId={bj.bankerId} />
       </div>
+      {/* The empty left side of the bank's row: clear of its cards and its total. */}
+      {peel && <PeelSpot key={peel.turn.n} {...peel} width={Math.round(Math.max(92, Math.min(150, box.h / 1.1)))} onTurn={onTurn} label="Bank card" className="bjw-bank-peel" />}
       <div className="bjw-bank-row">
         <div className="bjw-bank-cards" ref={ref}>
           {bj.dealer.length === 0
             ? <span className="bjw-muted">Waiting for bets</span>
-            : bj.dealer.map((c, i) => <CardView key={`${i}-${c ?? 'down'}`} card={c} width={cw} seed={`bank-${s.handNo}-${i}`}
+            : bj.dealer.map((c, i) => <BlackjackCard key={`${s.handNo}-${i}`} card={c} width={cw} seed={`bank-${s.handNo}-${i}`}
+                turn={turnAt(bj, bj.bankerId, null, i, bj.dealer.length)} you={s.you}
                 style={{ marginLeft: i ? -Math.round(cw * (1 - OVERLAP)) : 0 }} />)}
         </div>
         <div className="bjw-bank-side">
@@ -117,7 +124,10 @@ function BankZone({ s, bj, v, talk }: { s: TableView; bj: BJView; v: View; talk:
   );
 }
 
-function PlayerBox({ s, bj, y, v, talk, compact }: { s: TableView; bj: BJView; y: BJSeatView; v: View; talk: Talk; compact: boolean }) {
+const HAND_MIN = 84; // room a hand needs above the card you peel
+const PEEL_MIN = 84; // a narrower card is too small to peel
+
+function PlayerBox({ s, bj, y, v, talk, compact, onTurn, out }: { s: TableView; bj: BJView; y: BJSeatView; v: View; talk: Talk; compact: boolean; onTurn: (n: number) => void; out: 'up' | 'down' }) {
   const [ref, box] = useBox<HTMLDivElement>();
   const you = y.id === s.you;
   const status = statusOf(bj, y, v.next);
@@ -127,14 +137,20 @@ function PlayerBox({ s, bj, y, v, talk, compact }: { s: TableView; bj: BJView; y
   const sides = sideLines(bj, y, true);
   // The total badge overlaps the bottom of the cards (half a --fs-num line sticks out).
   // Split hands sit side by side, or stacked when that gives bigger cards (tall boxes).
-  const counts = hands.map(h => h.cards.length);
-  const row = cardWidthFor(counts, box.w, box.h, 22, 130);
-  const col = counts.length > 1 ? cardWidthFor([Math.max(...counts)], box.w, box.h / counts.length - 12, 22, 130) : 0;
+  const counts = hands.map(h => Math.max(2, h.cards.length)); // sized for two from the first card, so the deal never resizes it
+  // Peeling: your hands move to the top of the box and the large card lies under them. In a box too short
+  // for both (two rows of players) it lies just outside, over a neighbour instead of over your hand.
+  const peel = you ? peelOf(bj, s.you) : null;
+  const under = Math.min(150, (box.h - HAND_MIN) / 1.4);
+  const inside = under >= PEEL_MIN;
+  const handsH = peel && inside ? box.h - under * 1.4 - 10 : box.h;
+  const row = cardWidthFor(counts, box.w, handsH, 22, 130);
+  const col = counts.length > 1 ? cardWidthFor([Math.max(...counts)], box.w, handsH / counts.length - 12, 22, 130) : 0;
   const stacked = col > row;
   const cw = stacked ? col : row;
   const name = you ? 'You' : v.nameOf(y.id);
   return (
-    <article className={`bjw-box ${you ? 'bjw-box--you' : ''} ${active ? 'bjw-box--active' : ''}`} aria-label={name}>
+    <article className={`bjw-box ${you ? 'bjw-box--you' : ''} ${active ? 'bjw-box--active' : ''} ${peel ? `bjw-box--peel ${inside ? 'bjw-box--in' : ''}` : ''}`} aria-label={name}>
       <header className="bjw-box-head">
         <AvatarTile name={v.nameOf(y.id)} seat={v.seatOf(y.id)} size={32} />
         <span className="px-label bjw-box-name">{name}</span>
@@ -142,8 +158,10 @@ function PlayerBox({ s, bj, y, v, talk, compact }: { s: TableView; bj: BJView; y
       </header>
       <div className={`bjw-box-hands ${stacked ? 'bjw-box-hands--col' : ''}`} ref={ref}>
         {hands.length
-          ? hands.map((h, k) => <HandCards key={k} h={h} cw={cw} ring={you} seed={`${y.id}-${s.handNo}-${k}`} on={active && bj.active!.hand === k && hands.length > 1} />)
+          ? hands.map((h, k) => <HandCards key={k} bj={bj} id={y.id} k={k} h={h} cw={cw} ring={you} seed={`${y.id}-${s.handNo}-${k}`}
+              on={hands.length > 1 && (bj.turn?.id === y.id ? bj.turn.hand === k : active && bj.active!.hand === k)} you={s.you} />)
           : <BetSpot y={y} />}
+        {peel && <PeelSpot key={peel.turn.n} {...peel} width={Math.round(inside ? under : 100)} onTurn={onTurn} label="Your card" className={`bjw-peel bjw-peel--${inside ? 'in' : out}`} />}
       </div>
       <footer className="bjw-box-foot">
         {STATUS_LABEL[status] && status !== 'playing' && <span className={`bjw-status bjw-status--${status}`}>{STATUS_LABEL[status]}</span>}
@@ -160,15 +178,16 @@ function PlayerBox({ s, bj, y, v, talk, compact }: { s: TableView; bj: BJView; y
   );
 }
 
-function Felt({ s, bj, v, talk }: { s: TableView; bj: BJView; v: View; talk: Talk }) {
+function Felt({ s, bj, v, talk, send }: { s: TableView; bj: BJView; v: View; talk: Talk; send: (m: ClientMsg) => void }) {
+  const onTurn = (n: number) => send({ t: 'bj_turn', n });
   const n = bj.players.length;
   const rows = n > 5 ? 2 : 1;
   const cols = Math.max(1, Math.ceil(n / rows));
   return (
     <div className={`bjw-felt bjw-felt--rows${rows}`}>
-      <BankZone s={s} bj={bj} v={v} talk={talk} />
+      <BankZone s={s} bj={bj} v={v} talk={talk} onTurn={onTurn} />
       <div className="bjw-boxes" role="list" aria-label="Players" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
-        {bj.players.map(y => <div key={y.id} role="listitem" className="bjw-box-cell"><PlayerBox s={s} bj={bj} y={y} v={v} talk={talk} compact={rows > 1 || cols > 4} /></div>)}
+        {bj.players.map((y, i) => <div key={y.id} role="listitem" className="bjw-box-cell"><PlayerBox s={s} bj={bj} y={y} v={v} talk={talk} compact={rows > 1 || cols > 4} onTurn={onTurn} out={rows > 1 && i < cols ? 'down' : 'up'} /></div>)}
         {n === 0 && <p className="bjw-muted bjw-center">Nobody is betting this round</p>}
       </div>
     </div>
@@ -221,7 +240,7 @@ function Rail({ s, bj, v, talk }: { s: TableView; bj: BJView; v: View; talk: Tal
             return (
               <li key={i}>
                 <AvatarTile name={v.nameOf(e.who)} seat={v.seatOf(e.who)} size={24} house={bank} />
-                <span><b>{e.who === s.you ? 'You' : bank ? `${v.nameOf(e.who)} (bank)` : v.nameOf(e.who)}</b> <span className={cls}>{eventText(e, bank, e.who === s.you)}</span></span>
+                <span><b>{feedName(bj, e.who, s.you, v.nameOf(e.who))}</b> <span className={cls}>{eventText(e, bank, e.who === s.you)}</span></span>
               </li>
             );
           })}
@@ -251,6 +270,14 @@ function Dock({ s, bj, v, send }: { s: TableView; bj: BJView; v: View; send: (m:
   const status = (text: string) => <p className="w-dock-status" role="status">{text}</p>;
   const line = v.detail ? `${v.title} · ${v.detail}` : v.title;
 
+  if (v.myPeel) {
+    return (
+      <div className="bjw-dock-row">
+        <p className="w-dock-status bjw-dock-note">Drag a corner to peel. It turns by itself soon</p>
+        <Button color="blue" className="bjw-grow" onClick={() => send({ t: 'bj_turn', n: bj.turn!.n })}>Turn it over</Button>
+      </div>
+    );
+  }
   if (iAmBank) return status(bj.step === 'done' || bj.step === 'bet' ? line : `You're the bank · at stake ${fmt(bj.atStake)} · ${line}`);
   if (me && chips === 0 && !(y && y.bet && bj.step !== 'done')) {
     return <div className="bjw-dock-row"><p className="w-dock-status">Out of chips</p><Button color="blue" className="bjw-grow" onClick={() => send({ t: 'rebuy' })}>Rebuy {fmt(s.startingChips)}</Button></div>;
@@ -343,7 +370,7 @@ export function WebBlackjack({ core, overlay, extras }: WebScreenProps) {
         onExtend={s.canExtend ? () => send({ t: 'extend' }) : undefined} extensionsLeft={v.me?.extensionsLeft ?? 0} />}
       tools={<Tools core={core} />}
       rail={<Rail s={s} bj={bj} v={v} talk={talk} />}
-      stage={<Felt s={s} bj={bj} v={v} talk={talk} />}
+      stage={<Felt s={s} bj={bj} v={v} talk={talk} send={send} />}
       dock={<Dock s={s} bj={bj} v={v} send={send} />}
       talk={<TableTalk talk={talk} as={docked ? 'docked' : 'slideover'} />} talkOpen={talk.open} onTalkClose={() => talk.setOpen(false)}
       overlay={overlay}>

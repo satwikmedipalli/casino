@@ -104,15 +104,23 @@ function handle(ws: WebSocket, msg: ClientMsg) {
     case 'bac_add': room.bacAdd(s.playerId, msg.spot, msg.amount); break;
     case 'bac_take': room.bacTake(s.playerId, msg.spot); break;
     case 'bac_done': room.bacDone(s.playerId); break;
-    case 'bac_open': room.bacOpen(s.playerId); break;
+    case 'bac_open': room.bacOpen(s.playerId, msg.side, msg.i); break;
+    case 'bac_peel': {
+      // Many a second, so only this small message goes out (to the others), not the whole state.
+      const peel = room.bacPeel(s.playerId, msg.edge, msg.amt);
+      if (peel) for (const [other, o] of sockets) if (o.code === room.code && o.playerId !== s.playerId) send(other, { t: 'peel', ...peel });
+      return;
+    }
     case 'bac_draw': room.bacDraw(s.playerId, msg.draw); break;
     case 'act': room.act(s.playerId, msg.action, msg.amount); break;
     case 'discard': room.discard(s.playerId, msg.cards); break;
     case 'arrange': room.arrange(s.playerId, msg.cards); break;
+    case 'show_cards': room.showCards(s.playerId); break;
     case 'rebuy': room.rebuy(s.playerId); break;
     case 'bj_bet': room.bjBet(s.playerId, msg.amount, msg.sides); break;
     case 'bj_insure': room.bjInsure(s.playerId, !!msg.take); break;
     case 'bj_act': room.bjAct(s.playerId, msg.action); break;
+    case 'bj_turn': room.bjTurnCard(s.playerId, Number(msg.n)); break;
     case 'chat': room.sendChat(s.playerId, msg.text); break;
     case 'react': fanOutReaction(room, room.react(s.playerId, msg.kind)); break;
     case 'end_night': room.endNight(s.playerId, msg.tz); break;

@@ -2,7 +2,7 @@
 // the house setup sheets (Blackjack, Baccarat, Craps) and the Keep / Change limits step. No layout here.
 import { useMemo, useState } from 'react';
 import { BJ_SIDES, CATEGORIES, GAMES, categoryOf, fmt } from '../../shared/types';
-import type { BacRules, BJRules, ClientMsg, GameCategory, GameId, HouseLimits, TableView } from '../../shared/types';
+import type { BacRules, BankChoice, BJRules, ClientMsg, GameCategory, GameId, HouseLimits, TableView } from '../../shared/types';
 import type { IconName } from '../ui/Icon';
 import { okCents, toCents } from './money';
 
@@ -21,7 +21,7 @@ export const startOver = () => { localStorage.removeItem('poker.session'); locat
 
 // ---------- Picker ----------
 export type House = 'blackjack' | 'baccarat' | 'craps';
-export const CATEGORY_ICON: Record<GameCategory, IconName> = { poker: 'spade', blackjack: 'cards', baccarat: 'diamond', craps: 'dice' };
+export const CATEGORY_ICON: Record<GameCategory, IconName> = { poker: 'spade', blackjack: 'blackjack', baccarat: 'baccarat', craps: 'dice' };
 export const HOUSE_ROLE: Record<House, string> = { blackjack: 'bank', baccarat: 'house', craps: 'house' };
 export const gameName = (id: GameId) => GAMES.find(g => g.id === id)?.name ?? id;
 export const POKER_VARIANTS = GAMES.filter(g => categoryOf(g.id) === 'poker');
@@ -33,13 +33,22 @@ export const VARIANT_DEAL: Partial<Record<GameId, { hole: number; boards: number
 };
 export { CATEGORIES };
 
+/** Who the bank is: the player who picks ("I'm the dealer"), nobody (the table itself), or a bot (practice). */
+export type Bank = 'me' | 'none' | 'bot';
+export const bankOf = (b: BankChoice | undefined | null): Bank => (b?.noDealer ? 'none' : b?.botHouse ? 'bot' : 'me');
+const bankMsg = (b: Bank): Required<BankChoice> => ({ noDealer: b === 'none', botHouse: b === 'bot' });
+export const bankOptions = (practice: boolean): { value: Bank; label: string }[] => [
+  { value: 'me', label: "I'm the dealer" }, { value: 'none', label: 'No dealer' },
+  ...(practice ? [{ value: 'bot' as const, label: 'A bot' }] : []),
+];
+
 export type PickerView = 'tiles' | 'poker' | 'custom' | House;
 
 /** Everything the dealer's Picker decides, for either layout. */
 export function usePicker(s: TableView, send: (m: ClientMsg) => void) {
   const [view, setView] = useState<PickerView>('tiles');
-  const [bots, setBots] = useState<Record<House, boolean>>(() => ({
-    blackjack: !!s.limits.house.blackjack?.botHouse, baccarat: !!s.limits.house.baccarat?.botHouse, craps: !!s.limits.house.craps?.botHouse,
+  const [banks, setBanks] = useState<Record<House, Bank>>(() => ({
+    blackjack: bankOf(s.limits.house.blackjack), baccarat: bankOf(s.limits.house.baccarat), craps: bankOf(s.limits.house.craps),
   }));
   const seated = s.seats.filter(x => x.chips > 0).length;
   const myChips = s.seats.find(x => x.id === s.you)?.chips ?? 0;
@@ -66,11 +75,9 @@ export function usePicker(s: TableView, send: (m: ClientMsg) => void) {
   const again = s.lastPick && !gameLocked(s.lastPick.game) ? s.lastPick : null;
   const againLabel = again ? `${gameName(again.game)}${again.target != null ? ` · ${again.farthest ? 'farthest from' : 'closest to'} ${again.target}` : ''}` : '';
   const doAgain = () => again && send({ t: 'choose', game: again.game, ...(again.target != null ? { target: again.target, farthest: !!again.farthest } : {}) });
-  const tag = (c: GameCategory) => c === 'poker' ? '10 ways'
-    : s.practice && bots[c as House] ? `A bot is the ${HOUSE_ROLE[c as House]}` : `You're the ${HOUSE_ROLE[c as House]}`;
-  const setBot = (h: House) => (v: boolean) => setBots(b => ({ ...b, [h]: v }));
+  const setBank = (h: House) => (v: Bank) => setBanks(b => ({ ...b, [h]: v }));
   const tooMany = (maxPlayers: number) => seated > maxPlayers;
-  return { view, setView, bots, setBot, seated, myChips, mine, chooser, deadline, auto, pick, openCategory, again, againLabel, doAgain, tag, tooMany, one, oneNote, catLocked, gameLocked, autoName };
+  return { view, setView, banks, setBank, seated, myChips, mine, chooser, deadline, auto, pick, openCategory, again, againLabel, doAgain, tooMany, one, oneNote, catLocked, gameLocked, autoName };
 }
 
 /** Triple 9 Custom: target number and closest/farthest. */
@@ -94,11 +101,11 @@ export function startLimits(s: TableView, stored: HouseLimits | undefined, myChi
   };
 }
 
-export function limitsProblem(min: string, max: string, myChips: number, bot: boolean, role: string): string | null {
+export function limitsProblem(min: string, max: string, myChips: number, bank: Bank, role: string): string | null {
   const lo = toCents(min), hi = toCents(max);
   return !okCents(min) ? 'Set a min bet'
     : !(hi >= lo) ? 'Max bet must be at least the min bet'
-    : !bot && hi > myChips ? `As the ${role} you need the max bet in chips (you have ${fmt(myChips)})`
+    : bank === 'me' && hi > myChips ? `As the ${role} you need the max bet in chips (you have ${fmt(myChips)})`
     : null;
 }
 
@@ -107,40 +114,46 @@ export const BAC_DEFAULT_RULES: BacRules = { variant: 'classic', sides: { pairs:
 export { BJ_SIDES };
 
 /** Min/max fields shared by all three setups. */
-function useLimitsFields(s: TableView, house: House, myChips: number, botHouse: boolean) {
+function useLimitsFields(s: TableView, house: House, myChips: number, bank: Bank) {
   const init = startLimits(s, s.limits.house[house], myChips);
   const [min, setMin] = useState(init.min);
   const [max, setMax] = useState(init.max);
-  const problem = limitsProblem(min, max, myChips, botHouse, HOUSE_ROLE[house]);
+  const problem = limitsProblem(min, max, myChips, bank, HOUSE_ROLE[house]);
   return { min, max, setMin, setMax, problem };
 }
 
-export function useBlackjackSetup(s: TableView, send: (m: ClientMsg) => void, myChips: number, botHouse: boolean) {
-  const f = useLimitsFields(s, 'blackjack', myChips, botHouse);
+export function useBlackjackSetup(s: TableView, send: (m: ClientMsg) => void, myChips: number, bank: Bank) {
+  const f = useLimitsFields(s, 'blackjack', myChips, bank);
   const stored = s.limits.house.blackjack?.rules as Partial<BJRules> | undefined;
   const [rules, setRules] = useState<BJRules>({ ...BJ_DEFAULT_RULES, ...(stored ?? {}) });
   const set = (r: Partial<BJRules>) => setRules(v => ({ ...v, ...r }));
   const setVariant = (variant: BJRules['variant']) => set({ variant, surrender: variant === 'freebet' ? false : rules.surrender });
-  const intro = botHouse ? 'A bot is the bank: you play against it. Set the table limits.' : "You're the bank: everyone else plays against your chips. Set the table limits.";
-  const note = `Blackjack pays 3 to 2. The bank draws to 16 and ${rules.h17 ? 'hits' : 'stands on'} soft 17. You pay winning side bets from the bank too.`;
-  const deal = () => send({ t: 'choose', game: 'blackjack', bj: { min: toCents(f.min), max: toCents(f.max), rules, ...(s.practice ? { botHouse } : {}) } });
+  const intro = bank === 'bot' ? 'A bot is the bank: you play against it. Set the table limits.'
+    : bank === 'none' ? 'No dealer: everyone plays against the table, you too. Set the table limits.'
+    : "You're the bank: everyone else plays against your chips. Set the table limits.";
+  const note = `Blackjack pays 3 to 2. The bank draws to 16 and ${rules.h17 ? 'hits' : 'stands on'} soft 17.${bank === 'me' ? ' You pay winning side bets from the bank too.' : ''}`;
+  const deal = () => send({ t: 'choose', game: 'blackjack', bj: { min: toCents(f.min), max: toCents(f.max), rules, ...bankMsg(bank) } });
   return { ...f, rules, set, setVariant, freebet: rules.variant === 'freebet', intro, note, deal };
 }
 
-export function useBaccaratSetup(s: TableView, send: (m: ClientMsg) => void, myChips: number, botHouse: boolean) {
-  const f = useLimitsFields(s, 'baccarat', myChips, botHouse);
+const houseIntro = (bank: Bank) => bank === 'bot' ? 'A bot is the house: you bet against it.'
+  : bank === 'none' ? 'No dealer: everyone bets against the table, you too.'
+  : "You're the house: everyone else bets against your chips.";
+
+export function useBaccaratSetup(s: TableView, send: (m: ClientMsg) => void, myChips: number, bank: Bank) {
+  const f = useLimitsFields(s, 'baccarat', myChips, bank);
   const stored = s.limits.house.baccarat?.rules as Partial<BacRules> | undefined;
   const [rules, setRules] = useState<BacRules>({ ...BAC_DEFAULT_RULES, ...(stored ?? {}) });
-  const intro = `${botHouse ? 'A bot is the house: you bet against it.' : "You're the house: everyone else bets against your chips."} No commission at this table.`;
-  const deal = () => send({ t: 'choose', game: 'baccarat', bac: { min: toCents(f.min), max: toCents(f.max), rules, botHouse } });
+  const intro = `${houseIntro(bank)} No commission at this table.`;
+  const deal = () => send({ t: 'choose', game: 'baccarat', bac: { min: toCents(f.min), max: toCents(f.max), rules, ...bankMsg(bank) } });
   return { ...f, rules, setRules, intro, deal };
 }
 
-export function useCrapsSetup(s: TableView, send: (m: ClientMsg) => void, myChips: number, botHouse: boolean) {
-  const f = useLimitsFields(s, 'craps', myChips, botHouse);
-  const intro = `${botHouse ? 'A bot is the house: you bet against it.' : "You're the house: everyone else bets against your chips."} The player on the house's left shoots one round: a come-out decision, or the point made or a seven.`;
+export function useCrapsSetup(s: TableView, send: (m: ClientMsg) => void, myChips: number, bank: Bank) {
+  const f = useLimitsFields(s, 'craps', myChips, bank);
+  const intro = `${houseIntro(bank)} ${bank === 'none' ? 'The player on your left' : "The player on the house's left"} shoots one round: a come-out decision, or the point made or a seven.`;
   const note = 'Odds go behind line and come bets: 3x on 4 and 10, 4x on 5 and 9, 5x on 6 and 8 (6x laying). No commission bets.';
-  const deal = () => send({ t: 'choose', game: 'craps', craps: { min: toCents(f.min), max: toCents(f.max), botHouse } });
+  const deal = () => send({ t: 'choose', game: 'craps', craps: { min: toCents(f.min), max: toCents(f.max), ...bankMsg(bank) } });
   return { ...f, intro, note, deal };
 }
 
@@ -157,25 +170,28 @@ export function useLimitsPrompt(s: TableView, send: (m: ClientMsg) => void) {
   const [bb, setBb] = useState('');
   const [min, setMin] = useState('');
   const [max, setMax] = useState('');
+  const [bank, setBank] = useState<Bank>('me');
+  const myChips = s.seats.find(x => x.id === s.you)?.chips ?? 0;
   const name = GAMES.find(g => g.id === c?.game)?.name ?? '';
   const mine = s.chooserId === s.you;
   const who = s.seats.find(x => x.id === s.chooserId)?.name ?? 'The dealer';
   const line = !c ? '' : house
-    ? `${name} · bets ${fmt(c.min ?? 0)} to ${fmt(c.max ?? 0)}`
+    ? `${name} · bets ${fmt(c.min ?? 0)} to ${fmt(c.max ?? 0)} · ${{ me: "you're the dealer", none: 'no dealer', bot: 'a bot is the dealer' }[bankOf(c)]}`
     : `${name} · blinds ${fmt(Math.round((c.bb ?? 0) / 2))}/${fmt(c.bb ?? 0)}`;
   const open = () => {
     if (!c) return;
     setBb(((c.bb ?? 0) / 100).toString()); setMin(((c.min ?? 0) / 100).toString()); setMax(((c.max ?? 0) / 100).toString());
+    setBank(bankOf(c));
     setChanging(true);
   };
   const problem = changing ? (house
-    ? (!okCents(min) ? 'Set a min bet' : !(toCents(max) >= toCents(min)) ? 'Max bet must be at least the min bet' : null)
+    ? limitsProblem(min, max, myChips, bank, HOUSE_ROLE[c!.game as House])
     : (!okCents(bb) ? 'Big blind must be more than 0' : null)) : null;
   const keep = () => send({ t: 'limits', keep: true });
   const deal = () => {
     if (problem) return;
-    send(house ? { t: 'limits', keep: false, min: toCents(min), max: toCents(max) } : { t: 'limits', keep: false, bb: toCents(bb) });
+    send(house ? { t: 'limits', keep: false, min: toCents(min), max: toCents(max), ...bankMsg(bank) } : { t: 'limits', keep: false, bb: toCents(bb) });
   };
   const sbHint = okCents(bb) ? `Small blind ${fmt(Math.round(toCents(bb) / 2))}` : undefined;
-  return { c, name, mine, who, line, house, changing, setChanging, open, bb, setBb, min, setMin, max, setMax, problem, keep, deal, deadline, sbHint };
+  return { c, name, mine, who, line, house, changing, setChanging, open, bb, setBb, min, setMin, max, setMax, bank, setBank, problem, keep, deal, deadline, sbHint };
 }
