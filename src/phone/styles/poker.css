@@ -151,19 +151,14 @@
 .pk-pair--2 { background: var(--player-3); }
 .pk-pair--3 { background: var(--player-2); }
 .pk-ctag--drop { right: auto; left: 50%; transform: translateX(-50%); background: var(--red); color: var(--text); }
-/* Over the face-down cards (takes no height of its own). */
-.pk-peek {
-  position: absolute;
-  left: 50%;
-  top: 55%;
-  transform: translate(-50%, -50%);
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.7);
-  color: var(--text);
-  white-space: nowrap;
-  pointer-events: none;
-}
+.pk-hand-hint { color: var(--muted); }
+
+/* Hands turning over take the feed's place, and never step aside. */
+.pk-main > .pk-feed--hands, .pk-main.pk-main--tight > .pk-feed--hands { display: flex; }
+.pk-hands-line { min-height: 34px; }
+.pk-hands-line .pk-feed-text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-hands-name { color: var(--muted); }
+.pk-hands-cards { flex: none; display: flex; gap: 3px; }
 
 /* Split games: two labelled hands side by side. */
 .pk-split { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; }

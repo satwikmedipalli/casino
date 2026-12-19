@@ -11,7 +11,9 @@ import {
 import type { TableCore } from '../../common/useTableCore';
 import { AvatarTile } from '../../ui/Avatar';
 import { Button, IconButton } from '../../ui/Button';
-import { CardView, FlipCard, MiniCard } from '../../ui/Card';
+import { MiniCard } from '../../ui/Card';
+import { BoardSlot, OwnCard, TurnCard, holeSlots, useOpened } from '../../common/PokerCards';
+import type { Opened } from '../../common/PokerCards';
 import { Inset } from '../../ui/Panel';
 import { TurnBanner } from '../../ui/TurnBanner';
 import { FeedBubble, ReactionLayer, TableTalk } from '../../TableTalk';
@@ -26,7 +28,8 @@ export function WebPoker({ core, overlay, extras }: WebScreenProps) {
   const { s, send, talk, me } = core;
   const docked = useTalkDocked();
   const [raising, setRaising] = useState(false);
-  const canSwap = !!s.split && s.phase === 'playing' && !!me && !me.folded && me.cards.length > 0;
+  const opened = useOpened(s, me);
+  const canSwap = !!s.split && s.phase === 'playing' && s.dealing?.kind !== 'hole' && s.street !== 'showdown' && !!me && !me.folded && me.cards.length > 0;
   const swap = useSwap(canSwap, s.handNo);
   const nameOf = (id: string) => (id === s.you ? 'You' : s.seats.find(x => x.id === id)?.name ?? 'Someone');
   const over = isNightOver(s);
@@ -47,8 +50,8 @@ export function WebPoker({ core, overlay, extras }: WebScreenProps) {
         <Button size="sm" color="panel" onClick={core.onLeave}>Leave</Button>
       </>}
       rail={<PokerRail s={s} me={me} talk={talk} nameOf={nameOf} />}
-      stage={<Felt core={core} swap={swap} />}
-      dock={<Dock core={core} raising={raising} setRaising={setRaising} swap={canSwap ? swap : null} />}
+      stage={<Felt core={core} swap={swap} opened={opened} />}
+      dock={<Dock core={core} raising={raising} setRaising={setRaising} swap={canSwap ? swap : null} opened={opened} />}
       talk={<TableTalk talk={talk} as="docked" />} talkOpen={talk.open} onTalkClose={() => talk.setOpen(false)}
       overlay={overlay}>
       {extras}
@@ -149,7 +152,7 @@ function useBox(ref: React.RefObject<HTMLElement | null>): [number, number] {
  * fits the felt's height: we measure the height of everything that isn't a card (labels, plates, buttons)
  * and give the rest to the card rows, capped by the felt's width.
  */
-function Felt({ core, swap }: { core: TableCore; swap: Swap }) {
+function Felt({ core, swap, opened }: { core: TableCore; swap: Swap; opened: Opened }) {
   const { s, send, me, talk, picked } = core;
   const boxRef = useRef<HTMLDivElement>(null);
   const colRef = useRef<HTMLDivElement>(null);
@@ -157,7 +160,7 @@ function Felt({ core, swap }: { core: TableCore; swap: Swap }) {
   const [bw, setBw] = useState(64);
   const two = s.split === 'double' || s.split === 'highlow';
   const rows = two ? 2 : 1;
-  const n = me?.cards.length ?? 0;
+  const n = holeSlots(s, me);
   const split = !!s.split && n > 0;
   // Your cards are a touch bigger than the board; with two boards they match it so both boards stay big.
   const HOLE_K = two ? 1 : 1.2;
@@ -199,14 +202,12 @@ function Felt({ core, swap }: { core: TableCore; swap: Swap }) {
         <div className="wpk-center">
           {s.target && <div className="wpk-target px-label">{s.target.farthest ? 'Farthest from' : 'Closest to'} <b className="px-num">{s.target.value}</b></div>}
           <div className="wpk-boards">
-            {(two ? [s.board, s.board2] : [s.board]).map((cards, bi) => (
+            {(two ? [0, 1] : [0]).map(bi => (
               <div key={bi} className="wpk-board">
                 {two && <div className={`px-label wpk-board-label ${s.split === 'highlow' && bi === 1 ? 'wpk-low' : ''}`}>
                   {s.split === 'highlow' ? ['High', 'Low'][bi] : `Board ${bi + 1}`}</div>}
                 <div className="wpk-board-row">
-                  {[0, 1, 2, 3, 4].map(i => cards[i]
-                    ? <CardView key={`${s.handNo}-${bi}-${i}`} card={cards[i]} width={bw} wild={isWild(s, cards[i])} seed={`${s.handNo}${bi}${i}`} />
-                    : <div key={i} className="wpk-slot" style={{ width: bw, height: Math.round(bw * 1.4) }} aria-hidden="true" />)}
+                  {[0, 1, 2, 3, 4].map(i => <BoardSlot key={i} s={s} board={bi as 0 | 1} i={i} width={bw} wild={c => isWild(s, c)} emptyClass="wpk-slot" />)}
                 </div>
               </div>
             ))}
@@ -215,12 +216,12 @@ function Felt({ core, swap }: { core: TableCore; swap: Swap }) {
         <div className="wpk-hand">
           {me && n > 0
             ? s.split
-              ? <SplitHand s={s} me={me} send={send} cw={hw} swap={swap} />
-              : <Hand key={s.handNo} s={s} me={me} picked={picked} onTap={core.tapCard} cw={hw} />
+              ? <SplitHand s={s} me={me} n={n} send={send} cw={hw} swap={swap} opened={opened} />
+              : <Hand key={s.handNo} s={s} me={me} n={n} picked={picked} onTap={core.tapCard} cw={hw} opened={opened} />
             : <div className="wpk-hand-empty px-label">{s.phase === 'choosing' ? 'Next hand coming up' : 'Sitting out this hand'}</div>}
           {me && n > 0 && (
             <div className="wpk-hand-name">
-              {me.folded ? 'Folded' : (s.myHandName ?? '').split(' · ').filter(Boolean).join(' · ') || '\u00a0'}
+              {me.folded ? 'Folded' : opened.all ? s.myHandName || '\u00a0' : <span className="wpk-hand-hint">Peel a corner to look</span>}
             </div>
           )}
         </div>
@@ -230,6 +231,9 @@ function Felt({ core, swap }: { core: TableCore; swap: Swap }) {
   );
 }
 
+/** "Two Pair, Tens and Sixes" -> "Two Pair" on the narrow plates (the full name is in the tooltip). */
+const shortName = (n: string) => (n.includes(' · ') ? n : n.split(', ')[0]);
+
 function Opponents({ s, others, W, H }: { s: TableView; others: SeatView[]; W: number; H: number }) {
   const plateW = Math.min(W * 0.6, Math.max(110, (W * 0.94 - (others.length - 1) * 8) / others.length));
   return (
@@ -237,9 +241,10 @@ function Opponents({ s, others, W, H }: { s: TableView; others: SeatView[]; W: n
       {others.map(x => {
         const seat = s.seats.indexOf(x);
         const acting = s.phase === 'playing' && s.toAct === x.id;
-        const tag = x.sittingOut ? 'Next hand' : x.folded ? 'Folded' : x.allIn ? 'All in' : x.waiting ? 'Choosing' : x.bet > 0 ? `Bet ${fmt(x.bet)}` : '';
-        const shown = x.cards.length > 0 && x.inHand && !x.folded;
-        const cw = Math.max(16, Math.min(Math.round(H * 0.04), (plateW * 0.4) / Math.max(1, x.cards.length) - 2));
+        const tag = x.sittingOut ? 'Next hand' : x.folded ? (x.shown ? 'Showed' : 'Folded') : x.allIn ? 'All in' : x.waiting ? 'Choosing' : x.bet > 0 ? `Bet ${fmt(x.bet)}` : '';
+        const slots = holeSlots(s, x);
+        const shown = slots > 0 && (!x.folded || x.shown);
+        const cw = Math.max(16, Math.min(Math.round(H * 0.06), (plateW * 0.4) / Math.max(1, slots) - 2));
         return (
           <li key={x.id} className={`wpk-opp px-panel ${acting ? 'wpk-opp--acting' : ''} ${x.folded ? 'wpk-opp--folded' : ''}`} style={{ width: plateW }}>
             <AvatarTile name={x.name} seat={seat} size={32} />
@@ -247,12 +252,14 @@ function Opponents({ s, others, W, H }: { s: TableView; others: SeatView[]; W: n
               <span className="wpk-opp-name">{x.name}</span>
               <div className="wpk-opp-sub">
                 <b className="wpk-opp-chips px-num">{fmt(x.chips)}</b>
-                <span className={`wpk-opp-tag ${x.won ? 'wpk-opp-tag--won' : ''}`} title={x.handName}>{x.won ? `Won ${fmt(x.won)}` : x.handName && !x.folded ? x.handName : tag}</span>
+                <span className={`wpk-opp-tag ${x.won ? 'wpk-opp-tag--won' : ''}`} title={x.handName}>{x.won ? `Won ${fmt(x.won)}` : x.handName && !x.folded ? shortName(x.handName) : tag}</span>
               </div>
             </div>
             {shown && (
               <div className="wpk-opp-cards">
-                {x.cards.map((c, i) => <CardView key={i} card={c} width={cw} tilt={false} wild={isWild(s, c)} />)}
+                {Array.from({ length: slots }, (_, i) => i < x.cards.length
+                  ? <TurnCard key={`${s.handNo}-${i}`} card={x.cards[i]} width={cw} wild={isWild(s, x.cards[i])} />
+                  : <span key={i} style={{ width: cw }} />)}
               </div>
             )}
           </li>
@@ -264,56 +271,47 @@ function Opponents({ s, others, W, H }: { s: TableView; others: SeatView[]; W: n
 
 /* ---------------------------------------- Your cards ---------------------------------------- */
 
-function Hand({ s, me, picked, onTap, cw }: { s: TableView; me: SeatView; picked: number[]; onTap: (i: number) => void; cw: number }) {
-  const [peek, setPeek] = useState(false);
+function Hand({ s, me, n, picked, onTap, cw, opened }: { s: TableView; me: SeatView; n: number; picked: number[]; onTap: (i: number) => void; cw: number; opened: Opened }) {
   const choosing = isChoosing(s, me);
-  const up = peek || choosing || !!me.handName;
-  const n = me.cards.length;
   const arranging = choosing && s.pending!.kind === 'arrange';
   const grouped = s.pairs && !arranging && n > 2;
   return (
     <div className={`wpk-cards ${me.folded ? 'wpk-cards--folded' : ''}`} onContextMenu={e => e.preventDefault()}>
-      {me.cards.map((c, i) => {
+      {Array.from({ length: n }, (_, i) => {
+        const c = me.cards[i];
         const pair = pairIndex(s, picked, arranging, i, n);
         const isPicked = picked.includes(i) && !arranging;
-        const label = !up ? 'Show your cards' : choosing ? `Card ${i + 1}${isPicked ? ', picked' : ''}` : 'Hide your cards';
         return (
-          <button key={i} type="button" aria-label={label} aria-pressed={choosing ? isPicked || pair != null : undefined}
+          <OwnCard key={c ?? i} card={c} i={i} opened={opened} width={cw} wild={isWild(s, c)}
             className={`wpk-card ${grouped && i % 2 === 1 && i < n - 1 ? 'wpk-card--pair-end' : ''} ${isPicked ? 'wpk-card--picked' : ''}`}
-            onClick={() => (choosing ? onTap(i) : setPeek(v => !v))}>
-            <FlipCard card={c} up={up} width={cw} wild={isWild(s, c)} ring />
-            {pair != null && up && <span className={`wpk-ctag ${PAIR_TONES[pair].replace('pk-', 'wpk-')}`}>{pair + 1}</span>}
+            onPick={choosing ? () => onTap(i) : undefined} pressed={isPicked || pair != null} label={`Card ${i + 1}${isPicked ? ', picked' : ''}`}>
+            {pair != null && <span className={`wpk-ctag ${PAIR_TONES[pair].replace('pk-', 'wpk-')}`}>{pair + 1}</span>}
             {isPicked && <span className="wpk-ctag wpk-ctag--drop">DROP</span>}
-          </button>
+          </OwnCard>
         );
       })}
-      {!up && !me.folded && <div className="wpk-peek px-label">Click to look</div>}
     </div>
   );
 }
 
-interface Swap { on: boolean; sel: number | null; peek: boolean; setPeek: (f: (v: boolean) => boolean) => void; setSel: (v: number | null) => void; toggle: () => void }
+interface Swap { on: boolean; sel: number | null; setSel: (v: number | null) => void; toggle: () => void }
 
 /** Swap mode for split games (the button lives in the dock, the cards in SplitHand). Resets each hand. */
 function useSwap(canSwap: boolean, handNo: number): Swap {
   const [on, setOn] = useState(false);
   const [sel, setSel] = useState<number | null>(null);
-  const [peek, setPeek] = useState(false);
   useEffect(() => { if (!canSwap) { setOn(false); setSel(null); } }, [canSwap]);
-  useEffect(() => { setOn(false); setSel(null); setPeek(false); }, [handNo]);
-  return { on, sel, peek, setPeek, setSel, toggle: () => { setOn(!on); setSel(null); setPeek(true); } };
+  useEffect(() => { setOn(false); setSel(null); }, [handNo]);
+  return { on, sel, setSel, toggle: () => { setOn(!on); setSel(null); } };
 }
 
 /** Split games: your cards in two labelled hands; in swap mode, a card from each hand trades places. */
-function SplitHand({ s, me, send, cw, swap }: { s: TableView; me: SeatView; send: (m: ClientMsg) => void; cw: number; swap: Swap }) {
+function SplitHand({ s, me, n, send, cw, swap, opened }: { s: TableView; me: SeatView; n: number; opened: Opened; send: (m: ClientMsg) => void; cw: number; swap: Swap }) {
   const split = SPLITS[s.split!];
   const cards = me.cards as Card[];
-  const n = cards.length;
   const { on: swapping, sel, setSel } = swap;
-  const up = swap.peek || swapping || !!me.handName;
   const groupOf = (i: number) => (i < split.sizes[0] ? 0 : 1);
   const tap = (i: number) => {
-    if (!swapping) { swap.setPeek(v => !v); return; }
     if (sel == null || groupOf(sel) === groupOf(i)) { setSel(sel === i ? null : i); return; }
     const next = [...cards];
     [next[sel], next[i]] = [next[i], next[sel]];
@@ -329,30 +327,30 @@ function SplitHand({ s, me, send, cw, swap }: { s: TableView; me: SeatView; send
             <div className={`px-label wpk-split-label ${s.split === 'highlow' && g === 1 ? 'wpk-low' : ''}`}>{split.labels[g]}</div>
             <div className="wpk-cards">
               {idxs.map(i => (
-                <button key={i} type="button" className={`wpk-card ${sel === i ? 'wpk-card--picked' : ''}`}
-                  aria-label={!up ? 'Show your cards' : swapping ? `${split.labels[g]} card${sel === i ? ', picked' : ''}` : 'Hide your cards'}
-                  onClick={() => tap(i)}>
-                  <FlipCard card={cards[i]} up={up} width={cw} ring />
-                </button>
+                <OwnCard key={cards[i] ?? i} card={cards[i]} i={i} opened={opened} width={cw} className={`wpk-card ${sel === i ? 'wpk-card--picked' : ''}`}
+                  onPick={swapping ? () => tap(i) : undefined} pressed={sel === i} label={`${split.labels[g]} card${sel === i ? ', picked' : ''}`} />
               ))}
             </div>
           </div>
         ))}
       </div>
-      {!up && !me.folded && <div className="wpk-peek px-label">Click to look</div>}
     </div>
   );
 }
 
 /* ---------------------------------------- Dock ---------------------------------------- */
 
-function Dock({ core, raising, setRaising, swap }: { core: TableCore; raising: boolean; setRaising: (v: boolean) => void; swap: Swap | null }) {
+function Dock({ core, raising, setRaising, swap, opened }: { core: TableCore; raising: boolean; setRaising: (v: boolean) => void; swap: Swap | null; opened: Opened }) {
   const { s, send, me, picked, setPicked } = core;
-  const swapBtn = swap && (
+  // One side button: turn your cards over while any is still face down, then (split games) Swap cards.
+  const swapBtn = me && me.inHand && me.cards.length > 0 && !me.folded && !opened.all && s.phase === 'playing' ? (
+    <Button color="panel" className="wpk-act wpk-act--side" onClick={opened.openAll}>Turn cards over</Button>
+  ) : swap && (
     <Button color={swap.on ? 'yellow' : 'panel'} className="wpk-act wpk-act--side" onClick={swap.toggle}>
       {swap.on ? (swap.sel == null ? 'Done swapping' : 'Other hand') : 'Swap cards'}
     </Button>
   );
+  const showBtn = s.canShow && <Button color="blue" className="wpk-act wpk-act--side" onClick={() => send({ t: 'show_cards' })}>Show cards</Button>;
   const myTurn = isMyTurn(s, me);
   const [amount, setAmount] = useState(s.minRaiseTo);
   useEffect(() => { setRaising(false); setAmount(s.minRaiseTo); }, [s.toAct, s.street, s.handNo, s.currentBet]);
@@ -362,6 +360,7 @@ function Dock({ core, raising, setRaising, swap }: { core: TableCore; raising: b
       <div className="wpk-dock">
         <div className="w-dock-status">You're out of chips</div>
         <Button color="blue" className="wpk-act" onClick={() => send({ t: 'rebuy' })}>Rebuy {fmt(s.startingChips)}</Button>
+        {showBtn}
       </div>
     );
   }
@@ -373,6 +372,7 @@ function Dock({ core, raising, setRaising, swap }: { core: TableCore; raising: b
     return (
       <div className="wpk-dock">
         <div className="w-dock-status wpk-dock-hint">{pendingTitle(kind, s.pending!.count).replace(/\btap\b/i, m => (m[0] === 'T' ? 'Click' : 'click'))} <b className="px-num">{Math.min(picked.length, need)}/{need}</b></div>
+        {!opened.all && swapBtn}
         {kind === 'arrange' && <Button color="panel" className="wpk-act wpk-act--side" onClick={() => setPicked([])}>Reset</Button>}
         <Button color="blue" className="wpk-act" disabled={!ready} onClick={() => send(msg)}>{label}</Button>
       </div>
@@ -380,7 +380,7 @@ function Dock({ core, raising, setRaising, swap }: { core: TableCore; raising: b
   }
 
   if (!myTurn || !me) {
-    return <div className="wpk-dock"><div className="w-dock-status">{idleText(s, me) || '\u00a0'}</div>{swapBtn}</div>;
+    return <div className="wpk-dock"><div className="w-dock-status">{idleText(s, me) || '\u00a0'}</div>{showBtn || swapBtn}</div>;
   }
 
   const { clamp, canRaise, verb, quick } = raiseInfo(s, me);

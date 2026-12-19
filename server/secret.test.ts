@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CrapsRoll, SecretHit } from '../shared/types';
 import { eval5 } from './evaluate';
-import { Room } from './table';
+import { FastRoom as Room } from './fastRoom'; // poker dealing pauses skipped
 import type { CrapsRound } from './craps';
 import type { BaccaratRound } from './baccarat';
 import type { PlayerFacts, RoundResultInput } from './session';

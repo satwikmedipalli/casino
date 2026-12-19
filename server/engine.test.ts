@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bestHand, bestUsing, bestWild, eval5, triple9Number, worstHand } from './evaluate';
 import { isAK47Wild } from '../shared/types';
-import { Room } from './table';
+import { FastRoom as Room } from './fastRoom'; // poker dealing pauses skipped
 import { bankDraws, botMove, busterPay, isBlackjack, perfectPairs, settleHand, total, twentyOnePlus3 } from './blackjack';
 
 const score = (s: string) => eval5(s.split(' ')).score;
@@ -68,8 +68,7 @@ test('side pots with three all-ins of different sizes', () => {
   // Cards come off the end: burn, 3h 8c 9s, burn, Jd, burn, 4c.
   h.deck = ['4c', '2s', 'Jd', '2h', '9s', '8c', '3h', '2c'];
   while (room.phase === 'playing' && h.toAct) room.act(h.toAct, 'allin');
-  // Run out the board synchronously.
-  while (room.phase === 'playing') (room as any).endStreet();
+  while (room.phase === 'playing') room.runTimer();
   assert.equal(room.phase, 'showdown');
   const chips = Object.fromEntries(ps.map(p => [p.name, p.chips]));
   assert.deepEqual(chips, { P0: 300, P1: 400, P2: 300 });
@@ -101,7 +100,7 @@ test('cannot raise below the minimum, short all-in call is allowed', () => {
   assert.throws(() => room.act(sb, 'raise', 30), /Minimum is 0.40/);
   room.act(sb, 'raise', 100);
   room.act(h.bbId, 'allin');
-  while (room.phase === 'playing') (room as any).endStreet();
+  while (room.phase === 'playing') room.runTimer();
   assert.equal(room.players.reduce((s, p) => s + p.chips, 0), 1035);
   room.dispose();
 });
@@ -314,7 +313,7 @@ test('practice: bots play 200 hands of every game without losing or creating chi
         const d = r.botDecide(h.toAct);
         try { room.act(h.toAct, d.action, d.amount); } catch { room.act(h.toAct, 'call'); }
       } else {
-        r.endStreet(); // all-in runout
+        room.runTimer(); // all-in runout
       }
     }
     assert.equal(room.phase, 'showdown', `hand ${hand} (${game}) did not finish`);

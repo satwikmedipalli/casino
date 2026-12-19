@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { Room } from './table';
+import { FastRoom as Room } from './fastRoom'; // poker dealing pauses skipped
 
 /** Every test runs on a frozen fake clock: no real timers fire and deadlines are exact. */
 const T0 = 1_800_000_000_000;

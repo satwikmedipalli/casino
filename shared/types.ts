@@ -68,6 +68,7 @@ export interface SeatView {
   bet: number;
   cards: (Card | null)[]; // null = face down
   handName?: string;
+  shown?: boolean; // poker: these cards are face up for the whole table
   won?: number;
   waiting: boolean; // still has to drop / arrange cards
   sittingOut: boolean;    // joined mid-round: plays from the next round
@@ -257,6 +258,12 @@ export interface LastPick { game: GameId; target?: number; farthest?: boolean }
 /** The dealer's 10s Keep/Change step before a deal. */
 export interface Confirm { game: GameId; deadlineMs: number; bb?: number; min?: number; max?: number }
 
+/** Poker cards on the move. Nobody can act while this is set. */
+export type PokerDealing =
+  | { kind: 'hole'; cards: number } // each player is getting this many, one at a time
+  | { kind: 'board'; down: 0 | 1 | null; slow: 0 | 1 | 2 | 3; turnMs: number } // down = the board holding a face-down card
+  | { kind: 'show'; id: string | null }; // whose hand turns over next
+
 export interface TableView {
   code: string;
   you: string;
@@ -285,6 +292,8 @@ export interface TableView {
   maxRaiseTo: number;
   myHandName: string | null;
   pending: Pending | null;
+  dealing: PokerDealing | null;
+  canShow: boolean; // poker, after a round: you can turn your cards face up for everyone
   myReady: boolean;
   pairs: boolean; // 6 Card Omaha: hole cards are held as consecutive pairs
   wild: boolean;  // AK47
@@ -375,6 +384,7 @@ export type ClientMsg =
   | { t: 'act'; action: Action; amount?: number }
   | { t: 'discard'; cards: Card[] }
   | { t: 'arrange'; cards: Card[] }
+  | { t: 'show_cards' } // poker, after a round: turn your own cards face up
   | { t: 'rebuy' }
   | { t: 'bj_bet'; amount: number; sides?: Partial<Record<BJSide, number>> } // 0 = sit this round out
   | { t: 'bj_insure'; take: boolean }
