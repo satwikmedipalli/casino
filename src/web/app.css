@@ -501,6 +501,9 @@
   /* Blackjack and Craps fold the strip away: its button moves up into the header. */
   .app-phone .w-shell--bj:not(.w-shell--rail-open) > .w-rail, .app-phone .w-shell--craps:not(.w-shell--rail-open) > .w-rail, .app-phone .w-shell--craps > .w-rail-more { display: none; }
   .app-phone .w-shell--craps .w-head-tools > .w-rail-more { display: grid; }
+  .app-phone .wpk-board { flex-direction: row; gap: var(--wpk-gap); }
+  .app-phone .wpk-board-label { width: 58px; text-align: right; white-space: nowrap; letter-spacing: -1px; }
+  .app-phone .wpk-board:has(.wpk-board-label)::after { content: ''; width: 58px; }
   .app-phone .bjw-felt-print, .app-phone .wk-v-cards { display: none; }
   .app-phone .bjw-others { flex-basis: 102px; }
   .app-phone .bjw-bank { flex-basis: 23%; }
@@ -511,9 +514,6 @@
   .app-phone .wk-v-cards { display: none; }
   .app-phone .wk-variant.pk-variant .wk-v-meta { white-space: normal; line-height: .9; }
   .app-phone .wpk-col { padding: 4px 6px; }
-  .app-phone .wpk-board { flex-direction: row; gap: var(--wpk-gap); }
-  .app-phone .wpk-board-label { width: 58px; text-align: right; white-space: nowrap; letter-spacing: -1px; }
-  .app-phone .wpk-board:has(.wpk-board-label)::after { content: ''; width: 58px; }
   .app-phone .bjw-phone--bet > .bjw-others { flex-basis: 66px; }
   .app-phone .bjw-phone--bet .bjw-box-hands { display: none; }
   .app-phone .wcx-top { gap: 6px; --die: 30px; }
@@ -565,6 +565,10 @@
   .app-phone .wb-side-pays { font-size: 15px; line-height: .9; letter-spacing: -1px; }
   .app-phone .wp-seat--empty, .app-phone .wp-seat-name { letter-spacing: -1.5px; }
   .app-phone .wcx-chipbtn { font-size: 17px; }
+  .app-phone .wcx-tight .wcx-roller { gap: 3px; }
+  .app-phone .wcx-tight .wcx-roller .px-label { font-size: 16px; letter-spacing: -1px; white-space: normal; line-height: .8; }
+  .app-phone .bjw-mine .bjw-box-foot { letter-spacing: -.8px; line-height: .78; }
+  .app-phone .bjw-mine .bjw-box-foot > span { white-space: nowrap; }
 }
 
 /* ==================== Phones held sideways ==================== */
