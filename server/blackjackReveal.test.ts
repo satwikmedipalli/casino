@@ -65,25 +65,73 @@ test('reveal: the opening deal comes out one card at a time, in table order', ()
   const { room, b, c, bj } = table(['2s', '3s', '4s', '5s', '6s', '7s']);
   room.bjBet(b.id, 20);
   room.bjBet(c.id, 20);
+  const B = '??';
   const layout = () => {
     const v = room.view(b.id).bj!;
-    return [...v.players.map(y => y.hands[0].cards.join('')), v.dealer.map(x => x ?? '??').join('')];
+    return [...v.players.map(y => y.hands[0].cards.map(x => x ?? B).join('')), v.dealer.map(x => x ?? B).join('')];
   };
   assert.equal(bj.step, 'deal');
   assert.deepEqual(layout(), ['', '', ''], 'nothing lands the moment the last bet is in');
-  const seen = [];
-  for (let i = 0; i < 6; i++) { tick(room); seen.push(layout()); }
+  // Every face-up card lands as a back (a null), then its face turns, then the next one lands.
+  const seen: string[][] = [];
+  while (bj.step === 'deal') {
+    assert.equal(room.view(b.id).turnMsLeft, null, 'no clock while dealing');
+    assert.throws(() => room.bjAct(b.id, 'hit'), /not your turn/, 'no moves while dealing');
+    if (bj.turn && !bj.turn.turning) assert.throws(() => room.bjTurnCard(b.id, bj.turn!.n), /not your card/, 'nobody peels an opening card');
+    tick(room);
+    if ((bj.step as string) !== 'deal') break;
+    const now = layout();
+    if (JSON.stringify(now) !== JSON.stringify(seen.at(-1))) seen.push(now);
+  }
   assert.deepEqual(seen, [
-    ['2s', '', ''], ['2s', '3s', ''], ['2s', '3s', '4s'],
-    ['2s5s', '3s', '4s'], ['2s5s', '3s6s', '4s'], ['2s5s', '3s6s', '4s??'],
+    [B, '', ''], ['2s', '', ''],
+    ['2s', B, ''], ['2s', '3s', ''],
+    ['2s', '3s', B], ['2s', '3s', '4s'],
+    ['2s' + B, '3s', '4s'], ['2s5s', '3s', '4s'],
+    ['2s5s', '3s' + B, '4s'], ['2s5s', '3s6s', '4s'],
+    ['2s5s', '3s6s', '4s' + B],
   ]);
-  assert.equal(room.view(b.id).turnMsLeft, null, 'no clock while dealing');
-  assert.throws(() => room.bjAct(b.id, 'hit'), /not your turn/, 'no moves while dealing');
-  tick(room);
   assert.equal(bj.step, 'play');
   assert.equal(room.view(b.id).turnMsTotal, 30_000);
   assert.ok(room.view(b.id).turnMsLeft! > 29_000, 'the clock starts once the deal is done');
   room.dispose();
+});
+
+test('reveal: opening holds are longer after an Ace or a ten and for the up card, and a full table stays under 26s', () => {
+  // [first cards, second cards] for 1, 2 and 8 players.
+  const run = (first: string[], second: string[]) => {
+    const room = new Room('PACE', 1000, 20, () => {});
+    const bank = room.addPlayer('Bank');
+    const ps = first.map((_, i) => room.addPlayer(`P${i}`));
+    room.start(bank.id);
+    room.chooserId = bank.id;
+    room.choose(bank.id, 'blackjack', undefined, undefined, { min: 20, max: 200 });
+    const bj = room.bj!;
+    bj.deck = [...first, '6c', ...second, '7d'].reverse();
+    const r = room as any;
+    const schedule = r.schedule.bind(r);
+    let ms = 0;
+    const holds: Record<string, number> = {};
+    r.schedule = (t: number, fn: () => void) => {
+      if (bj.step === 'deal') { ms += t; if (bj.turn && !bj.turn.turning && !(bj.turn.card in holds)) holds[bj.turn.card] = t; }
+      schedule(t, fn);
+    };
+    for (const p of ps) room.bjBet(p.id, 20);
+    ms = 0;
+    while (bj.step === 'deal') tick(room);
+    room.dispose();
+    return { ms, holds };
+  };
+  const two = run(['As', '5h'], ['9s', 'Kh']);
+  assert.equal(two.holds['9s'], 1_700, 'next to an Ace');
+  assert.equal(two.holds['6c'], 1_700, 'the up card');
+  assert.equal(two.holds['Kh'], 500, 'a ten that comes second says nothing, so it must not slow the deal');
+  assert.equal(two.holds['As'], 500);
+  const low = ['2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s'];
+  const high = ['Ts', 'Js', 'Qs', 'Ks', 'Th', 'Jh', 'Qh', 'Kh'];
+  const quick = run(low, ['2h', '3h', '4h', '5h', '6h', '7h', '8h', '9h']).ms;
+  const slow = run(high, low).ms;
+  assert.ok(quick > 16_000 && slow < 26_000 && slow > quick, `full table: ${quick} to ${slow}ms`);
 });
 
 test('reveal: a Blackjack and the side bets are called only when their cards are out', () => {
@@ -91,14 +139,15 @@ test('reveal: a Blackjack and the side bets are called only when their cards are
   room.bjBet(b.id, 20, { pp: 20, t213: 20, buster: 20 });
   room.bjBet(c.id, 20, { pp: 20 });
   const side = (i: number) => room.view(c.id).bj!.players[i].sideResults.map(r => r.id);
-  for (let i = 0; i < 3; i++) tick(room);
+  const out = (i: number, n: number) => () => bj.players[i].hands[0].cards.length === n;
+  until(room, () => bj.turn?.card === 'Ks' && bj.turn.turning); // B's second card is turning: A K, and Q up
   assert.deepEqual([side(0), side(1)], [[], []]);
-  assert.ok(!room.events.some(e => e.kind === 'blackjack'));
-  tick(room); // B's second card: A K, and Q up
+  assert.ok(!room.events.some(e => e.kind === 'blackjack'), 'not before it has turned');
+  until(room, out(0, 2));
   assert.deepEqual(side(0), ['pp', 't213']);
   assert.equal(room.events.at(-1)!.kind, 'blackjack');
   assert.deepEqual(side(1), [], "C's second card is still to come");
-  tick(room);
+  until(room, out(1, 2));
   assert.deepEqual(side(1), ['pp']);
   until(room, ready(room));
   room.bjAct(c.id, 'stand');

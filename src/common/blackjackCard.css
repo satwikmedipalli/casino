@@ -17,10 +17,9 @@
   to { transform: rotateY(180deg); }
 }
 
-/* Your card to peel, bigger than its place in the hand. */
-.bjc--peel { z-index: 8; animation: none; }
-.bjc-peel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
-.bjc--down > .bjc-peel { top: 0; transform: translate(-50%, 0); }
+/* The place in the hand your card is heading for. */
+.bjc--held { border: 2px dashed var(--muted); border-radius: var(--radius); box-sizing: border-box; }
+.bjc--spot { z-index: 8; }
 
 @media (prefers-reduced-motion: reduce) {
   .bjc, .bjc--big > .px-card { animation: none; }

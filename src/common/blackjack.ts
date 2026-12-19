@@ -135,12 +135,11 @@ export function useBlackjackView(s: TableView, bj: BJView) {
     detail = waitingBets.length ? `Waiting for ${waitingBets.map(z => (z.id === s.you ? 'you' : nameOf(z.id))).join(', ')}` : 'Dealing';
   } else if (myPeel) {
     title = 'Your card';
-    // The peel can cover the hand's total, so it is here too.
     const showing = turn.hand === null ? bj.dealerTotal : y?.hands[turn.hand]?.total;
     detail = `${showing} showing · ${turn.big ? 'this one matters' : 'peel a corner'}`;
   } else if (bj.step === 'deal') {
     title = 'Dealing';
-    detail = 'One card at a time';
+    detail = !turn?.big ? 'One card at a time' : turn.hand === null ? "The bank's up card" : turn.id === s.you ? 'Could it be Blackjack?' : `Could ${nameOf(turn.id)} have Blackjack?`;
   } else if (bj.step === 'peek') {
     title = bj.peeked ? 'No Blackjack' : turn ? 'Blackjack?' : iAmBank ? 'You check your hole card' : 'The bank checks its hole card';
     detail = bj.peeked ? 'Play on' : turn ? '' : 'Does it have Blackjack?';
@@ -189,6 +188,14 @@ export function useBetPick(s: TableView, bj: BJView, chips: number, send: (m: Cl
 export function turnAt(bj: BJView, id: string, hand: number | null, i: number, count: number) {
   const t = bj.turn;
   return t && t.id === id && t.hand === hand && i === count - 1 ? t : null;
+}
+
+/** The card in play when it is yours to peel: what to show in the PeelSpot, until it lands. */
+export function peelOf(bj: BJView, you: string) {
+  const t = bj.turn;
+  if (!t || t.by !== you) return null;
+  const cards = t.hand === null ? bj.dealer : bj.players.find(y => y.id === t.id)?.hands[t.hand]?.cards;
+  return { turn: t, face: cards?.at(-1) ?? null };
 }
 
 export const bjAct = (send: (m: ClientMsg) => void, action: 'hit' | 'stand' | 'double' | 'split' | 'surrender') => send({ t: 'bj_act', action });

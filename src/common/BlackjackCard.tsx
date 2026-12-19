@@ -1,5 +1,6 @@
-// One Blackjack card on the table, for the web and phone screens: it slides in, lies face down while it is
-// the card in play, peels if it is yours, and turns over slowly when the server says so.
+// Blackjack cards on the table, for the web and phone screens. BlackjackCard is one card in a hand: it slides
+// in, lies face down while it is the card in play, and turns over slowly when the server says so.
+// PeelSpot is the large copy of your own card in play, set apart so the hand and its total stay in sight.
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { BJTurnView, Card } from '../../shared/types';
@@ -7,46 +8,47 @@ import { CardBack, CardView } from '../ui/Card';
 import { PeelCard } from '../ui/PeelCard';
 import './blackjackCard.css';
 
-const PEEL_MIN = 104; // a card you peel is at least this wide, whatever size the hand is drawn at
+function Turning({ card, width, ring }: { card: Card; width: number; ring?: boolean }) {
+  return (
+    <span className="bjc-turner">
+      <CardBack width={width} ring={ring} />
+      <span className="bjc-front"><CardView card={card} width={width} ring={ring} tilt={false} /></span>
+    </span>
+  );
+}
 
-export function BlackjackCard({ card, width, ring, seed, style, turn, onTurn, label, side = 'mid' }: {
+const boxOf = (w: number, turn?: BJTurnView | null) =>
+  ({ width: w, height: Math.round(w * 1.4), ...(turn ? { '--turn': `${turn.ms}ms` } : {}) }) as CSSProperties;
+
+export function BlackjackCard({ card, width, ring, seed, style, turn, you }: {
   card: Card | null; width: number; ring?: boolean; seed: string; style?: CSSProperties;
   /** Set only on the card in play. */
   turn?: BJTurnView | null;
-  onTurn: (n: number) => void;
-  label: string;
-  /** Which way the larger peel card grows from the card's place in the hand. */
-  side?: 'mid' | 'down';
+  you: string;
 }) {
-  const [peeled, setPeeled] = useState<{ n: number; card: Card } | null>(null);
   const w = Math.round(width);
-  const box = { width: w, height: Math.round(w * 1.4), ...style };
-  const own = turn && (turn.card ?? (peeled?.n === turn.n ? peeled.card : null));
-  // Yours to peel: it stays on your screen, open, while the table sees it turn.
-  if (turn && own && (!turn.turning || peeled?.n === turn.n)) {
-    const pw = Math.max(w, PEEL_MIN);
-    return (
-      <span className={`bjc bjc--peel bjc--${side}`} style={box}>
-        <span className="bjc-peel">
-          <PeelCard key={turn.n} card={own} width={pw} label={label} revealed={peeled?.n === turn.n}
-            onReveal={() => { setPeeled({ n: turn.n, card: own }); onTurn(turn.n); }} />
-        </span>
-      </span>
-    );
-  }
-  if (turn?.turning && card) {
-    return (
-      <span className="bjc bjc--turning" style={{ ...box, '--turn': `${turn.ms}ms` } as CSSProperties}>
-        <span className="bjc-turner">
-          <CardBack width={w} ring={ring} />
-          <span className="bjc-front"><CardView card={card} width={w} ring={ring} tilt={false} /></span>
-        </span>
-      </span>
-    );
-  }
+  const box = { ...boxOf(w, turn), ...style };
+  // You are holding this one: its place in the hand waits for it.
+  if (turn && turn.by === you) return <span className="bjc bjc--held" style={box} aria-hidden="true" />;
+  if (turn?.turning && card) return <span className="bjc bjc--turning" style={box}><Turning card={card} width={w} ring={ring} /></span>;
   return (
-    <span className={`bjc ${turn ? 'bjc--wait' : ''} ${turn?.big ? 'bjc--big' : ''}`} style={box}>
+    <span className={`bjc ${turn?.big ? 'bjc--big' : ''}`} style={box}>
       <CardView card={card} width={w} ring={ring} seed={seed} />
+    </span>
+  );
+}
+
+/** Your card in play, large. Keep it mounted with key={turn.n} until the card has landed. */
+export function PeelSpot({ turn, face, width, onTurn, label, className = '' }: {
+  turn: BJTurnView; face: Card | null; width: number; onTurn: (n: number) => void; label: string; className?: string;
+}) {
+  const [peeled, setPeeled] = useState<Card | null>(null);
+  const card = peeled ?? turn.card;
+  return (
+    <span className={`bjc bjc--spot ${turn.turning && !peeled ? 'bjc--turning' : ''} ${className}`} style={boxOf(width, turn)}>
+      {turn.turning && !peeled && face
+        ? <Turning card={face} width={width} />
+        : card && <PeelCard card={card} width={width} label={label} revealed={!!peeled} onReveal={() => { setPeeled(card); onTurn(turn.n); }} />}
     </span>
   );
 }
