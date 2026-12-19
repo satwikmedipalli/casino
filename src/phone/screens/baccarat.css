@@ -57,7 +57,7 @@
 
 /* ---------- felt and spots ---------- */
 .bac-felt { display: flex; flex-direction: column; gap: 10px; }
-.bac-spots { display: grid; grid-template-columns: 1fr 0.8fr 1fr; gap: 8px; }
+.bac-spots { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1fr); gap: 8px; }
 .bac-spots.n1 { grid-template-columns: 1fr; }
 .bac-spot {
   position: relative;

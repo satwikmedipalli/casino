@@ -139,7 +139,7 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
   );
 
   const mine = [...b.mainSpots, ...b.sideSpots].filter(id => myBets[id]).map(id => `${spotInfo(id).name} ${fmt(myBets[id]!)}`);
-  const betLine = mine.length > 3 ? `You: ${fmt(myStake)} on ${mine.length} spots` : mine.length ? `You: ${mine.join(' · ')}` : `${fmt(b.onTable)} on the table`;
+  const betLine = mine.length > 2 ? `You: ${fmt(myStake)} on ${mine.length} spots` : mine.length ? `You: ${mine.join(' · ')}` : `${fmt(b.onTable)} on the table`;
 
   // ---------- the card being opened: the height left by everything else, from the whole screen so it never changes size mid-coup ----------
   const spotsH = 84 + (sideSpots.length ? (sideSpots.length > 4 ? 106 : 54) : 0);
