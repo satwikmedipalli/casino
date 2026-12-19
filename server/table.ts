@@ -162,6 +162,7 @@ interface BJPlayer {
   sideResults: BJSideResult[];
   staked: number; // everything this player has put in this round
   net?: number;
+  short?: string; // the bank couldn't pay in full: said when this result lands
 }
 /**
  * One card lying face down on its way over. It is kept off the hand until it has turned, so no total,
@@ -216,6 +217,7 @@ export class Room {
     player: id => (id === HOUSE_ID ? this.bank(id) : this.player(id)),
     say: msg => this.say(msg),
     timed: (ms, fn) => this.timed(ms, fn),
+    timeLeft: () => Math.max(0, (this.turnDeadline ?? Date.now()) - Date.now()),
     schedule: (ms, fn) => { this.turnDeadline = null; this.schedule(ms, fn); },
     bot: fn => this.botSchedule(fn),
     finish: ms => { this.phase = 'showdown'; this.turnDeadline = null; this.schedule(ms, () => this.nextHand()); },
@@ -531,9 +533,8 @@ export class Room {
     p.connected = connected;
     // Don't make everyone wait 40s on someone whose phone went to sleep.
     if (connected || this.phase !== 'playing') return;
-    const house = this.house;
+    if (this.house?.kind === 'baccarat') this.house.away(id);
     if (this.hand?.toAct === id
-      || (house?.kind === 'baccarat' && house.squeezing(id))
       || (this.bj?.active && !this.bj.busy && this.bj.players[this.bj.active.i].id === id)) this.hurry(AWAY_TURN_MS);
   }
 
@@ -1763,7 +1764,7 @@ export class Room {
       this.player(y.id)!.chips += pay;
       y.net! += pay;
       bankNet -= pay;
-      if (pay < profit) this.say(`The bank ran dry: ${this.player(y.id)!.name} gets ${fmt(pay)} of ${fmt(profit)}`);
+      if (pay < profit) y.short = `The bank ran dry: ${this.player(y.id)!.name} gets ${fmt(pay)} of ${fmt(profit)}`;
     }
     bj.bankNet = bankNet;
     this.schedule(BJ_LAND_MS, () => this.bjLand());
@@ -1776,6 +1777,7 @@ export class Room {
     const left = bj.players.filter(y => y.bet && !bj.landed.has(y.id));
     if (!left.length) return this.bjFinish();
     bj.landed.add(left[0].id);
+    if (left[0].short) this.say(left[0].short);
     this.schedule(left.length > 1 ? BJ_LAND_MS : BJ_BEAT_MS, () => this.bjLand());
   }
 

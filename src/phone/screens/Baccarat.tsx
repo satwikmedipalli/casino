@@ -45,6 +45,11 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
   const short = layoutBox.h > 0 && layoutBox.h < 740;
   const total = s.turnMsTotal || 30_000;
 
+  const live = bac.step !== 'bet'; // bets are locked: the card being opened takes the middle
+  // Short phones while cards open: one line of bets instead of the spots, so nothing is cut off.
+  const tight = short && live && bac.step !== 'done';
+  const tiny = tight && layoutBox.h < 640; // 320x568: the banner and hands shrink too
+
   // ---------- status banner ----------
   const info = bacBanner(s, b);
   const banner = info.kind === 'result'
@@ -54,12 +59,11 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
         <div className="bac-status-main">{info.line}</div>
       </div>
     )
-    : <TurnBanner mine={info.mine} title={info.title} detail={short && b.betting ? undefined : info.detail}
+    : <TurnBanner mine={info.mine} title={info.title} detail={short && b.betting ? undefined : tiny ? info.detail.replace(' · swipe to open', '') : info.detail}
         deadline={info.timed ? deadline : undefined} total={info.timed ? total : undefined}
         onExtend={info.extend && s.canExtend ? () => send({ t: 'extend' }) : undefined} extensionsLeft={me?.extensionsLeft ?? 0} />;
 
   // ---------- hands ----------
-  const live = bac.step !== 'bet'; // bets are locked: the card being opened takes the middle
   const cardW = short ? 44 : 56;
   const hand = (side: 'player' | 'banker') => {
     const cards = bac[side];
@@ -134,9 +138,12 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
     </Panel>
   );
 
+  const mine = [...b.mainSpots, ...b.sideSpots].filter(id => myBets[id]).map(id => `${spotInfo(id).name} ${fmt(myBets[id]!)}`);
+  const betLine = mine.length > 3 ? `You: ${fmt(myStake)} on ${mine.length} spots` : mine.length ? `You: ${mine.join(' · ')}` : `${fmt(b.onTable)} on the table`;
+
   // ---------- the card being opened: the height left by everything else, from the whole screen so it never changes size mid-coup ----------
   const spotsH = 84 + (sideSpots.length ? (sideSpots.length > 4 ? 106 : 54) : 0);
-  const focusW = Math.max(96, Math.min(220, Math.floor(Math.min(layoutBox.w * 0.55, (layoutBox.h - (short ? 490 : 560) - spotsH) / 1.4))));
+  const focusW = Math.max(tiny ? 88 : 96, Math.min(220, Math.floor(Math.min(layoutBox.w * 0.55, (layoutBox.h - (short ? 490 : 560) - spotsH) / 1.4))));
 
   // ---------- action bar ----------
   let actions: JSX.Element | null = null;
@@ -225,14 +232,14 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
   );
   return (
     <Swirl game="bac" className="bac-screen">
-      <div className={`bac-layout ${short ? 'short' : ''} ${live ? 'live' : ''}`} ref={layoutRef}>
+      <div className={`bac-layout ${short ? 'short' : ''} ${tiny ? 'tiny' : ''} ${live ? 'live' : ''}`} ref={layoutRef}>
         <div className="bac-head">{header}</div>
         <div className="bac-banner">{banner}</div>
         <main className="bac-main">
           <Panel className="bac-hands">{hand('player')}{hand('banker')}</Panel>
           {live && bac.step !== 'done' && <Panel className="bac-stage"><BacFocusStage b={b} handNo={s.handNo} width={focusW} send={send} /></Panel>}
           {results}
-          {spots}
+          {tight ? <div className="bac-betline">{betLine}</div> : spots}
           {feed}
           <Road cells={bac.road} />
         </main>

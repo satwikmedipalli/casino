@@ -211,3 +211,12 @@
 .bac-more { padding: 2px 8px; }
 /* Same banner height all coup, so the card in the middle never moves under a finger. */
 .bac-layout.live .bac-banner > * { min-height: 112px; }
+.bac-betline { font-size: 18px; line-height: 1.1; text-align: center; }
+/* 320x568 while cards open: the banner already names the card, so its label and the squeezers' names go. */
+.bac-layout.tiny { gap: 6px; }
+.bac-layout.tiny .bac-banner > * { min-height: 88px; padding: 6px 10px 8px; gap: 4px; }
+.bac-layout.tiny .px-banner-title { font-size: 14px; }
+.bac-layout.tiny .bac-hand-note, .bac-layout.tiny .bac-focus-name { display: none; }
+.bac-layout.tiny .bac-main { gap: 6px; padding: 4px 4px 2px; }
+.bac-layout.tiny .bac-hands, .bac-layout.tiny .bac-stage { padding: 6px 8px 10px; }
+.bac-layout.tiny .bac-actions { padding: 4px; }

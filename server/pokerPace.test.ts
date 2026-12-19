@@ -477,7 +477,8 @@ test('dropping out and back in never adds time to a turn', t => {
   bac.room.bacDone(bac.b.id);
   const coup = bac.room.house as import('./baccarat').BaccaratRound;
   for (let i = 0; i < 400 && coup.step !== 'squeeze'; i++) t.mock.timers.tick(100);
-  assert.ok(coup.squeezing(bac.a.id));
+  const squeezing = () => coup.step === 'squeeze' && coup.focus?.by === bac.a.id;
+  assert.ok(squeezing());
   const card = coup.focus!.i;
-  flap(bac.room, bac.a.id, () => coup.squeezing(bac.a.id) && coup.focus!.i === card);
+  flap(bac.room, bac.a.id, () => squeezing() && coup.focus!.i === card);
 });
