@@ -20,8 +20,8 @@ export const GAMES: GameInfo[] = [
   { id: 'omaha6', name: '6 Card Omaha', blurb: 'Lock 3 pairs, drop a pair each street', ready: true, maxPlayers: 7 },
   { id: 'double_board', name: 'Double Board', blurb: '4 cards, two boards, split pot', ready: true, maxPlayers: 9 },
   { id: 'high_low', name: 'High-Low', blurb: 'Best hand on High, worst on Low', ready: true, maxPlayers: 9 },
-  { id: 'blackjack', name: 'Blackjack', blurb: 'Everyone plays you: you are the bank', ready: true, maxPlayers: 9 },
-  { id: 'baccarat', name: 'Baccarat', blurb: 'Bet Player, Banker or Tie: you are the house', ready: true, maxPlayers: 9 },
+  { id: 'blackjack', name: 'Blackjack', blurb: 'Closest to 21 beats the bank', ready: true, maxPlayers: 9 },
+  { id: 'baccarat', name: 'Baccarat', blurb: 'Bet Player, Banker or Tie', ready: true, maxPlayers: 9 },
   { id: 'craps', name: 'Craps', blurb: 'Everyone bets the dice: you are the house', ready: true, maxPlayers: 9 },
 ];
 
@@ -29,11 +29,17 @@ export const GAMES: GameInfo[] = [
 export type GameCategory = 'poker' | 'blackjack' | 'baccarat' | 'craps';
 export const CATEGORIES: { id: GameCategory; name: string; blurb: string }[] = [
   { id: 'poker', name: 'Poker', blurb: "Everyone plays each other. 10 ways to play, from Hold'em to Triple 9" },
-  { id: 'blackjack', name: 'Blackjack', blurb: 'Get closer to 21 than the bank. You are the bank' },
-  { id: 'baccarat', name: 'Baccarat', blurb: 'Bet Player, Banker or Tie. You are the house' },
-  { id: 'craps', name: 'Craps', blurb: 'Everyone bets on the dice. You are the house' },
+  { id: 'blackjack', name: 'Blackjack', blurb: 'Get closer to 21 than the bank, without going over' },
+  { id: 'baccarat', name: 'Baccarat', blurb: 'Bet Player, Banker or Tie. Closest to 9 wins' },
+  { id: 'craps', name: 'Craps', blurb: 'Everyone bets on the dice. Take turns to roll' },
 ];
-/** Blackjack, Baccarat and Craps: one player is the bank/house and everyone plays against them. */
+/**
+ * No dealer: the table itself is the bank. It stands in for a player id wherever the bank is named
+ * (bankerId, houseId, nets, feed lines) and is never a seat.
+ */
+export const HOUSE_ID = 'house';
+export const HOUSE_NAME = 'The house';
+/** Blackjack, Baccarat and Craps: one player (or the table, with no dealer) is the bank/house and everyone plays against it. */
 export const isHouseGame = (g: GameId | null | undefined): boolean => g === 'blackjack' || g === 'baccarat' || g === 'craps';
 export const categoryOf = (g: GameId): GameCategory => (g === 'blackjack' || g === 'baccarat' || g === 'craps' ? g : 'poker');
 
@@ -112,7 +118,7 @@ export interface BJSeatView {
 export interface BJView {
   min: number;
   max: number;
-  bankerId: string;
+  bankerId: string; // HOUSE_ID with no dealer
   step: BJStep;
   players: BJSeatView[]; // seat order from the bank's left
   dealer: (Card | null)[];
@@ -169,7 +175,7 @@ export interface BacSeatView { id: string; bets: Partial<Record<BacSpot, number>
 export interface BacView {
   min: number;
   max: number;
-  bankerId: string;
+  bankerId: string; // HOUSE_ID with no dealer
   rules: BacRules;
   step: BacStep;
   player: (Card | null)[];
@@ -202,17 +208,21 @@ export interface CrapsWin { id: string; key: CrapsKey; win: number } // win > 0 
 export interface CrapsView {
   min: number;
   max: number;
-  bankerId: string;
+  bankerId: string; // HOUSE_ID with no dealer
   shooterId: string;
   point: number | null;
   step: 'bet' | 'rolling' | 'done';
-  dice: [number, number] | null;
+  dice: [number, number] | null; // null until both have landed
+  /** Mid-roll: the first die, once it has landed. */
+  firstDie: number | null;
   rollNo: number;
   history: CrapsRoll[];
   seats: CrapsSeatView[];
   lastWins: CrapsWin[];
   bankNet: number;
   ended: string | null;
+  /** Who may stop craps between rolls: the shooter, and the house (no dealer: whoever picked the game). */
+  stopIds: string[];
 }
 const CRAPS_NAMES: Record<string, string> = {
   pass: 'Pass line', dontpass: "Don't pass", passodds: 'Pass odds', dontodds: "Don't pass odds", come: 'Come', dontcome: "Don't come",
@@ -250,12 +260,14 @@ export const EXTENSIONS_PER_NIGHT = 5;
 export const ROOM_NAME_MAX = 24;
 /** oneGame: null = dealer's choice; a game id = every dealer deals that game (the deal still rotates). */
 export interface RoomSettings { startingChips: number; turnSecs: TurnSecs; secretBets: { on: boolean; amount: number }; oneGame: GameId | null }
-/** rules: BJRules | BacRules | {} per game. botHouse: practice only, a bot is the bank/house. */
-export interface HouseLimits { min: number; max: number; rules?: unknown; botHouse?: boolean }
+/** Who the bank is. Neither = the player who picked. noDealer = the table itself; botHouse = a bot (practice only). */
+export interface BankChoice { noDealer?: boolean; botHouse?: boolean }
+/** rules: BJRules | BacRules | {} per game. */
+export interface HouseLimits extends BankChoice { min: number; max: number; rules?: unknown }
 export type HouseGameId = 'blackjack' | 'baccarat' | 'craps';
 export interface LastPick { game: GameId; target?: number; farthest?: boolean }
 /** The dealer's 10s Keep/Change step before a deal. */
-export interface Confirm { game: GameId; deadlineMs: number; bb?: number; min?: number; max?: number }
+export interface Confirm extends BankChoice { game: GameId; deadlineMs: number; bb?: number; min?: number; max?: number }
 
 export interface TableView {
   code: string;
@@ -323,7 +335,7 @@ export interface LastResult {
   handNo: number;
   game: GameId;
   winners: LastResultWinner[];
-  nets: Record<string, number>;
+  nets: Record<string, number>; // with no dealer the bank is HOUSE_ID
   big: string[];      // ids that get the full-screen Big win
   foldWin?: boolean;  // poker: everyone else folded (no hand name or cards)
   /** B5, poker: per winner, the pots they won in order ("Pot", "Side pot", "Side pot 2"…). Refunds are left out. */
@@ -367,11 +379,11 @@ export type ClientMsg =
   | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number; weekday?: string } // any bots = practice with 4
   | { t: 'rename'; name: string }   // host only
   | { t: 'settings'; startingChips?: number; turnSecs?: number; bb?: number; secretBets?: { on: boolean; amount: number }; oneGame?: GameId | null } // host only
-  | { t: 'limits'; keep: true } | { t: 'limits'; keep: false; bb?: number; min?: number; max?: number } // the dealer, during confirm
+  | { t: 'limits'; keep: true } | ({ t: 'limits'; keep: false; bb?: number; min?: number; max?: number } & BankChoice) // the dealer, during confirm
   | { t: 'extend' }
   | { t: 'join'; code: string; name: string; token?: string }
   | { t: 'start' }
-  | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number; rules?: Partial<BJRules>; botHouse?: boolean }; bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean }; craps?: { min: number; max: number; botHouse?: boolean } }
+  | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number; rules?: Partial<BJRules> } & BankChoice; bac?: { min: number; max: number; rules?: Partial<BacRules> } & BankChoice; craps?: { min: number; max: number } & BankChoice }
   | { t: 'act'; action: Action; amount?: number }
   | { t: 'discard'; cards: Card[] }
   | { t: 'arrange'; cards: Card[] }
@@ -410,7 +422,11 @@ export function fmt(cents: number): string {
 
 // ---- B5: End of the night ----
 /** One row of the ranking. net = chips now − (starting chips + rebuys). Leavers stay in. */
-export interface NightRank { id: string; name: string; net: number; chips: number; buyIn: number; left: boolean }
+export interface NightRank {
+  id: string; name: string; net: number; chips: number; buyIn: number; left: boolean;
+  /** The part of net won from (+) or lost to (-) the house in no-dealer rounds. */
+  vsHouse: number;
+}
 /** "from pays to amount" (cents). */
 export interface NightTransfer { from: string; fromName: string; to: string; toName: string; amount: number }
 export interface NightAwards {
@@ -429,6 +445,8 @@ export interface NightSummary {
   ms: number;         // endedAt − startedAt
   hands: number;
   ranking: NightRank[];       // best net first
-  transfers: NightTransfer[]; // greedy settle-up, sums to zero
+  transfers: NightTransfer[]; // greedy settle-up of what players owe each other; house money is not in it
+  /** The table's own result in no-dealer rounds, or null when there were none. ranking nets + house.net = 0. */
+  house: { net: number } | null;
   awards: NightAwards;
 }

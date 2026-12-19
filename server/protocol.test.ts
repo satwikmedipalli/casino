@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './table';
+import { landDice } from './testDice';
 import type { CrapsRound } from './craps';
 import type { RoundResultInput } from './session';
 
@@ -271,7 +272,7 @@ test('craps: shooter streak = rolls before the seven-out; result facts carry eve
   const c = room.house as CrapsRound;
   c.rig = [[3, 3], [2, 3], [4, 4], [5, 2]];
   room.crapsBet(a.id, 'pass', 10);
-  for (let i = 0; i < 4; i++) { room.crapsRoll(a.id); room.runTimer(); }
+  for (let i = 0; i < 4; i++) { room.crapsRoll(a.id); landDice(room); }
   assert.equal(c.step, 'done');
   assert.equal(room.stats.players.get(a.id)!.streak, 3);
   const input = record.mock.calls[0].arguments[0] as RoundResultInput;
@@ -419,8 +420,8 @@ test('craps: the streak is recorded however the turn ends (house out of chips he
   const c = room.house as CrapsRound;
   c.rig = [[3, 3], [4, 2]];
   room.crapsBet(a.id, 'pass', 10);
-  room.crapsRoll(a.id); room.runTimer(); // point 6
-  room.crapsRoll(a.id); room.runTimer(); // 6 made: the house pays its last 10
+  room.crapsRoll(a.id); landDice(room); // point 6
+  room.crapsRoll(a.id); landDice(room); // 6 made: the house pays its last 10
   assert.equal(c.step, 'done');
   assert.match(c.ended!, /out of chips/);
   assert.equal(room.stats.players.get(a.id)!.streak, 2);

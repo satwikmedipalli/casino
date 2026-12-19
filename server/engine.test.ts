@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { bestHand, bestUsing, bestWild, eval5, triple9Number, worstHand } from './evaluate';
 import { isAK47Wild } from '../shared/types';
 import { Room } from './table';
+import { landDice } from './testDice';
 import { bankDraws, botMove, busterPay, isBlackjack, perfectPairs, settleHand, total, twentyOnePlus3 } from './blackjack';
 
 const score = (s: string) => eval5(s.split(' ')).score;
@@ -756,7 +757,7 @@ test('practice craps: 200 rounds of random bets never create or lose chips', () 
       }
       c.roll(c.shooterId);
       rolls++;
-      room.runTimer();
+      landDice(room);
       const table = room.players.reduce((t, p) => t + p.chips, 0) + c.seats.reduce((t, y) => t + Object.values(y.bets).reduce((u, v) => u + v, 0), 0);
       assert.equal(table, before, `shooter ${shooter} roll ${i}: chips on the table plus in stacks must stay the same`);
     }
@@ -783,13 +784,13 @@ test('craps: a pass line bet with odds through a point, the point made ends the 
   c.rig = [[3, 3], [4, 2], [2, 2], [5, 2]];
   room.crapsBet(a.id, 'pass', 10);
   assert.throws(() => room.crapsBet(a.id, 'passodds', 10), /point/);
-  room.crapsRoll(a.id); room.runTimer();
+  room.crapsRoll(a.id); landDice(room);
   assert.equal(c.point, 6);
   room.crapsBet(a.id, 'passodds', 50);
   assert.throws(() => room.crapsBet(a.id, 'passodds', 10), /Max/, 'odds capped at 5x on 6');
   assert.throws(() => room.crapsRemove(a.id, 'pass'), /stay up/);
   room.crapsBet(b.id, 'place8', 12);
-  room.crapsRoll(a.id); room.runTimer();
+  room.crapsRoll(a.id); landDice(room);
   assert.equal(a.chips, 1000 + 10 + 60, 'pass 1:1 plus odds 6:5 on 50');
   assert.equal(c.point, null);
   assert.equal(c.step, 'done', 'the point made ends the round');

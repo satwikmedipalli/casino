@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { CHAT_MAX, EXTENSIONS_PER_NIGHT, GAMES, ROOM_NAME_MAX, SPLITS, TURN_SECS, fmt, isAK47Wild, isReactKind } from '../shared/types';
-import type { Action, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult, BacRoadCell, BacRules, BacSpot, CrapsKey, LastResult, ReactKind, RoundEvent, Confirm, HouseGameId, HouseLimits, LastPick, RoomSettings, TurnSecs, SecretHit } from '../shared/types';
+import { CHAT_MAX, EXTENSIONS_PER_NIGHT, GAMES, HOUSE_ID, HOUSE_NAME, ROOM_NAME_MAX, SPLITS, TURN_SECS, fmt, isAK47Wild, isReactKind } from '../shared/types';
+import type { Action, BankChoice, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult, BacRoadCell, BacRules, BacSpot, CrapsKey, LastResult, ReactKind, RoundEvent, Confirm, HouseGameId, HouseLimits, LastPick, RoomSettings, TurnSecs, SecretHit } from '../shared/types';
 import { BaccaratRound, cleanBacRules } from './baccarat';
-import type { Host } from './baccarat';
+import type { Host, HousePlayer } from './baccarat';
 import { CrapsRound } from './craps';
 import { bankDraws, botMove, busterPay, cardValue, cleanRules, isBlackjack, perfectPairs, settleHand, shoe, total, twentyOnePlus3 } from './blackjack';
 import { newDeck, rankValue } from './cards';
@@ -23,6 +23,7 @@ const RUNOUT_MS = 1_500;
 const SHOWDOWN_MS = 8_000;
 const FOLD_WIN_MS = 3_500;
 const MAX_PLAYERS = 9;
+const MAX_LIMIT = 100_000_000; // house games: the biggest max bet, 1,000,000.00
 const CHAT_KEEP = 50;
 const CHAT_GAP_MS = 500;
 const REACT_MS = 1_200;     // bots react this long after a round
@@ -152,7 +153,7 @@ export class Room {
   house: BaccaratRound | CrapsRound | null = null;
   private bacRoad: BacRoadCell[] = [];
   private hostApi: Host = {
-    player: id => this.player(id),
+    player: id => (id === HOUSE_ID ? this.bank(id) : this.player(id)),
     say: msg => this.say(msg),
     timed: (ms, fn) => this.timed(ms, fn),
     schedule: (ms, fn) => { this.turnDeadline = null; this.schedule(ms, fn); },
@@ -283,7 +284,7 @@ export class Room {
   }
 
   /** The dealer answers the limits step: Keep deals with the stored limits, Change sets new ones and deals. */
-  limits(by: string, keep: boolean, change?: { bb?: number; min?: number; max?: number }) {
+  limits(by: string, keep: boolean, change?: { bb?: number; min?: number; max?: number } & BankChoice) {
     const c = this.confirm;
     if (!c || this.phase !== 'choosing') throw new GameError('Nothing to confirm right now');
     if (by !== this.chooserId) throw new GameError('Only the dealer sets the limits');
@@ -294,7 +295,9 @@ export class Room {
       const max = Number(change?.max ?? stored.max);
       if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max < min) throw new GameError('Set a min bet, and a max bet at least as big');
       // The start checks the house has the max; store only once it deals.
-      this.deal(c.game, undefined, undefined, { ...stored, min, max });
+      const asked = change?.noDealer !== undefined || change?.botHouse !== undefined;
+      const { noDealer, botHouse } = asked ? change! : stored;
+      this.deal(c.game, undefined, undefined, { min, max, rules: stored.rules, noDealer, botHouse });
       return;
     }
     const bb = Number(change?.bb);
@@ -326,7 +329,9 @@ export class Room {
     p.extUsed++;
     if (this.hand) this.hand.hp.get(id)!.fee += cost;
     else {
-      this.player(this.houseOwner()!)!.chips += cost;
+      const owner = this.houseOwner()!;
+      if (owner === HOUSE_ID) this.stats.houseMoved(id, -cost);
+      else this.player(owner)!.chips += cost;
       this.houseFees.set(id, (this.houseFees.get(id) ?? 0) + cost);
     }
     this.rearm(EXTEND_MS);
@@ -354,7 +359,7 @@ export class Room {
     return null;
   }
 
-  /** Who gets a house-game extension fee: the bank / house. */
+  /** Who gets a house-game extension fee: the bank / house (HOUSE_ID with no dealer). */
   private houseOwner(): string | null {
     return this.bj?.bankerId ?? this.house?.bankerId ?? null;
   }
@@ -589,6 +594,14 @@ export class Room {
    * updates the session stats, posts the chat system line and runs the secret-bet check.
    */
   recordResult(r: RoundResultInput) {
+    if (r.houseId === HOUSE_ID) {
+      // No dealer: book each player's result against the table, then keep it out of anything about players.
+      // (+30s fees were booked when they were paid.)
+      const { [HOUSE_ID]: _house, ...facts } = r.facts;
+      const players = Object.entries(r.nets).filter(([id]) => id !== HOUSE_ID);
+      for (const [id, n] of players) this.stats.houseMoved(id, n);
+      r = { ...r, facts, winners: r.winners.filter(w => w.id !== HOUSE_ID), played: r.played ?? players.map(([id]) => id) };
+    }
     if (r.houseId !== undefined && this.houseFees.size) {
       // +30s fees went from the payer to the bank/house during the round.
       const nets = { ...r.nets };
@@ -602,7 +615,7 @@ export class Room {
     const big = new Set<string>();
     if (r.houseId !== undefined) {
       const min = r.min ?? this.bb;
-      for (const [id, n] of Object.entries(r.nets)) if (n >= BIG_WIN_X * min) big.add(id);
+      for (const [id, n] of Object.entries(r.nets)) if (id !== HOUSE_ID && n >= BIG_WIN_X * min) big.add(id);
     } else {
       for (const w of r.winners) if ((w.counted ?? w.amount) >= BIG_WIN_X * this.bb || w.highHand) big.add(w.id);
     }
@@ -759,9 +772,9 @@ export class Room {
     this.beginChoosing(first);
   }
 
-  choose(by: string, game: GameId, target?: number, farthest?: boolean, limits?: { min: number; max: number; rules?: Partial<BJRules>; botHouse?: boolean },
-    bac?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean },
-    craps?: { min: number; max: number; botHouse?: boolean }) {
+  choose(by: string, game: GameId, target?: number, farthest?: boolean, limits?: { min: number; max: number; rules?: Partial<BJRules> } & BankChoice,
+    bac?: { min: number; max: number; rules?: Partial<BacRules> } & BankChoice,
+    craps?: { min: number; max: number } & BankChoice) {
     if (this.phase !== 'choosing') throw new GameError('Not choosing right now');
     if (by !== this.chooserId) throw new GameError('Only the dealer picks the game');
     if (this.confirm) throw new GameError('Keep or change the limits first');
@@ -796,7 +809,7 @@ export class Room {
     const stored = isHouseGame(game) ? this.houseLimits[game] : undefined;
     const c: NonNullable<Room['confirm']> = {
       game, deadlineMs: Date.now() + CONFIRM_MS,
-      ...(stored ? { min: stored.min, max: stored.max } : { bb: this.bb }),
+      ...(stored ? { min: stored.min, max: stored.max, noDealer: !!stored.noDealer, botHouse: !!stored.botHouse } : { bb: this.bb }),
       ...(game === 'triple9_custom' ? { target: Number(target), farthest: !!farthest } : {}),
     };
     this.confirm = c;
@@ -809,17 +822,17 @@ export class Room {
    * Deal the picked game. House games use cfg (from the setup sheet or a limits change) or the stored limits,
    * and store what dealt. Every deal is remembered for "Same again".
    */
-  private deal(game: GameId, target?: number, farthest?: boolean, cfg?: { min: number; max: number; rules?: unknown; botHouse?: boolean }) {
+  private deal(game: GameId, target?: number, farthest?: boolean, cfg?: HouseLimits) {
     if (isHouseGame(game)) {
       const use = cfg ?? this.houseLimits[game];
       if (!use) throw new GameError('Set up the table first');
-      const botHouse = this.practice && !!use.botHouse;
+      const bank = this.cleanBank(use);
       let rules: unknown = {};
-      if (game === 'blackjack') { this.startBlackjack(this.chooserId!, { ...use, rules: use.rules as Partial<BJRules>, botHouse }); rules = this.bj!.rules; }
-      else if (game === 'baccarat') { this.startBaccarat(this.chooserId!, { ...use, rules: use.rules as Partial<BacRules>, botHouse }); rules = (this.house as BaccaratRound).rules; }
-      else this.startCraps(this.chooserId!, { ...use, botHouse });
+      if (game === 'blackjack') { this.startBlackjack(this.chooserId!, { ...use, rules: use.rules as Partial<BJRules> }); rules = this.bj!.rules; }
+      else if (game === 'baccarat') { this.startBaccarat(this.chooserId!, { ...use, rules: use.rules as Partial<BacRules> }); rules = (this.house as BaccaratRound).rules; }
+      else this.startCraps(this.chooserId!, use);
       const h = this.bj ?? this.house!;
-      this.houseLimits[game] = { min: h.min, max: h.max, rules, ...(botHouse ? { botHouse } : {}) };
+      this.houseLimits[game] = { min: h.min, max: h.max, rules, ...bank };
       this.lastPick = { game };
     } else {
       let t: Target | null = null;
@@ -1044,31 +1057,53 @@ export class Room {
     this.proceed(id);
   }
 
-  // ---------- baccarat: the player who picked it is the house ----------
+  // ---------- house games: who is the bank ----------
 
-  /** Who's the house, and who plays against it (from the house's left), for Baccarat and Craps. */
-  private houseSetup(by: string, cfg?: { min: number; max: number; botHouse?: boolean }) {
+  /** The bank of a house game: a seated player, or the table itself (no dealer), which never runs dry. */
+  private bank(id: string): HousePlayer {
+    return id === HOUSE_ID ? { id, name: HOUSE_NAME, chips: Infinity, bot: false, connected: true, leaving: false } : this.player(id)!;
+  }
+
+  /** Who may be the bank comes from the client: both flags are true / false, and never both on. */
+  private cleanBank(c?: BankChoice): BankChoice {
+    for (const v of [c?.noDealer, c?.botHouse]) if (v !== undefined && typeof v !== 'boolean') throw new GameError('Pick who the bank is');
+    if (c?.noDealer && c.botHouse) throw new GameError('Pick one bank');
+    return c?.noDealer ? { noDealer: true } : this.practice && c?.botHouse ? { botHouse: true } : {};
+  }
+
+  /**
+   * Check the limits and work out who is the bank and who plays against it, from the bank's left.
+   * No dealer: the picker plays too, last in the order. Changes nothing if it throws.
+   */
+  private bankSetup(by: string, role: 'bank' | 'house', cfg?: { min: number; max: number } & BankChoice) {
     const min = Math.floor(Number(cfg?.min));
     const max = Math.floor(Number(cfg?.max));
     if (!Number.isFinite(min) || !Number.isFinite(max) || min < 1 || max < min) {
       throw new GameError('Set a min bet, and a max bet at least as big');
     }
-    // Practice: you can sit as a player and let a bot be the house.
-    let house = this.player(by)!;
-    if (this.practice && cfg?.botHouse) {
-      const bot = this.players.find(p => p.bot && !p.leaving);
-      if (!bot) throw new GameError('No bot to be the house');
-      if (bot.chips < max) {
-        const add = Math.max(this.startingChips, max * 10) - bot.chips;
-        bot.chips += add;
-        this.stats.rebuy(bot.id, add); // the bot house tops up like a rebuy, so nets stay right
-      }
-      house = bot;
-    }
-    if (max > house.chips) throw new GameError(`As the house you need at least the max bet (${fmt(max)})`);
-    const left = [...this.players.filter(p => p.seat > house.seat), ...this.players.filter(p => p.seat < house.seat)];
+    if (max > MAX_LIMIT) throw new GameError(`The max bet can be at most ${fmt(MAX_LIMIT)}`);
+    const choice = this.cleanBank(cfg);
+    const picker = this.player(by)!;
+    // Practice: you can sit as a player and let a bot be the bank.
+    const bot = choice.botHouse ? this.players.find(p => p.bot && !p.leaving) : undefined;
+    if (choice.botHouse && !bot) throw new GameError(`No bot to be the ${role}`);
+    const seat = (bot ?? picker).seat;
+    const left = [...this.players.filter(p => p.seat > seat), ...this.players.filter(p => p.seat < seat), ...(choice.noDealer ? [picker] : [])];
     const order = left.filter(p => !p.leaving && !p.sittingOut && p.chips >= min).map(p => p.id);
-    if (!order.length) throw new GameError('Nobody else has enough chips for the min bet');
+    const bank = this.bank(choice.noDealer ? HOUSE_ID : (bot ?? picker).id);
+    if (!bot && max > bank.chips) throw new GameError(`As the ${role} you need at least the max bet (${fmt(max)})`);
+    if (!order.length) throw new GameError(`Nobody${choice.noDealer ? '' : ' else'} has enough chips for the min bet`);
+    if (bot && bot.chips < max) {
+      const add = Math.max(this.startingChips, max * 10) - bot.chips;
+      bot.chips += add;
+      this.stats.rebuy(bot.id, add); // a bot bank tops up like a rebuy, so nets stay right
+    }
+    return { bank, min, max, order };
+  }
+
+  /** Baccarat and Craps: the bank, then a fresh round. */
+  private houseSetup(by: string, cfg?: { min: number; max: number } & BankChoice) {
+    const { bank: house, min, max, order } = this.bankSetup(by, 'house', cfg);
     this.hand = null;
     this.bj = null;
     this.handNo++;
@@ -1079,17 +1114,17 @@ export class Room {
     return { house, min, max, order };
   }
 
-  private startBaccarat(by: string, cfg?: { min: number; max: number; rules?: Partial<BacRules>; botHouse?: boolean }) {
+  private startBaccarat(by: string, cfg?: { min: number; max: number; rules?: Partial<BacRules> } & BankChoice) {
     const { house, min, max, order } = this.houseSetup(by, cfg);
     this.house = new BaccaratRound(this.hostApi, house.id, min, max, cleanBacRules(cfg?.rules), order, this.bacRoad);
   }
 
   /** Craps: the shooter is the first player on the house's left; the next craps game passes the dice on. */
   private crapsShooter = 0;
-  private startCraps(by: string, cfg?: { min: number; max: number; botHouse?: boolean }) {
+  private startCraps(by: string, cfg?: { min: number; max: number } & BankChoice) {
     const { house, min, max, order } = this.houseSetup(by, cfg);
     const k = this.crapsShooter++ % order.length;
-    this.house = new CrapsRound(this.hostApi, house.id, min, max, [...order.slice(k), ...order.slice(0, k)]);
+    this.house = new CrapsRound(this.hostApi, house.id, min, max, [...order.slice(k), ...order.slice(0, k)], by);
   }
 
   private bac() {
@@ -1118,31 +1153,11 @@ export class Room {
     return this.hand?.toAct ?? null;
   }
 
-  // ---------- blackjack: the player who picked it is the bank ----------
+  // ---------- blackjack: the player who picked it is the bank, or the table with no dealer ----------
 
-  private startBlackjack(by: string, limits?: { min: number; max: number; rules?: Partial<BJRules>; botHouse?: boolean }) {
-    const min = Math.floor(Number(limits?.min));
-    const max = Math.floor(Number(limits?.max));
-    if (!Number.isFinite(min) || !Number.isFinite(max) || min < 1 || max < min) {
-      throw new GameError('Set a min bet, and a max bet at least as big');
-    }
-    // Practice: you can sit as a player and let a bot be the bank (same top-up rule as houseSetup).
-    let banker = this.player(by)!;
-    if (this.practice && limits?.botHouse) {
-      const bot = this.players.find(p => p.bot && !p.leaving);
-      if (!bot) throw new GameError('No bot to be the bank');
-      if (bot.chips < max) {
-        const add = Math.max(this.startingChips, max * 10) - bot.chips;
-        bot.chips += add;
-        this.stats.rebuy(bot.id, add); // the bot bank tops up like a rebuy, so nets stay right
-      }
-      banker = bot;
-    }
+  private startBlackjack(by: string, limits?: { min: number; max: number; rules?: Partial<BJRules> } & BankChoice) {
+    const { bank: banker, min, max, order } = this.bankSetup(by, 'bank', limits);
     const bankerId = banker.id;
-    if (max > banker.chips) throw new GameError(`As the bank you need at least the max bet (${fmt(max)})`);
-    const left = [...this.players.filter(p => p.seat > banker.seat), ...this.players.filter(p => p.seat < banker.seat)];
-    const order = left.filter(p => !p.leaving && !p.sittingOut && p.chips >= min);
-    if (!order.length) throw new GameError('Nobody else has enough chips for the min bet');
 
     this.hand = null;
     this.house = null;
@@ -1153,11 +1168,11 @@ export class Room {
     const rules = cleanRules(limits?.rules);
     const bj: BJRound = {
       min, max, rules, bankerId, step: 'bet', deck: shoe(rules.decks), dealer: [], holeShown: false, active: null,
-      players: order.map(p => ({ id: p.id, bet: null, hands: [], insurance: null, sides: {}, sideResults: [], staked: 0 })),
+      players: order.map(id => ({ id, bet: null, hands: [], insurance: null, sides: {}, sideResults: [], staked: 0 })),
     };
     this.bj = bj;
     const kind = rules.variant === 'freebet' ? 'Free Bet Blackjack' : 'Blackjack';
-    this.say(`Hand #${this.handNo}: ${kind}, ${banker.name} is the bank (bets ${fmt(min)} to ${fmt(max)})`);
+    this.say(`Hand #${this.handNo}: ${kind}, ${bankerId === HOUSE_ID ? 'no dealer' : `${banker.name} is the bank`} (bets ${fmt(min)} to ${fmt(max)})`);
     this.timed(this.turnMs, () => {
       if (this.bj !== bj || bj.step !== 'bet') return;
       for (const y of bj.players) if (y.bet === null) y.bet = 0;
@@ -1290,7 +1305,7 @@ export class Room {
     const bj = this.bj!;
     const up = cardValue(bj.dealer[0]);
     if ((up === 1 || up === 10) && isBlackjack(bj.dealer)) {
-      this.say(`${this.player(bj.bankerId)!.name}'s bank has Blackjack`);
+      this.say(`${bj.bankerId === HOUSE_ID ? 'The' : `${this.player(bj.bankerId)!.name}'s`} bank has Blackjack`);
       this.event({ who: bj.bankerId, kind: 'blackjack' });
       return this.bjSettle();
     }
@@ -1454,7 +1469,7 @@ export class Room {
     bj.step = 'done';
     this.phase = 'showdown';
     this.turnDeadline = null;
-    const banker = this.player(bj.bankerId)!;
+    const banker = this.bank(bj.bankerId);
     const bankBJ = isBlackjack(bj.dealer);
     let bankIn = 0;
     const owed: { y: BJPlayer; profit: number }[] = [];
@@ -2134,7 +2149,7 @@ export class Room {
       settings: { startingChips: this.startingChips, turnSecs: this.turnSecs, secretBets: { ...this.secretBets }, oneGame: this.oneGame },
       limits: { bb: this.bb, house: { ...this.houseLimits } },
       lastPick: this.lastPick,
-      confirm: this.confirm && { game: this.confirm.game, deadlineMs: this.confirm.deadlineMs, bb: this.confirm.bb, min: this.confirm.min, max: this.confirm.max },
+      confirm: this.confirm && { game: this.confirm.game, deadlineMs: this.confirm.deadlineMs, bb: this.confirm.bb, min: this.confirm.min, max: this.confirm.max, noDealer: this.confirm.noDealer, botHouse: this.confirm.botHouse },
       canExtend: !this.extendBlock(forId),
       bj: bj ? this.bjView(forId) : null,
       bac: house?.kind === 'baccarat' ? house.view(forId) : null,

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { CrapsRoll, SecretHit } from '../shared/types';
 import { eval5 } from './evaluate';
 import { Room } from './table';
+import { landDice } from './testDice';
 import type { CrapsRound } from './craps';
 import type { BaccaratRound } from './baccarat';
 import type { PlayerFacts, RoundResultInput } from './session';
@@ -340,7 +341,7 @@ test('craps flow: Yo-Yo and Hard Way Home in one round (11s while a point is up)
   const c = room.house as CrapsRound;
   assert.equal(c.shooterId, a.id);
   c.rig = [[4, 4], [5, 6], [6, 5], [4, 4]]; // point 8, yo, yo, hard 8 made: round over
-  for (let i = 0; i < 20 && c.step !== 'done'; i++) { if (c.step === 'bet') room.crapsRoll(a.id); room.runTimer(); }
+  for (let i = 0; i < 20 && c.step !== 'done'; i++) { if (c.step === 'bet') room.crapsRoll(a.id); landDice(room); }
   assert.equal(c.step, 'done');
   assert.deepEqual(hits.map(h => h.id).sort(), ['cr_hard', 'cr_yo_yo']);
   assert.equal(a.chips, 1000 + 400);
