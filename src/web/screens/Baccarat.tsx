@@ -1,6 +1,6 @@
 // Web Baccarat (Classic, EZ, Super 6, Squeeze, Chemin de Fer): WebShell with players + feed + road in the rail,
 // both hands and every bet spot on the felt at once, chips / Undo / Done (or Draw / Stand, Turn it over) in the dock.
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { fmt } from '../../../shared/types';
 import type { BacRoadCell, BacSpot } from '../../../shared/types';
 import { CardView } from '../../ui/Card';
@@ -73,7 +73,7 @@ function Felt({ b, handNo, send }: { b: Bac; handNo: number; send: WebScreenProp
   const cardW = Math.max(48, Math.min(220, Math.floor(Math.min(handW / 2.8, cardH / 1.4))));
   const hand = (side: 'player' | 'banker') => {
     const cards = bac[side];
-    const tot = side === 'player' ? bac.playerTotal : bac.bankerTotal;
+    const tot = b.totalOf(side);
     const won = bac.winner === side;
     const lost = !!bac.winner && bac.winner !== 'tie' && !won;
     const squeezer = bac.squeeze[side];
@@ -214,6 +214,8 @@ function Dock({ b, send, rebuy }: { b: Bac; send: WebScreenProps['core']['send']
 /* ---------- the rail: players and their bets, Play by play, bead road ---------- */
 function Rail({ b, s, talk }: { b: Bac; s: WebScreenProps['core']['s']; talk: WebScreenProps['core']['talk'] }) {
   const { bac } = b;
+  const feed = useRef<HTMLOListElement>(null);
+  useEffect(() => { feed.current?.scrollTo({ top: feed.current.scrollHeight }); }, [s.events.length]);
   return (
     <>
       <ul className="wb-players" aria-label="Players">
@@ -241,7 +243,7 @@ function Rail({ b, s, talk }: { b: Bac; s: WebScreenProps['core']['s']; talk: We
       </ul>
       <section className="px-panel wb-feed">
         <h2 className="px-label">Play by play</h2>
-        <ol className="wb-feed-list">
+        <ol className="wb-feed-list" ref={feed}>
           {s.events.length === 0 && <li className="wb-feed-empty">Bets go up here as they land.</li>}
           {s.events.map((e, i) => {
             const lastOfWho = !s.events.slice(i + 1).some(x => x.who === e.who);

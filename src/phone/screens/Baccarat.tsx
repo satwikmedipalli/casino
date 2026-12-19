@@ -40,7 +40,6 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
   const { bac, me, mySeat, myBets, myStake } = b;
   const reduced = useReducedMotion();
   const deadline = useMemo(() => deadlineOf(s), [s]);
-  const [tableRef, tableBox] = useBox<HTMLDivElement>();
   const [layoutRef, layoutBox] = useBox<HTMLDivElement>();
   /** Short phones (375x667): smaller hands, no banner detail while betting, so spots + actions share the screen. */
   const short = layoutBox.h > 0 && layoutBox.h < 740;
@@ -64,7 +63,7 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
   const cardW = short ? 44 : 56;
   const hand = (side: 'player' | 'banker') => {
     const cards = bac[side];
-    const tot = side === 'player' ? bac.playerTotal : bac.bankerTotal;
+    const tot = b.totalOf(side);
     const won = bac.winner === side;
     const lost = !!bac.winner && bac.winner !== 'tie' && !won;
     const squeezer = bac.squeeze[side];
@@ -135,9 +134,9 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
     </Panel>
   );
 
-  // ---------- the card being opened: whatever height the hands and the bets leave it ----------
+  // ---------- the card being opened: the height left by everything else, from the whole screen so it never changes size mid-coup ----------
   const spotsH = 84 + (sideSpots.length ? (sideSpots.length > 4 ? 106 : 54) : 0);
-  const focusW = Math.max(96, Math.min(220, Math.floor(Math.min(tableBox.w * 0.55, (tableBox.h - (short ? 112 : 172) - spotsH - 110) / 1.4))));
+  const focusW = Math.max(96, Math.min(220, Math.floor(Math.min(layoutBox.w * 0.55, (layoutBox.h - (short ? 490 : 560) - spotsH) / 1.4))));
 
   // ---------- action bar ----------
   let actions: JSX.Element | null = null;
@@ -226,10 +225,10 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
   );
   return (
     <Swirl game="bac" className="bac-screen">
-      <div className={`bac-layout ${short ? 'short' : ''}`} ref={layoutRef}>
+      <div className={`bac-layout ${short ? 'short' : ''} ${live ? 'live' : ''}`} ref={layoutRef}>
         <div className="bac-head">{header}</div>
         <div className="bac-banner">{banner}</div>
-        <main className="bac-main" ref={tableRef}>
+        <main className="bac-main">
           <Panel className="bac-hands">{hand('player')}{hand('banker')}</Panel>
           {live && bac.step !== 'done' && <Panel className="bac-stage"><BacFocusStage b={b} handNo={s.handNo} width={focusW} send={send} /></Panel>}
           {results}

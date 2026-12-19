@@ -47,8 +47,8 @@ const FLICK = 0.45;             // or let go moving this fast (px per ms) at lea
 const FLICK_AT = 0.3;
 const FOLLOW_MS = 28;           // the paper trails the finger by about this much
 const FLAT_MS = 260;
-const TURN_MS = 480;
-const SLOW_TURN_MS = 900;
+export const TURN_MS = 480;
+export const SLOW_TURN_MS = 900;
 
 export interface PeelProgress { edge: PeelEdge; amt: number }
 
@@ -143,9 +143,11 @@ export function PeelCard({ card, width, revealed, onReveal, label, onPeel, watch
     const face = square(a.face, true);
     g.save();
     g.rotate(ang);
-    // Turning over moves the card sideways by its own length; slide it home as it goes.
-    const home = 2 * c - Math.PI * r - len;
-    g.translate(-len / 2 - (turn > 0 ? home * ease(turn) : 0), -cross / 2);
+    // Turning over rolls the card sideways by its own length; keep what you can see of it centred.
+    const lo = c - len > (Math.PI * r) / 2 ? along(len, c, r) : c - r;
+    const hi = Math.max(along(0, c, r), Math.min(c, len));
+    const home = (lo + (c < len ? Math.max(hi, len) : hi) - len) / 2;
+    g.translate(-len / 2 - home * ease(Math.min(1, turn * 3)), -cross / 2);
 
     /** Slices of one side of the paper between two angles round the curl, shaded, as its own layer. */
     const layer = (img: HTMLCanvasElement, from: number, to: number, shade: (th: number) => number) => {

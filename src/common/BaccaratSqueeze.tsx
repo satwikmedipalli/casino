@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { BacFocus, Card, ClientMsg } from '../../shared/types';
 import { PeelCard, type PeelProgress } from '../ui/PeelCard';
 import { peelFeed } from './peelFeed';
-import { focusName, type Bac } from './baccarat';
+import { focusName, isSlowTurn, type Bac } from './baccarat';
 
 /*
  * The card everyone is watching, big in the middle of the table. The squeezer bends it open here, the
@@ -36,7 +36,7 @@ function FocusCard({ f, card, mine, width, send }: { f: BacFocus; card: Card | n
   return mine
     ? <PeelCard card={card} width={width} revealed={f.open} label={label} onPeel={onPeel}
         onReveal={() => { if (!f.open) send({ t: 'bac_open', side: f.side, i: f.i }); }} />
-    : <PeelCard card={card} width={width} revealed={f.open} label={label} watch={f.by ? at : undefined} slow={f.i > 0} />;
+    : <PeelCard card={card} width={width} revealed={f.open} label={label} watch={f.by ? at : undefined} slow={isSlowTurn(f)} />;
 }
 
 export function BacFocusStage({ b, handNo, width, send }: { b: Bac; handNo: number; width: number; send: (m: ClientMsg) => void }) {

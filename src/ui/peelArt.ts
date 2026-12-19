@@ -114,8 +114,8 @@ export function paintFace(card: Card | null, w: number, h: number, ol: number, d
     twice(() => {
       pip(g, suit, m + t * 5 + px * 6, m + t * 5 + px * 6, px, colour, false);
       g.fillStyle = colour;
-      g.font = font(W * 0.62);
-      g.fillText(card[0], W * 0.54, H * 0.335);
+      g.font = font(W * 0.5);
+      g.fillText(card[0], W * 0.56, H * 0.3);
     });
   }
   if (index) {

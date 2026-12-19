@@ -209,3 +209,5 @@
 .bac-head .px-header { gap: 4px; }
 .bac-head .host-btn { padding: 0 8px 4px; min-width: 44px; }
 .bac-more { padding: 2px 8px; }
+/* Same banner height all coup, so the card in the middle never moves under a finger. */
+.bac-layout.live .bac-banner > * { min-height: 112px; }
