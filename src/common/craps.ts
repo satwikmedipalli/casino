@@ -1,13 +1,13 @@
 // Craps client helpers shared by the web and phone screens: sounds, bet state, labels, results.
 import { useEffect, useRef, useState } from 'react';
-import { fmt } from '../../shared/types';
+import { HOUSE_ID, HOUSE_NAME, fmt } from '../../shared/types';
 import type { ClientMsg, CrapsKey, CrapsRoll, CrapsView, RoundEvent, SeatView, TableView } from '../../shared/types';
 import { sfx } from '../sound';
 import { useReducedMotion } from '../ui/motion';
 import type { ResultRow } from '../ui/ResultsGrid';
 import { chipSizes } from './chips';
 
-/** Rattles while the dice tumble, a click when they land. */
+/** Rattles while the dice tumble, a click as each one lands. */
 export function useCrapsSounds(c: CrapsView | null, you: string) {
   const prev = useRef<CrapsView | null>(null);
   useEffect(() => {
@@ -15,6 +15,7 @@ export function useCrapsSounds(c: CrapsView | null, you: string) {
     prev.current = c;
     if (!c || !before) return;
     if (c.step === 'rolling' && before.step !== 'rolling') { sfx.chip(2); sfx.flip(4); }
+    if (c.firstDie !== null && before.firstDie === null) sfx.chip(2);
     if (c.rollNo !== before.rollNo || (before.step === 'rolling' && c.step !== 'rolling')) {
       const mine = c.lastWins.filter(w => w.id === you).reduce((t, w) => t + w.win, 0);
       if (mine > 0) setTimeout(() => sfx.win(), 200);
@@ -37,7 +38,7 @@ export const ONE_ROLL: [CrapsKey, string, string][] = [
 /** Hard ways + one-roll bets (phone "More bets" sheet). */
 export const PROPS: [CrapsKey, string, string][] = [...HARD_WAYS, ...ONE_ROLL];
 
-/** The yellow outcome line for a roll. */
+/** The outcome line for a roll. */
 export function outcome(r: CrapsRoll): string {
   if (r.point === null) {
     if (r.t === 7 || r.t === 11) return `${r.t}! Pass line wins`;
@@ -54,11 +55,15 @@ export interface Who { name: (id: string) => string; full: (id: string) => strin
 /** Names and seat colours: name() says "You" for you, full() always the real name. */
 export function whoOf(s: TableView): Who {
   return {
-    name: id => (id === s.you ? 'You' : s.seats.find(x => x.id === id)?.name ?? '?'),
-    full: id => s.seats.find(x => x.id === id)?.name ?? '?',
+    name: id => (id === s.you ? 'You' : id === HOUSE_ID ? HOUSE_NAME : s.seats.find(x => x.id === id)?.name ?? '?'),
+    full: id => (id === HOUSE_ID ? HOUSE_NAME : s.seats.find(x => x.id === id)?.name ?? '?'),
     seat: id => Math.max(0, s.seats.findIndex(x => x.id === id)),
   };
 }
+
+/** "You're the house", "Priya is the house", or "No dealer" when the table itself is. */
+export const houseLabel = (c: CrapsView, you: string, who: Who) =>
+  c.bankerId === HOUSE_ID ? 'No dealer' : c.bankerId === you ? "You're the house" : `${who.full(c.bankerId)} is the house`;
 
 /** One line of the "At the table" feed. */
 export function feedLine(e: RoundEvent, who: Who): string {
@@ -74,10 +79,11 @@ export function feedLine(e: RoundEvent, who: Who): string {
 const rnd = () => 1 + Math.floor(Math.random() * 6);
 
 /**
- * Dice faces to draw. While the server says "rolling" they tumble through random faces
- * (unless reduced motion), then land on the real roll; idle shows 5 and 2.
+ * Dice faces to draw. While the server says "rolling" each die tumbles through random faces
+ * (unless reduced motion) until it lands: the first one, a wait, then the second. Idle shows 5 and 2.
+ * `down` says which dice have landed.
  */
-export function useDiceFaces(c: CrapsView): { faces: [number, number]; rolling: boolean; idle: boolean; reduced: boolean } {
+export function useDiceFaces(c: CrapsView): { faces: [number, number]; down: [boolean, boolean]; rolling: boolean; idle: boolean; reduced: boolean } {
   const reduced = useReducedMotion();
   const rolling = c.step === 'rolling';
   const [faces, setFaces] = useState<[number, number]>([rnd(), rnd()]);
@@ -86,9 +92,9 @@ export function useDiceFaces(c: CrapsView): { faces: [number, number]; rolling: 
     const id = setInterval(() => setFaces([rnd(), rnd()]), 100);
     return () => clearInterval(id);
   }, [rolling, reduced]);
-  if (rolling) return { faces, rolling, idle: false, reduced };
-  if (!c.dice) return { faces: [5, 2], rolling, idle: true, reduced };
-  return { faces: c.dice, rolling, idle: false, reduced };
+  if (rolling) return { faces: [c.firstDie ?? faces[0], faces[1]], down: [c.firstDie !== null, false], rolling, idle: false, reduced };
+  if (!c.dice) return { faces: [5, 2], down: [true, true], rolling, idle: true, reduced };
+  return { faces: c.dice, down: [true, true], rolling, idle: false, reduced };
 }
 
 // ---------- the table state both screens use ----------
@@ -133,7 +139,7 @@ export function useCrapsTable(s: TableView, c: CrapsView, me: SeatView | undefin
   const last: CrapsRoll | undefined = c.history[c.history.length - 1];
   const shooterName = who.name(c.shooterId);
   const rolledLine = c.step === 'rolling'
-    ? `${shooterName} ${amShooter ? 'are' : 'is'} rolling…`
+    ? c.firstDie !== null ? `${c.firstDie} and…` : `${shooterName} ${amShooter ? 'are' : 'is'} rolling…`
     : last && c.rollNo > 0 ? `${shooterName} rolled ${last.t}` : `${shooterName} ${amShooter ? 'have' : 'has'} the dice`;
   const outcomeLine = c.step !== 'rolling' && last && c.rollNo > 0 ? outcome(last) : null;
   const statusLine = done ? `${c.ended ?? 'Round over'} · next game soon`
@@ -155,7 +161,7 @@ export function useCrapsTable(s: TableView, c: CrapsView, me: SeatView | undefin
     }
   }
   const roll = () => send({ t: 'craps_roll' });
-  const canStop = betting && (amHouse || amShooter);
+  const canStop = betting && c.stopIds.includes(you);
   const stop = () => send({ t: 'craps_stop' });
 
   return {

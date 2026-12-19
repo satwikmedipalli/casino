@@ -14,7 +14,7 @@ import { BottomSheet } from '../../ui/Sheet';
 import { Switch } from '../../ui/Switch';
 import { Swirl } from '../../ui/Swirl';
 import { ExtendButton } from '../../ui/TurnBanner';
-import { LAY_PAY, ODDS_PAY, PLACE_PAY, PROPS, feedLine, useCrapsTable, useDiceFaces, type Who } from '../../common/craps';
+import { LAY_PAY, ODDS_PAY, PLACE_PAY, PROPS, feedLine, houseLabel, useCrapsTable, useDiceFaces, type Who } from '../../common/craps';
 import { HostControls } from './HostControls';
 import './craps.css';
 
@@ -63,25 +63,17 @@ function useShake(onShake: (() => void) | null) {
 
 const face = (n: number) => `die-${Math.min(6, Math.max(1, n))}` as IconName;
 
-/** Two big pixel dice: tumble while rolling, pop when they land; reduced motion just shows the result. */
+/** Two big pixel dice: each tumbles until it lands, then pops; reduced motion dims a die until it lands. */
 function Dice({ c, scale }: { c: CrapsView; scale: number }) {
-  const { faces: [a, b], rolling, idle, reduced } = useDiceFaces(c);
-  if (rolling) {
-    if (reduced) return <div className="cx-dice cx-dice--wait" role="img" aria-label="Rolling" />;
-    return (
-      <div className="cx-dice" role="img" aria-label="Rolling">
-        <span className="px-tumble"><Icon name={face(a)} scale={scale} /></span>
-        <span className="px-tumble cx-die-2"><Icon name={face(b)} scale={scale} /></span>
-      </div>
-    );
-  }
+  const { faces: [a, b], down, rolling, idle, reduced } = useDiceFaces(c);
   if (idle) {
     return <div className="cx-dice cx-dice--idle" aria-hidden="true"><Icon name="die-5" scale={scale} /><Icon name="die-2" scale={scale} /></div>;
   }
+  const cls = (i: 0 | 1) => (reduced ? (down[i] ? '' : 'cx-die-wait') : down[i] ? 'px-pop' : 'px-tumble');
   return (
-    <div className="cx-dice" key={c.rollNo} role="img" aria-label={`${a} and ${b}`}>
-      <span className={reduced ? '' : 'px-pop'}><Icon name={face(a)} scale={scale} /></span>
-      <span className={reduced ? '' : 'px-pop cx-die-2'}><Icon name={face(b)} scale={scale} /></span>
+    <div className="cx-dice" role="img" aria-label={rolling ? (down[0] ? `${a}, one still rolling` : 'Rolling') : `${a} and ${b}`}>
+      <span key={`a${c.rollNo}${down[0]}`} className={cls(0)}><Icon name={face(a)} scale={scale} /></span>
+      <span key={`b${c.rollNo}${down[1]}`} className={`${cls(1)} cx-die-2`}><Icon name={face(b)} scale={scale} /></span>
     </div>
   );
 }
@@ -137,7 +129,7 @@ export function CrapsScreen({ s, c, me, send, talk, docked, onLeave, onSettings 
       <Swirl game="craps" className="cx-swirl">
         <div className="cx-col">
           <GameHeader title="Craps" onBack={onLeave}
-            subtitle={<>{amHouse ? "You're the house" : `${fullName(c.bankerId)} is the house`} · <span className="px-num">{fmt(c.min)}–{fmt(c.max)}</span></>}
+            subtitle={<>{houseLabel(c, s.you, who)} · <span className="px-num">{fmt(c.min)}–{fmt(c.max)}</span></>}
             onChat={docked ? undefined : talk.toggle} unread={talk.unread} onReact={() => talk.setOpen(true)}>
             <HostControls s={s} send={send} onSettings={onSettings} />
           </GameHeader>

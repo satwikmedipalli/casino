@@ -41,7 +41,7 @@ export interface RoundResultInput {
   nets: Record<string, number>; // every player in the round, the house included; sums to 0
   facts: RoundFacts;
   foldWin?: boolean;  // poker: won with everyone else folded
-  houseId?: string;   // house games: the house / bank
+  houseId?: string;   // house games: the house / bank (HOUSE_ID with no dealer)
   min?: number;       // house games: table min (Big win = net >= 10x min)
   played?: string[];  // who counts as having played this round; default: every id in nets
   pots?: Record<string, { label: string; amount: number }[]>; // B5, poker: what each winner won from each pot
@@ -57,6 +57,7 @@ export interface PlayerStats {
   played: number;     // rounds played
   best: BestHand | null;
   streak: number;     // longest shooter turn: rolls before the seven-out
+  vsHouse: number;    // won from (+) or lost to (-) the table's own bank in no-dealer rounds
   chipsAtLeave: number | null; // leavers stay in the ranking with the chips they left with
 }
 
@@ -65,14 +66,20 @@ export class SessionStats {
   startedAt: number | null = null;
   hands = 0;
   players = new Map<string, PlayerStats>();
+  /** A no-dealer round was played tonight, so the standings show The house. */
+  houseBanked = false;
 
   start(now = Date.now()) { if (this.startedAt === null) this.startedAt = now; }
 
   /** A player sat down with `chips`. Re-seating the same id keeps their stats. */
   join(id: string, name: string, chips: number) {
-    if (!this.players.has(id)) this.players.set(id, { id, name, buyIn: chips, played: 0, best: null, streak: 0, chipsAtLeave: null });
+    if (!this.players.has(id)) this.players.set(id, { id, name, buyIn: chips, played: 0, best: null, streak: 0, vsHouse: 0, chipsAtLeave: null });
   }
   rebuy(id: string, amount: number) { const s = this.players.get(id); if (s && amount > 0) s.buyIn += amount; }
+  /** Chips moved between a player and the table's own bank (no dealer): + = the player won them. */
+  houseMoved(id: string, amount: number) { const s = this.players.get(id); if (s) { s.vsHouse += amount; this.houseBanked = true; } }
+  /** The table's own running result tonight, in cents. */
+  houseNet(): number { return 0 - [...this.players.values()].reduce((t, s) => t + s.vsHouse, 0); }
   left(id: string, chips: number) { const s = this.players.get(id); if (s) s.chipsAtLeave = chips; }
 
   /** A round ended: one more hand for the night, one more played for each id. */
@@ -102,6 +109,7 @@ export class SessionStats {
   reset(seated: { id: string; name: string }[], chips: number) {
     this.startedAt = null;
     this.hands = 0;
+    this.houseBanked = false;
     this.players.clear();
     for (const p of seated) this.join(p.id, p.name, chips);
   }

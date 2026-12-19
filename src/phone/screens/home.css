@@ -20,7 +20,7 @@
   background: none; border: 0; color: var(--yellow); font-family: var(--font-pixel); font-size: var(--fs-min);
   min-height: var(--touch); padding: 0 8px; cursor: pointer; text-decoration: underline;
 }
-.m2-link:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.m2-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .m2-sitout { display: flex; flex-direction: column; gap: 4px; position: fixed; left: 50%; transform: translateX(-50%); top: 64px; z-index: 150; width: min(92%, 420px); box-sizing: border-box; }
 
 /* ---- Home ---- */

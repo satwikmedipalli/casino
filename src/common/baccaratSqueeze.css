@@ -28,7 +28,7 @@
 .bac-peel.dragging { cursor: grabbing; }
 .bac-peel.done, .bac-peel.watch { cursor: default; }
 .bac-peel.dragging, .bac-peel.watch { z-index: 2; } /* the lifted part hangs over what is next to it */
-.bac-peel:focus-visible { outline: 3px solid var(--yellow); outline-offset: 4px; }
+.bac-peel:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
 .bac-peel-canvas { position: absolute; max-width: none; pointer-events: none; }
 .bac-peel-hint {
   position: absolute;

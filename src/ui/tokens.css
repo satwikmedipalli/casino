@@ -21,6 +21,17 @@
   --purple: #8a4fd6;
   --green-win: #5fd38a;
   --red-loss: #ff7a70;
+  --focus: #7cc4ff;   /* keyboard focus rings */
+
+  /* Whose turn it is: a brighter panel that lifts a little, while the others dim. Never an outline. */
+  --lit: #47606f;
+  --lit-soft: rgba(255, 255, 255, 0.16); /* the same, on a felt */
+  --lift: 0 0 0 3px var(--ink), 0 8px 0 2px rgba(0, 0, 0, 0.35);
+  --lift-by: -4px;
+  --dim: 0.72;
+  /* The chosen chip or option. */
+  --pick: #f4f1e8;
+
   --card: #f4f1e8;
   --card-red: #d42f35;
   --card-rank-red: #b8232a; /* red ranks and suits on the card face: 5.6:1 on --card */

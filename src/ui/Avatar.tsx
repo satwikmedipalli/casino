@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { HOUSE_NAME } from '../../shared/types';
 
 /** The fixed colour for a seat (0-8), as a CSS variable. */
 export function playerColor(seat: number): string {
@@ -6,6 +7,7 @@ export function playerColor(seat: number): string {
 }
 
 export function initialOf(name: string): string {
+  if (name === HOUSE_NAME) return 'H';
   const ch = [...name.trim()][0];
   return ch ? ch.toUpperCase() : '?';
 }
@@ -16,7 +18,7 @@ export function AvatarTile({ name, seat, size = 24, className = '', title, house
 }) {
   const px = Math.min(64, Math.max(24, Math.round(size)));
   const style = {
-    '--av': playerColor(seat),
+    '--av': name === HOUSE_NAME ? 'var(--card-edge)' : playerColor(seat), // no dealer: the table has no seat colour
     width: px, height: px,
     fontSize: `${Math.max(14, Math.round(px * 0.5))}px`,
     borderRadius: `${Math.max(3, Math.round(px / 5))}px`,

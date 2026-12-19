@@ -1,6 +1,6 @@
 // Baccarat client helpers shared by the web and phone screens: spots, betting state, banner text, sounds.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BAC_SPOTS, BAC_VARIANTS, fmt } from '../../shared/types';
+import { BAC_SPOTS, BAC_VARIANTS, HOUSE_ID, HOUSE_NAME, fmt } from '../../shared/types';
 import type { BacFocus, BacRules, BacSeatView, BacSpot, BacView, Card, ClientMsg, RoundEvent, TableView } from '../../shared/types';
 import { chipSizes } from './chips';
 import { sfx } from '../sound';
@@ -56,7 +56,7 @@ export function useBaccarat(s: TableView, send: (m: ClientMsg) => void) {
   const bac = s.bac!;
   const me = s.seats.find(x => x.id === s.you);
   const seatNo = (id: string) => Math.max(0, s.seats.findIndex(x => x.id === id));
-  const nameOf = (id: string) => s.seats.find(x => x.id === id)?.name ?? '?';
+  const nameOf = (id: string) => (id === HOUSE_ID ? HOUSE_NAME : s.seats.find(x => x.id === id)?.name ?? '?');
   const youOr = (id: string) => (id === s.you ? 'You' : nameOf(id));
   const variant = BAC_VARIANTS.find(v => v.id === bac.rules.variant)!;
   const mySeat = bac.seats.find(y => y.id === s.you);
@@ -114,7 +114,7 @@ export type Bac = ReturnType<typeof useBaccarat>;
 
 /** "Classic · Priya is the house · no commission" (variant left out for Classic). */
 export function bacSubtitle(b: Bac) {
-  return `${b.variant.name === 'Classic' ? '' : `${b.variant.name} · `}${b.amHouse ? "You're" : `${b.houseName} is`} the house · no commission`;
+  return `${b.variant.name === 'Classic' ? '' : `${b.variant.name} · `}${b.bac.bankerId === HOUSE_ID ? 'No dealer' : `${b.amHouse ? "You're" : `${b.houseName} is`} the house`} · no commission`;
 }
 
 /** What the turn banner says right now. kind 'result' = the coup is settled (coloured by the winner). */

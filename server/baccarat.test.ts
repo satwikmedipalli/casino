@@ -5,6 +5,7 @@ import { BaccaratRound, cleanBacRules } from './baccarat';
 import type { Host, HousePlayer } from './baccarat';
 import type { RoundResultInput } from './session';
 import type { BacRules, Card, RoundEvent } from '../shared/types';
+import { HOUSE_ID } from '../shared/types';
 import { Room } from './table';
 
 /** A table with a house (h) and three players, every timer captured so the test can fire it. */
@@ -356,14 +357,14 @@ test('leaving mid-deal, before your hand opens, hands it to the table', () => {
 });
 
 /** A real table: the chooser is the house, the other two bet a side each, the shoe is rigged. */
-function live(t: TestContext) {
+function live(t: TestContext, bank: { noDealer?: boolean } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 });
   const room = new Room('BACS', 10_000, 20, () => {});
   t.after(() => room.dispose());
   for (const n of ['Ann', 'Bo', 'Cy']) room.addPlayer(n);
   room.start(room.players[0].id);
   const house = room.chooserId!;
-  room.choose(house, 'baccarat', undefined, undefined, undefined, { min: 100, max: 1000 });
+  room.choose(house, 'baccarat', undefined, undefined, undefined, { min: 100, max: 1000, ...bank });
   const bac = room.house as BaccaratRound;
   stack(bac, THIRDS);
   const [p, b] = bac.seats.map(y => y.id);
@@ -401,6 +402,33 @@ test('room: nobody touching anything still finishes; End night mid-squeeze waits
   assert.equal(bac.step as string, 'done');
   assert.equal(bac.player.length + bac.banker.length, 6);
   assert.equal(room.players.reduce((s, x) => s + x.chips, 0), 30_000);
+});
+
+test('room, no dealer: squeezes, thirds and a side nobody backed all work with the table as the bank', t => {
+  const { room, bac, p, b, until } = live(t, { noDealer: true });
+  assert.equal(bac.bankerId, HOUSE_ID);
+  const c = bac.seats[2].id;
+  room.bacAdd(c, 'player', 100);
+  room.bacDone(c);
+  until(() => bac.step === 'squeeze');
+  assert.equal(bac.turn(), p);
+  for (const id of [p, b, c]) assert.ok(room.view(id).bac);
+  until(() => bac.step === 'done');
+  assert.equal(bac.player.length + bac.banker.length, 6);
+  const house = room.lastResult!.nets[HOUSE_ID];
+  assert.equal(Object.values(room.lastResult!.nets).reduce((s, n) => s + n, 0), 0);
+  assert.equal(room.players.reduce((s, x) => s + x.chips, 0), 30_000 - house, 'what the players won or lost is the house money');
+
+  // Next coup: one Tie bet only, so the table turns every card.
+  until(() => room.phase === 'choosing');
+  room.choose(room.chooserId!, 'baccarat', undefined, undefined, undefined, { min: 100, max: 1000, noDealer: true });
+  const next = room.house as BaccaratRound;
+  stack(next, THIRDS);
+  room.bacAdd(p, 'tie', 100);
+  for (const y of next.seats) room.bacDone(y.id);
+  assert.deepEqual(next.squeezer, { player: null, banker: null });
+  until(() => { assert.notEqual(next.step, 'squeeze'); return next.step === 'done'; });
+  assert.equal(next.bankNet, 100);
 });
 
 test('room: leaving and peeling through the room; the +30s clock works on a squeeze', t => {

@@ -5,7 +5,7 @@ import { CATEGORIES, CATEGORY_ICON, POKER_VARIANTS, VARIANT_DEAL, gameName, useC
 import { Button } from '../../ui/Button';
 import { CardBack } from '../../ui/Card';
 import { CountdownBar, Timer } from '../../ui/Countdown';
-import { Icon } from '../../ui/Icon';
+import { Icon, iconScaleFor } from '../../ui/Icon';
 import { Segmented } from '../../ui/Switch';
 import { WebPage } from '../WebPage';
 import type { WebScreenProps } from '../types';
@@ -18,8 +18,8 @@ export function WebPicker({ core, poker, overlay, extras }: WebScreenProps) {
   const { s, send } = core;
   const pk = usePicker(s, send);
   const custom = useCustomTarget(send);
-  const { h } = useViewport();
-  const scale = Math.max(5, Math.min(12, Math.round(h / 95)));
+  const { w, h } = useViewport();
+  const artPx = Math.max(92, Math.min(h * 0.2, w * 0.14));
   const backW = Math.round(Math.max(20, Math.min(48, h * 0.034)));
   const { view, setView, mine } = pk;
 
@@ -46,10 +46,9 @@ export function WebPicker({ core, poker, overlay, extras }: WebScreenProps) {
     <div className="wk-tiles">
       {CATEGORIES.map(c => {
         const body = <>
-          <span className="wk-art" aria-hidden="true"><Icon name={CATEGORY_ICON[c.id]} scale={scale} /></span>
+          <span className="wk-art" aria-hidden="true"><Icon name={CATEGORY_ICON[c.id]} scale={iconScaleFor(CATEGORY_ICON[c.id], artPx)} /></span>
           <strong className="wk-name">{c.name}</strong>
           <span className="wk-line">{c.blurb}</span>
-          <span className="wk-tag">{pk.tag(c.id)}</span>
         </>;
         const locked = pk.catLocked(c.id);
         return mine
@@ -133,7 +132,7 @@ export function WebPicker({ core, poker, overlay, extras }: WebScreenProps) {
           <footer className="wk-foot">{foot}</footer>
         </div>
         {house && <WebSetup game={house} s={s} send={send} myChips={pk.myChips} back={() => setView('tiles')} error={poker.error}
-          botHouse={pk.bots[house]} setBotHouse={pk.setBot(house)} />}
+          bank={pk.banks[house]} setBank={pk.setBank(house)} />}
         {s.confirm && <WebLimits s={s} send={send} error={poker.error} />}
       </WebPage>
       {overlay}

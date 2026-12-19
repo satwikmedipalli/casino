@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './table';
+import { drain } from './bjDrain';
 
 /** Every test runs on a frozen fake clock: no real timers fire and deadlines are exact. */
 const T0 = 1_800_000_000_000;
@@ -176,7 +177,7 @@ test('extend: house games pay the table min to the bank, Craps only for the shoo
   room.extend(ps[1].id);
   assert.equal(bank.chips, bankChips + 30);
   assert.equal(chipsOf(room), before);
-  room.bjBet(ps[1].id, 30);
+  room.bjBet(ps[1].id, 30); drain(room);
   assert.throws(() => room.extend(ps[1].id), /own turn/, 'already bet');
   (room as any).nextHand();
 
@@ -328,9 +329,10 @@ test('practice: bot dealers keep the limits by themselves; a bot bank deals and 
     assert.equal(room.houseLimits.blackjack!.botHouse, true);
     const before = chipsOf(room);
     for (const y of bj.players) room.bjBet(y.id, Math.min(room.player(y.id)!.chips, 20 + (round % 4) * 30));
+    drain(room);
     for (const y of bj.players) if ((bj.step as string) === 'insurance' && y.insurance === null) room.bjInsure(y.id, false);
-    for (let step = 0; step < 100 && bj.step === 'play'; step++) room.bjAct(bj.players[bj.active!.i].id, 'stand');
-    for (let step = 0; step < 20 && bj.step === 'bank'; step++) r.bjBankStep();
+    drain(room);
+    for (let step = 0; step < 100 && bj.step === 'play'; step++) { room.bjAct(bj.players[bj.active!.i].id, 'stand'); drain(room); }
     assert.equal(bj.step, 'done');
     assert.equal(chipsOf(room), before, `round ${round} changed the chip total`);
     r.nextHand();
@@ -410,9 +412,10 @@ test('review fixes: house-game +30s fees show in that round\'s nets (payer down,
   room.extend(ps[1].id);
   room.extend(ps[1].id);
   for (const y of bj.players) room.bjBet(y.id, 30);
+  drain(room);
   for (const y of bj.players) if ((bj.step as string) === 'insurance' && y.insurance === null) room.bjInsure(y.id, false);
-  for (let step = 0; step < 100 && bj.step === 'play'; step++) room.bjAct(bj.players[bj.active!.i].id, 'stand');
-  for (let step = 0; step < 20 && bj.step === 'bank'; step++) (room as any).bjBankStep();
+  drain(room);
+  for (let step = 0; step < 100 && bj.step === 'play'; step++) { room.bjAct(bj.players[bj.active!.i].id, 'stand'); drain(room); }
   assert.equal(bj.step, 'done');
   const nets = room.lastResult!.nets;
   const y1 = bj.players.find(y => y.id === ps[1].id)!;
@@ -425,10 +428,11 @@ test('review fixes: house-game +30s fees show in that round\'s nets (payer down,
   (room as any).beginChoosing(host);
   room.choose(host.id, 'blackjack', undefined, undefined, { min: 30, max: 100 });
   for (const y of room.bj!.players) room.bjBet(y.id, 30);
+  drain(room);
   const b2 = room.bj!;
   for (const y of b2.players) if ((b2.step as string) === 'insurance' && y.insurance === null) room.bjInsure(y.id, false);
-  for (let step = 0; step < 100 && b2.step === 'play'; step++) room.bjAct(b2.players[b2.active!.i].id, 'stand');
-  for (let step = 0; step < 20 && b2.step === 'bank'; step++) (room as any).bjBankStep();
+  drain(room);
+  for (let step = 0; step < 100 && b2.step === 'play'; step++) { room.bjAct(b2.players[b2.active!.i].id, 'stand'); drain(room); }
   assert.equal(room.lastResult!.nets[ps[1].id], b2.players.find(y => y.id === ps[1].id)!.net);
   room.dispose();
 });

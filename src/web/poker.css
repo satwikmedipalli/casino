@@ -16,7 +16,7 @@
 .wpk-feed-text b { font-weight: 400; color: var(--text); }
 .wpk-feed-line--folded, .wpk-feed-line--folded .wpk-feed-text b { color: var(--muted); text-decoration: line-through; }
 .wpk-feed-line--folded .px-avatar { filter: grayscale(1); opacity: .55; }
-.wpk-feed-up { color: var(--yellow); font-family: var(--font-pixel); font-weight: 700; font-size: var(--fs-label); text-transform: uppercase; }
+.wpk-feed-up { color: var(--text); font-family: var(--font-pixel); font-weight: 700; font-size: var(--fs-label); text-transform: uppercase; }
 .wpk-feed-empty { color: var(--muted); }
 .wpk-feed-line .talk-feed-bubble { font-size: max(14px, calc(var(--fs-body) * .85)); }
 
@@ -39,10 +39,11 @@
 .wpk-opp {
   min-width: 0; display: flex; align-items: center; gap: calc(var(--gap) * 0.8);
   padding: calc(var(--gap) * 0.5) calc(var(--gap) * 0.8);
-  transition: box-shadow .2s;
+  transition: transform .2s, opacity .2s, background .2s;
 }
-.wpk-opp--acting { box-shadow: var(--ring), 0 0 0 7px var(--yellow); }
-.wpk-opp--folded { opacity: .6; }
+.px-panel.wpk-opp--acting { background: var(--lit); box-shadow: var(--lift); transform: translateY(var(--lift-by)); }
+.wpk-opps:has(.wpk-opp--acting) .wpk-opp:not(.wpk-opp--acting, .wpk-opp--folded) { opacity: var(--dim); }
+.wpk-opp--folded { opacity: .5; }
 .wpk-opp > .px-avatar { flex: none; }
 .wpk-opp-id { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
 .wpk-opp-sub { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
@@ -77,7 +78,7 @@
   transition: transform .15s;
 }
 .wpk-card:hover { transform: translateY(-4px); }
-.wpk-card:focus-visible { outline: 3px solid var(--yellow); outline-offset: 4px; }
+.wpk-card:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
 .wpk-card--pair-end { margin-right: calc(var(--wpk-gap) * 2); }
 .wpk-card--picked, .wpk-card--picked:hover { transform: translateY(-14px); z-index: 2; }
 .wpk-cards--folded .wpk-card { filter: grayscale(1); opacity: .45; }
@@ -128,7 +129,7 @@
   background: var(--orange); box-shadow: var(--ring), inset 0 -5px 0 rgba(0, 0, 0, .3);
 }
 .wpk-range::-moz-range-thumb { width: 26px; height: 36px; border: 0; border-radius: 4px; background: var(--orange); box-shadow: var(--ring), inset 0 -5px 0 rgba(0, 0, 0, .3); }
-.wpk-range:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.wpk-range:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   .wpk-card, .wpk-opp { transition: none; }
