@@ -89,15 +89,17 @@ export function OwnCard({ card, i, opened, width, wild, className, onPick, press
   onPick?: () => void; pressed?: boolean; label?: string; children?: ReactNode;
 }) {
   if (!card) return <div className={`${className} pkc-own`}><div className="pkc-empty" style={{ width, height: Math.round(width * 1.4) }} aria-hidden="true" /></div>;
-  if (!opened.is(card)) {
-    return (
-      <div className={`${className} pkc-own pkc-own--down`}>
-        <PeelCard card={card} width={width} revealed={false} onReveal={() => opened.open(card)} label={`Your card ${i + 1}`} />
+  const open = opened.is(card);
+  // The same PeelCard stays mounted from face down to face up, so it turns over however it is opened;
+  // once it lies flat it settles into the same big-rank face as the board.
+  return (
+    <div className={`${className} ${open && onPick ? '' : 'pkc-own'} pkc-mine`}>
+      <div className="pkc-tilt" style={{ rotate: open ? `${cardTilt(card)}deg` : undefined }}>
+        <PeelCard card={card} width={width} revealed={open} onReveal={() => opened.open(card)} label={`Your card ${i + 1}`} />
+        {open && <div className="pkc-face pkc-late"><CardView card={card} width={width} wild={wild} ring tilt={false} /></div>}
       </div>
-    );
-  }
-  const face = <div className="px-pop"><CardView card={card} width={width} wild={wild} ring /></div>;
-  return onPick
-    ? <button type="button" className={className} aria-label={label} aria-pressed={pressed} onClick={onPick}>{face}{children}</button>
-    : <div className={`${className} pkc-own`}>{face}{children}</div>;
+      {open && onPick && <button type="button" className="pkc-hit" aria-label={label} aria-pressed={pressed} onClick={onPick} />}
+      {open && children}
+    </div>
+  );
 }

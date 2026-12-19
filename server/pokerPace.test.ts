@@ -351,3 +351,133 @@ test('every variant, paced from deal to result: no leaks at any moment, chips co
     room.dispose();
   }
 });
+
+test('two boards: the last opponent leaving with the flop half out (3 cards and 2) ends the hand cleanly', t => {
+  frozen(t);
+  for (const game of ['double_board', 'high_low'] as const) {
+    const { room, ps, total } = table([1000, 1000], game);
+    toStreet(t, room, total, 'flop');
+    run(t, room, total, () => room.hand!.board.length === 3);
+    assert.equal(room.hand!.board2.length, 2);
+    room.leave(ps[1].id);
+    assert.equal(room.phase, 'showdown');
+    for (const p of ps) assert.equal(room.view(p.id).board2.length, 2);
+    assertNoLeak(room, game);
+    assert.equal(chips(room), total);
+    room.dispose();
+  }
+});
+
+test('all in with choices left: no hand is turned up while anyone can still drop or rearrange', t => {
+  frozen(t);
+  // What an opponent could see at each moment a choice was open, and where the board was when the hands went up.
+  for (const game of ['holdem', 'irish', 'three_card', 'ak47', 'omaha5', 'omaha6', 'triple9', 'double_board', 'high_low'] as const) {
+    const { room, ps, total } = table([1000, 1000], game);
+    const h = room.hand!;
+    const split = ['triple9', 'double_board', 'high_low'].includes(game);
+    let upAt = -1, swaps = 0;
+    for (let i = 0; i < 3_000 && room.phase === 'playing'; i++) {
+      const up = [...h.hp.values()].some(x => x.shown);
+      if (up && upAt < 0) upAt = h.board.length;
+      if (h.pending) {
+        assert.equal(up, false, `${game}: hands up before a ${h.pending.kind} on the ${h.street}`);
+        for (const x of h.hp.values()) if (h.pending && !x.ready) {
+          if (h.pending.kind === 'arrange') room.arrange(x.id, [...x.hole]); else room.discard(x.id, x.hole.slice(0, h.pending.count));
+        }
+      } else if (h.toAct) room.act(h.toAct, 'allin');
+      else {
+        if (split && h.runout && h.street !== 'showdown') {
+          assert.equal(up, false, `${game}: hands up while they can be rearranged`);
+          room.arrange(ps[0].id, [...h.hp.get(ps[0].id)!.hole].reverse());
+          swaps++;
+        }
+        t.mock.timers.tick(100);
+        assertNoLeak(room, game);
+      }
+    }
+    assert.equal(room.phase, 'showdown');
+    assert.equal(upAt, split ? 5 : game.startsWith('omaha') ? 4 : 0, `${game}: when the hands went up`);
+    if (split) assert.ok(swaps > 0, 'still allowed to rearrange');
+    assert.equal(chips(room), total);
+    room.dispose();
+  }
+});
+
+test('too many players for the deck by the time it is dealt: Hold\'em instead, with a message', t => {
+  frozen(t);
+  const seats = (n: number) => {
+    const room = new Room('FULL', 1000, 20, () => {});
+    for (let i = 0; i < n; i++) room.addPlayer(`P${i}`);
+    room.start(room.hostId);
+    return room;
+  };
+  const check = (room: Room) => {
+    assert.equal(room.phase, 'playing');
+    assert.equal(room.hand!.game, 'holdem');
+    assert.equal(room.hand!.hp.size, 9);
+    assert.ok(room.chat.some(m => m.system && /6 Card Omaha fits at most 7 players/.test(m.text!)), 'everyone is told why');
+    run(t, room, 9_000, ready(room));
+    assert.ok([...room.hand!.hp.values()].every(x => x.hole.length === 2 && x.hole.every(Boolean)));
+    room.dispose();
+  };
+  for (const answer of ['keep', 'change', 'timeout']) {
+    const room = seats(7);
+    room.confirmLimits = true;
+    const dealer = room.chooserId!;
+    room.choose(dealer, 'omaha6');
+    room.addPlayer('Late'); room.addPlayer('Later'); // sat down during Keep / Change
+    if (answer === 'timeout') t.mock.timers.tick(10_000); else room.limits(dealer, answer === 'keep', { bb: 20 });
+    assert.equal(room.confirm, null);
+    check(room);
+  }
+  // One game: nobody picks, so the table deals by itself.
+  const room = seats(9);
+  room.settings(room.hostId, { oneGame: 'omaha6' });
+  t.mock.timers.tick(30_000);
+  check(room);
+});
+
+test('dropping out and back in never adds time to a turn', t => {
+  frozen(t);
+  const flap = (room: Room, id: string, mine: () => boolean) => {
+    const start = Date.now();
+    for (let i = 0; i < 60 && mine(); i++) {
+      const left = room.view(id).turnMsLeft!;
+      room.setConnected(id, false);
+      assert.ok(room.view(id).turnMsLeft! <= Math.min(left, 10_000));
+      room.setConnected(id, true);
+      assert.ok(room.view(id).turnMsLeft! <= Math.min(left, 10_000));
+      t.mock.timers.tick(4_000);
+    }
+    assert.ok(!mine(), 'the clock ran out');
+    assert.ok(Date.now() - start <= 12_000, `${Date.now() - start}ms`);
+    room.dispose();
+  };
+  const poker = table([1000, 1000], 'holdem');
+  run(t, poker.room, poker.total, ready(poker.room));
+  const id = poker.room.hand!.toAct!;
+  flap(poker.room, id, () => poker.room.hand?.toAct === id);
+
+  const seated = () => { const room = new Room('FLAP', 100_000, 20, () => {}); const [a, b] = [room.addPlayer('A'), room.addPlayer('B')]; room.start(a.id); return { room, a, b }; };
+  const limits = { min: 20, max: 200, noDealer: true };
+  const bj = seated();
+  bj.room.choose(bj.room.chooserId!, 'blackjack', undefined, undefined, limits);
+  // A and B both hold 12 to 19, so someone always has a decision.
+  for (const p of [bj.a, bj.b]) bj.room.bjBet(p.id, 20);
+  const r = bj.room.bj!;
+  r.deck = ['5c', '5d', '5h', '9s', '9h', '9c', '9d', '8c', '8d', '8h'];
+  for (let i = 0; i < 400 && !(r.step === 'play' && r.active && !r.busy); i++) t.mock.timers.tick(100);
+  const turn = r.active!;
+  assert.ok(turn);
+  flap(bj.room, r.players[turn.i].id, () => bj.room.bj?.active === turn && bj.room.bj.step === 'play');
+
+  const bac = seated();
+  bac.room.choose(bac.room.chooserId!, 'baccarat', undefined, undefined, undefined, { ...limits, rules: { variant: 'squeeze' } });
+  bac.room.bacBet(bac.a.id, { player: 20 });
+  bac.room.bacDone(bac.b.id);
+  const coup = bac.room.house as import('./baccarat').BaccaratRound;
+  for (let i = 0; i < 400 && coup.step !== 'squeeze'; i++) t.mock.timers.tick(100);
+  assert.ok(coup.squeezing(bac.a.id));
+  const card = coup.focus!.i;
+  flap(bac.room, bac.a.id, () => coup.squeezing(bac.a.id) && coup.focus!.i === card);
+});

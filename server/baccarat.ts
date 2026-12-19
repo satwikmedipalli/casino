@@ -165,7 +165,6 @@ const PACE = {
 /** A squeezer has this long per card (never more than the turn timer); the Squeeze table gives the full turn timer. */
 const PEEL_MS = 20_000;
 /** A squeezer who drops off gets this long to come back before the table turns the card. */
-const AWAY_MS = 10_000;
 /** Peel progress from one squeezer is passed on at most this often. */
 const PEEL_GAP_MS = 80;
 /** How a bot works a card before turning it: how far it bends, and for how long. */
@@ -443,10 +442,8 @@ export class BaccaratRound {
     });
   }
 
-  /** Someone lost their connection: don't hold the table up for long if they were squeezing. */
-  away(id: string) {
-    if (this.step === 'squeeze' && this.focus?.by === id) this.peelClock(Math.min(this.host.turnMs, AWAY_MS));
-  }
+  /** Is the table waiting on this player to open the card in the middle? */
+  squeezing(id: string) { return this.step === 'squeeze' && this.focus?.by === id; }
 
   /** What opening the card in the middle does next; only while step is 'squeeze' or the table holds it. */
   private opened: () => void = () => {};

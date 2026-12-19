@@ -221,7 +221,7 @@ function Felt({ core, swap, opened }: { core: TableCore; swap: Swap; opened: Ope
             : <div className="wpk-hand-empty px-label">{s.phase === 'choosing' ? 'Next hand coming up' : 'Sitting out this hand'}</div>}
           {me && n > 0 && (
             <div className="wpk-hand-name">
-              {me.folded ? 'Folded' : opened.all ? s.myHandName || '\u00a0' : <span className="wpk-hand-hint">Peel a corner to look</span>}
+              {me.folded ? 'Folded' : opened.all ? <span className="pkc-late">{s.myHandName || '\u00a0'}</span> : <span className="wpk-hand-hint">Peel a corner to look</span>}
             </div>
           )}
         </div>

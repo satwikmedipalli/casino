@@ -142,7 +142,7 @@ interface Hand {
   minRaise: number;
   sbId: string;
   bbId: string;
-  revealed: boolean; // betting is over with cards to come: hands are tabled before the runout
+  runout: boolean; // betting is over with cards to come: the board runs slower
   /** Cards are moving (hole cards, the board, or hands turning over): nobody can act. */
   dealing: PokerDealing | null;
   /** This street's board cards still to come, in order. Server only, never in a view. */
@@ -366,9 +366,29 @@ export class Room {
     this.dealConfirmed();
   }
 
+  /** Why this game can't be dealt to everyone who would play right now, or null if it fits. */
+  private tooMany(game: GameId): string | null {
+    const info = GAMES.find(g => g.id === game)!;
+    const playing = this.players.filter(p => p.chips > 0 && !p.leaving && !p.sittingOut).length;
+    return playing > info.maxPlayers ? `${info.name} fits at most ${info.maxPlayers} players` : null;
+  }
+
+  /** Something the whole table should read: the log and a line in the chat. */
+  private tell(msg: string) {
+    this.say(msg);
+    this.postChat(null, { text: msg, system: true });
+  }
+
   /** Keep (or no answer in 10s): deal with the stored limits. A house that can no longer cover its max falls back to Hold'em. */
   private dealConfirmed(timedOut = false) {
     const c = this.confirm!;
+    // People can sit down while the dealer is deciding: one deck only goes so far.
+    const full = this.tooMany(c.game);
+    if (full) {
+      this.confirm = null;
+      this.tell(`${full}: dealing Hold'em instead`);
+      return this.deal('holdem');
+    }
     try {
       this.deal(c.game, c.target, c.farthest);
     } catch (e) {
@@ -510,9 +530,18 @@ export class Room {
     if (!p) return;
     p.connected = connected;
     // Don't make everyone wait 40s on someone whose phone went to sleep.
-    if (!connected && this.hand?.toAct === id) this.setTurn(id);
-    if (!connected && this.phase === 'playing' && this.house?.kind === 'baccarat') this.house.away(id);
-    if (!connected && this.bj?.active && !this.bj.busy && this.bj.players[this.bj.active.i].id === id) this.bjTurn();
+    if (connected || this.phase !== 'playing') return;
+    const house = this.house;
+    if (this.hand?.toAct === id
+      || (house?.kind === 'baccarat' && house.squeezing(id))
+      || (this.bj?.active && !this.bj.busy && this.bj.players[this.bj.active.i].id === id)) this.hurry(AWAY_TURN_MS);
+  }
+
+  /** Cut the running clock down to ms. It only ever gets shorter, so dropping out and back in never buys time. */
+  private hurry(ms: number) {
+    const fn = this.timerFn;
+    if (!fn || !this.turnDeadline || this.turnDeadline - Date.now() <= ms) return;
+    this.timed(ms, fn);
   }
 
   leave(id: string) {
@@ -844,8 +873,8 @@ export class Room {
     const info = GAMES.find(g => g.id === game);
     if (!info?.ready) throw new GameError('That game is coming soon');
     if (this.oneGame && game !== this.oneGame) throw new GameError(`Host set one game: ${GAMES.find(g => g.id === this.oneGame)!.name}`);
-    const seated = this.players.filter(p => p.chips > 0 && !p.leaving).length;
-    if (seated > info.maxPlayers) throw new GameError(`${info.name} fits at most ${info.maxPlayers} players`);
+    const full = this.tooMany(game);
+    if (full) throw new GameError(full);
     if (game === 'triple9_custom') {
       const value = Number(target);
       if (!Number.isInteger(value) || value < 0 || value > 999) throw new GameError('Pick a number from 0 to 999');
@@ -886,6 +915,8 @@ export class Room {
    * and store what dealt. Every deal is remembered for "Same again".
    */
   private deal(game: GameId, target?: number, farthest?: boolean, cfg?: HouseLimits) {
+    const full = this.tooMany(game);
+    if (full) throw new GameError(full);
     if (isHouseGame(game)) {
       const use = cfg ?? this.houseLimits[game];
       if (!use) throw new GameError('Set up the table first');
@@ -941,7 +972,7 @@ export class Room {
       this.deal(g);
     } catch (e) {
       if (!(e instanceof GameError)) throw e;
-      this.say(`Couldn't deal ${GAMES.find(x => x.id === g)!.name} (${e.message}), dealing Hold'em`);
+      this.tell(`Couldn't deal ${GAMES.find(x => x.id === g)!.name} (${e.message}), dealing Hold'em`);
       this.deal('holdem');
     }
   }
@@ -988,7 +1019,7 @@ export class Room {
     const deck = newDeck();
     this.hand = {
       game, deck, board: [], board2: [], target, order, hp, street: 'preflop', toAct: null,
-      currentBet: this.bb, minRaise: this.bb, sbId, bbId, revealed: false, dealing: null, coming: [], pending: null, winners: [],
+      currentBet: this.bb, minRaise: this.bb, sbId, bbId, runout: false, dealing: null, coming: [], pending: null, winners: [],
     };
     this.phase = 'playing';
     this.events = [];
@@ -1984,7 +2015,7 @@ export class Room {
     const h = this.hand!;
     if (h.street === 'preflop') return this.proceed(h.bbId);
     if (this.live().filter(x => !x.allIn).length <= 1) {
-      // Everyone's all in: the hands are tabled and the board runs out slowly.
+      // Everyone's all in: nothing to bet, so the board runs out slowly.
       this.schedule(RUNOUT_MS, () => this.endStreet());
       return;
     }
@@ -2017,7 +2048,8 @@ export class Room {
     const n = SPLITS[kind].sizes[0];
     const a = x.hole.slice(0, n);
     const b = x.hole.slice(n);
-    const open = h.board.length >= 3;
+    // Cards land one at a time and two boards alternate, so wait until every board in play has its flop.
+    const open = h.board.length >= 3 && (kind === 'triple9' || h.board2.length >= 3);
     const none = { score: 0, name: '' };
     if (kind === 'triple9') {
       const num = triple9Number(a, h.target!.value, h.target!.farthest);
@@ -2135,11 +2167,19 @@ export class Room {
     this.turnDeadline = null;
     if (h.street === 'river') return this.showdown();
     if (this.live().filter(x => !x.allIn).length <= 1) {
-      // No more betting: table the hands one at a time, then run out the board.
-      h.revealed = true;
-      if (this.live().some(x => !x.shown)) return this.turnHands(() => this.dealStreet());
+      h.runout = true;
+      // No more betting: table the hands one at a time, unless someone still has a choice they could use them for.
+      if (!this.choicesLeft() && this.live().some(x => !x.shown)) return this.turnHands(() => this.dealStreet());
     }
     this.dealStreet();
+  }
+
+  /** Cards still to drop on a later street, or a split hand that can be rearranged until showdown. */
+  private choicesLeft(): boolean {
+    const h = this.hand!;
+    const { drops, split } = RULES[h.game];
+    const later: BoardStreet[] = h.street === 'preflop' ? ['flop', 'turn', 'river'] : h.street === 'flop' ? ['turn', 'river'] : ['river'];
+    return !!split || later.some(st => drops?.[st]);
   }
 
   /** Put the next street out one card at a time; two-board games alternate boards. */
@@ -2156,7 +2196,7 @@ export class Room {
     h.coming = first.flatMap((card, i) => [{ board: 0 as const, card }, ...(two ? [{ board: 1 as const, card: second[i] }] : [])]);
     h.street = street;
     this.events = [];
-    const pace = BOARD_PACE[h.revealed ? 'allin' : 'betting'][street];
+    const pace = BOARD_PACE[h.runout ? 'allin' : 'betting'][street];
     const place = () => {
       const c = h.coming[0];
       if (!c) { h.dealing = null; this.beginStreet(); return; }

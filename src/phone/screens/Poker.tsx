@@ -168,7 +168,7 @@ export function PokerTable({ s, send, connected, talk, onSettings, picked, setPi
               : <div className="pk-hand-empty px-label">{s.phase === 'choosing' ? 'Next hand coming up' : 'Sitting out this hand'}</div>}
             {me && n > 0 && (
               <div className="pk-hand-name">
-                {me.folded ? 'Folded' : !opened.all ? <span className="pk-hand-hint">Peel a corner to look</span> : (s.myHandName ?? '').split(' · ').filter(Boolean).map(line => <div key={line}>{line}</div>)}
+                {me.folded ? 'Folded' : !opened.all ? <span className="pk-hand-hint">Peel a corner to look</span> : (s.myHandName ?? '').split(' · ').filter(Boolean).map((line, i) => <div key={i} className="pkc-late">{line}</div>)}
               </div>
             )}
           </div>
