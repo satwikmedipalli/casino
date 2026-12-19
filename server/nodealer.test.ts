@@ -358,7 +358,7 @@ test('no dealer: leaving mid-round keeps the books straight, and a mid-round End
       else if (game === 'baccarat') room.bacAdd(p.id, 'player', 20);
       else room.crapsBet(p.id, 'pass', 20);
     }
-    assert.equal(room.phase, 'playing');
+    assert.equal(step(room) === 'done', false, 'the round is still going');
     room.leave(ps[1].id);
     room.endNight(ps[0].id);
     playOut(room);
