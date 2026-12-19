@@ -283,11 +283,13 @@ export class CrapsRound {
 
   private stopIds() { return [...new Set([this.bankerId === HOUSE_ID ? this.pickerId : this.bankerId, this.shooterId])].filter((x): x is string => !!x); }
 
-  /** The house (no dealer: whoever picked the game) or the shooter calls it a night for craps: between rolls only. Bets come back
+  /** The house (no dealer: whoever picked the game) or the shooter calls it a night for craps: only before a point is set,
+   *  or the shooter could take a Pass bet back whenever the odds turn against it. Bets come back
    *  and the deal moves on to the next dealer, who picks the next game. */
   stop(id: string) {
     if (this.step !== 'bet') throw new GameError('Wait for the dice to land');
     if (!this.stopIds().includes(id)) throw new GameError(`Only ${this.bankerId === HOUSE_ID ? 'whoever picked the game' : 'the house'} or the shooter can stop craps`);
+    if (this.point !== null) throw new GameError('A point is set: this round plays out');
     this.end(`${this.name(id)} stopped craps`);
   }
 
