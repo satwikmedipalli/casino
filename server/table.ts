@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { CHAT_MAX, EXTENSIONS_PER_NIGHT, GAMES, HOUSE_ID, HOUSE_NAME, ROOM_NAME_MAX, SPLITS, TURN_SECS, fmt, isAK47Wild, isReactKind } from '../shared/types';
-import type { Action, BankChoice, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult, BacRoadCell, BacRules, BacSide, BacSpot, CrapsKey, LastResult, ReactKind, RoundEvent, Confirm, HouseGameId, HouseLimits, LastPick, RoomSettings, TurnSecs, SecretHit } from '../shared/types';
+import type { Action, BankChoice, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult, BacRoadCell, BacRules, BacSide, BacSpot, CrapsKey, LastResult, ReactKind, RoundEvent, Confirm, HouseGameId, HouseLimits, LastPick, PokerDealing, RoomSettings, TurnSecs, SecretHit } from '../shared/types';
 import { BaccaratRound, cleanBacRules } from './baccarat';
 import type { Host, HousePlayer } from './baccarat';
 import { CrapsRound } from './craps';
@@ -21,7 +21,19 @@ const CONFIRM_MS = 10_000;  // the dealer's Keep/Change limits step
 const EXTEND_MS = 30_000;   // one +30s chip
 const RUNOUT_MS = 1_500;
 const SHOWDOWN_MS = 8_000;
-const FOLD_WIN_MS = 3_500;
+const FOLD_WIN_MS = 8_000; // long enough to decide whether to show your cards
+// Poker pacing. Chosen only from public facts: the street, and whether the betting is over (all in).
+const DEAL_GAP_MS = 900;       // one hole card to the next…
+const DEAL_MAX_MS = 9_500;     // …squeezed so a full deal never runs longer than this
+const SHOW_GAP_MS = 1_300;     // showdown: pause before the next player turns their hand over
+const SHOW_LAST_MS = 2_300;    // …and before the last one
+const SHOW_END_MS = 1_500;     // the last hand is up: a beat before the result (or the runout)
+type BoardStreet = 'flop' | 'turn' | 'river';
+/** Board cards: hold = face down on the felt, turn = how long it takes to turn over. */
+const BOARD_PACE: Record<'betting' | 'allin', Record<BoardStreet, { hold: number; turn: number; slow: 0 | 1 | 2 | 3 }>> = {
+  betting: { flop: { hold: 500, turn: 400, slow: 0 }, turn: { hold: 2_000, turn: 900, slow: 1 }, river: { hold: 2_500, turn: 1_300, slow: 2 } },
+  allin: { flop: { hold: 1_000, turn: 600, slow: 1 }, turn: { hold: 3_000, turn: 1_300, slow: 2 }, river: { hold: 4_000, turn: 1_800, slow: 3 } },
+};
 const MAX_PLAYERS = 9;
 const MAX_LIMIT = 100_000_000; // house games: the biggest max bet, 1,000,000.00
 const CHAT_KEEP = 50;
@@ -31,7 +43,13 @@ const REACT_GAP_MS = 2_000; // one reaction per player every 2s (text has its ow
 const BIG_WIN_X = 10;       // Big win: 10x the big blind (poker) or 10x the table min (house games)
 const BJ_SIDE_IDS: BJSide[] = ['pp', 't213', 'buster'];
 // Blackjack pacing. Every hold depends only on cards the whole table can already see.
-const BJ_DEAL_MS = 900;       // opening deal: one card, then the next
+const BJ_DEAL_MS = 900;       // before the first opening card, and for the hole card, which stays face down
+// Opening cards land face down and turn by themselves: hold, turn, gap. `big` is the bank's up card, and a
+// second card next to an Ace or a ten. Everything shrinks together as seats fill, so 8 players take 18 to 25s.
+const BJ_OPEN = { hold: 500, turn: 700, gap: 200 };
+const BJ_OPEN_BIG = { hold: 1_700, turn: 900, gap: 200 };
+const BJ_OPEN_FULL_PACE = 3;    // up to this many players the pace above is untouched
+const BJ_OPEN_SHRINK = 0.064;   // and this much quicker for each one more
 const BJ_HOLD_MS = 1_000;     // an ordinary card waits face down this long (a bot, the bank's own pace, or someone away)
 const BJ_BIG_HOLD_MS = 2_400; // a card that matters waits longer
 const BJ_PEEL_MS = 5_000;     // a person at the table gets this long to peel their card before it turns by itself
@@ -91,6 +109,8 @@ const PRACTICE_CHOOSE_MS = 10 * 60_000;
 interface HandPlayer {
   id: string;
   hole: Card[];
+  dealt: number;  // hole cards that have reached the player so far
+  shown: boolean; // face up for the whole table (runout, showdown, or the player chose to show)
   folded: boolean;
   allIn: boolean;
   bet: number;   // this street
@@ -122,7 +142,11 @@ interface Hand {
   minRaise: number;
   sbId: string;
   bbId: string;
-  revealed: boolean;
+  revealed: boolean; // betting is over with cards to come: hands are tabled before the runout
+  /** Cards are moving (hole cards, the board, or hands turning over): nobody can act. */
+  dealing: PokerDealing | null;
+  /** This street's board cards still to come, in order. Server only, never in a view. */
+  coming: { board: 0 | 1; card: Card }[];
   pending: Pending | null;
   winners: { id: string; amount: number; handName?: string }[];
 }
@@ -151,6 +175,8 @@ interface BJTurn {
   by: string | null;   // who may peel it
   big: boolean;
   turning: boolean;
+  turnMs: number;
+  gapMs: number;       // the breath after it lands
   landed: () => void;  // it joined the hand: say what it made
   next: () => void;    // a beat later: carry on
 }
@@ -522,7 +548,8 @@ export class Room {
     const x = h?.hp.get(id);
     if (h && x && (this.phase === 'playing' || this.phase === 'showdown')) {
       p.leaving = true;
-      if (this.phase === 'playing' && !x.folded) {
+      // Once the showdown has started the hand is decided: leaving can't fold it.
+      if (this.phase === 'playing' && !x.folded && h.street !== 'showdown') {
         if (h.toAct === id) this.act(id, 'fold');
         else {
           x.folded = true;
@@ -953,7 +980,7 @@ export class Room {
     this.handNo++;
     const order = parts.map(p => p.id);
     const hp = new Map<string, HandPlayer>(order.map(id => [id, {
-      id, hole: [], folded: false, allIn: false, bet: 0, total: 0, fee: 0, acted: false, ready: true, won: 0,
+      id, hole: [], dealt: 0, shown: false, folded: false, allIn: false, bet: 0, total: 0, fee: 0, acted: false, ready: true, won: 0,
     }]));
     const next = (id: string) => order[(order.indexOf(id) + 1) % order.length];
     const sbId = order.length === 2 ? dealerId : next(dealerId);
@@ -961,7 +988,7 @@ export class Room {
     const deck = newDeck();
     this.hand = {
       game, deck, board: [], board2: [], target, order, hp, street: 'preflop', toAct: null,
-      currentBet: this.bb, minRaise: this.bb, sbId, bbId, revealed: false, pending: null, winners: [],
+      currentBet: this.bb, minRaise: this.bb, sbId, bbId, revealed: false, dealing: null, coming: [], pending: null, winners: [],
     };
     this.phase = 'playing';
     this.events = [];
@@ -977,7 +1004,27 @@ export class Room {
     const name = GAMES.find(g => g.id === game)!.name;
     const goal = target ? ` (${target.farthest ? 'farthest from' : 'closest to'} ${target.value})` : '';
     this.say(`Hand #${this.handNo}: ${name}${goal}, blinds ${fmt(this.sb)}/${fmt(this.bb)}`);
-    this.beginStreet();
+    this.dealHole();
+  }
+
+  /** One card at a time around the table, starting left of the dealer. The view only ever holds the cards dealt so far. */
+  private dealHole() {
+    const h = this.hand!;
+    const each = RULES[h.game].hole;
+    h.dealing = { kind: 'hole', cards: each };
+    this.turnDeadline = null;
+    const start = h.order.indexOf(this.dealerId!) + 1;
+    const seats = h.order.map((_, i) => h.hp.get(h.order[(start + i) % h.order.length])!);
+    const gap = Math.min(DEAL_GAP_MS, Math.floor(DEAL_MAX_MS / (seats.length * each)));
+    const next = () => {
+      // Anyone who left mid-deal gets no more cards.
+      const fewest = Math.min(...seats.filter(x => !x.folded).map(x => x.dealt));
+      const x = seats.find(y => !y.folded && y.dealt === fewest)!;
+      if (x.dealt >= each) { h.dealing = null; this.beginStreet(); return; }
+      x.dealt++;
+      this.schedule(gap, next);
+    };
+    this.schedule(gap, next);
   }
 
   /** Drop cards during a drop step. */
@@ -1004,7 +1051,8 @@ export class Room {
     const sh = this.hand;
     if (sh && RULES[sh.game].split) {
       const sx = sh.hp.get(id);
-      if (this.phase !== 'playing' || !sx || sx.folded) throw new GameError('Too late to change');
+      if (this.phase !== 'playing' || !sx || sx.folded || sh.street === 'showdown') throw new GameError('Too late to change');
+      if (sh.dealing?.kind === 'hole') throw new GameError('Cards are still being dealt');
       if (cards.length !== sx.hole.length || new Set(cards).size !== cards.length || !cards.every(c => sx.hole.includes(c))) {
         throw new GameError('Use each of your cards once');
       }
@@ -1292,19 +1340,29 @@ export class Room {
       return;
     }
     // Like at a real table: a card each, the bank's up card, a second card each, the bank's hole card face down.
-    const toBank = () => { bj.dealer.push(bj.deck.pop()!); };
+    // Each face-up card lands face down first, then turns.
+    const pace = 1 - BJ_OPEN_SHRINK * Math.max(0, playing.length - BJ_OPEN_FULL_PACE);
+    const open = (hand: BJHand | null, landed: () => void) => {
+      const big = !hand || (hand.cards.length === 1 && [1, 10].includes(cardValue(hand.cards[0])));
+      const t = big ? BJ_OPEN_BIG : BJ_OPEN;
+      this.bjShow(
+        { hand, hole: false, card: bj.deck.pop()!, by: null, big, landed, next: one },
+        { hold: t.hold * pace, turn: t.turn * pace, gap: t.gap * pace },
+      );
+    };
     const cards = [
-      ...playing.map(y => () => { y.hands[0].cards.push(bj.deck.pop()!); }),
-      toBank,
-      ...playing.map(y => () => { y.hands[0].cards.push(bj.deck.pop()!); this.bjFirstTwo(y); }),
-      toBank,
+      ...playing.map(y => () => open(y.hands[0], () => {})),
+      () => open(null, () => {}),
+      ...playing.map(y => () => open(y.hands[0], () => this.bjFirstTwo(y))),
+      () => {
+        bj.dealer.push(bj.deck.pop()!);
+        this.schedule(BJ_DEAL_MS * pace, () => this.bjDealt());
+      },
     ];
     bj.step = 'deal';
     this.turnDeadline = null;
     const one = () => {
-      if (this.bj !== bj || bj.step !== 'deal') return;
-      cards.shift()!();
-      this.schedule(BJ_DEAL_MS, cards.length ? one : () => this.bjDealt());
+      if (this.bj === bj && bj.step === 'deal') cards.shift()!();
     };
     this.schedule(BJ_DEAL_MS, one);
   }
@@ -1405,12 +1463,17 @@ export class Room {
   }
 
   /** Put a card face down on the table. Its owner can turn it; after the hold it turns by itself. */
-  private bjShow(c: Omit<BJTurn, 'n' | 'turning'>) {
+  private bjShow(c: Omit<BJTurn, 'n' | 'turning' | 'turnMs' | 'gapMs'>, pace?: { hold: number; turn: number; gap: number }) {
     const bj = this.bj!;
+    const { hold, turn, gap } = pace ?? {
+      hold: c.by ? (c.big ? BJ_BIG_PEEL_MS : BJ_PEEL_MS) : c.big ? BJ_BIG_HOLD_MS : BJ_HOLD_MS,
+      turn: c.big ? BJ_BIG_TURN_MS : BJ_TURN_MS,
+      gap: BJ_BEAT_MS,
+    };
     bj.busy = true;
-    bj.turn = { ...c, n: ++bj.turns, turning: false };
+    bj.turn = { ...c, n: ++bj.turns, turning: false, turnMs: Math.round(turn), gapMs: Math.round(gap) };
     this.turnDeadline = null;
-    this.schedule(c.by ? (c.big ? BJ_BIG_PEEL_MS : BJ_PEEL_MS) : c.big ? BJ_BIG_HOLD_MS : BJ_HOLD_MS, () => this.bjFlip());
+    this.schedule(Math.round(hold), () => this.bjFlip());
   }
 
   /** A card for a player's hand. `landed` runs once it has turned and counts. */
@@ -1428,13 +1491,13 @@ export class Room {
     if (!bj || !t || t.turning) return;
     t.turning = true;
     this.turnDeadline = null;
-    this.schedule(t.big ? BJ_BIG_TURN_MS : BJ_TURN_MS, () => {
+    this.schedule(t.turnMs, () => {
       if (this.bj !== bj || bj.turn !== t) return;
       if (t.hole) bj.holeShown = true;
       else (t.hand ? t.hand.cards : bj.dealer).push(t.card);
       bj.turn = null;
       t.landed();
-      this.schedule(BJ_BEAT_MS, () => {
+      this.schedule(t.gapMs, () => {
         if (this.bj !== bj) return;
         bj.busy = false;
         t.next();
@@ -1781,7 +1844,7 @@ export class Room {
       dealer,
       turn: t && {
         n: t.n, id: owner?.id ?? bj.bankerId, hand: owner ? owner.hands.indexOf(t.hand!) : null, by: t.by, big: t.big,
-        turning: t.turning, ms: t.big ? BJ_BIG_TURN_MS : BJ_TURN_MS,
+        turning: t.turning, ms: t.turnMs,
         // Only the person peeling it ever gets the face early.
         ...(t.by === forId && !t.turning ? { card: t.card } : {}),
       },
@@ -1864,7 +1927,6 @@ export class Room {
   /** A street just opened: run its drop / arrange step if the game has one, then betting. */
   private beginStreet() {
     const h = this.hand!;
-    if (h.street !== 'preflop') this.events = []; // preflop keeps the blinds posted in startHand
     const rules = RULES[h.game];
     let pending: Pending | null = null;
     if (rules.pairs && h.street === 'preflop') pending = { kind: 'arrange', count: 0 };
@@ -1922,8 +1984,7 @@ export class Room {
     const h = this.hand!;
     if (h.street === 'preflop') return this.proceed(h.bbId);
     if (this.live().filter(x => !x.allIn).length <= 1) {
-      // Everyone's all in: table the cards and run out the board slowly for drama.
-      h.revealed = true;
+      // Everyone's all in: the hands are tabled and the board runs out slowly.
       this.schedule(RUNOUT_MS, () => this.endStreet());
       return;
     }
@@ -2073,16 +2134,69 @@ export class Room {
     h.toAct = null;
     this.turnDeadline = null;
     if (h.street === 'river') return this.showdown();
-    h.deck.pop(); // burn
+    if (this.live().filter(x => !x.allIn).length <= 1) {
+      // No more betting: table the hands one at a time, then run out the board.
+      h.revealed = true;
+      if (this.live().some(x => !x.shown)) return this.turnHands(() => this.dealStreet());
+    }
+    this.dealStreet();
+  }
+
+  /** Put the next street out one card at a time; two-board games alternate boards. */
+  private dealStreet() {
+    const h = this.hand!;
+    const street: BoardStreet = h.street === 'preflop' ? 'flop' : h.street === 'flop' ? 'turn' : 'river';
     const two = RULES[h.game].split === 'double' || RULES[h.game].split === 'highlow';
-    const deal = (n: number) => {
-      for (let i = 0; i < n; i++) h.board.push(h.deck.pop()!);
-      if (two) { h.deck.pop(); for (let i = 0; i < n; i++) h.board2.push(h.deck.pop()!); }
+    const take = () => {
+      h.deck.pop(); // burn
+      return Array.from({ length: street === 'flop' ? 3 : 1 }, () => h.deck.pop()!);
     };
-    if (h.street === 'preflop') { deal(3); h.street = 'flop'; }
-    else if (h.street === 'flop') { deal(1); h.street = 'turn'; }
-    else { deal(1); h.street = 'river'; }
-    this.beginStreet();
+    const first = take();
+    const second = two ? take() : [];
+    h.coming = first.flatMap((card, i) => [{ board: 0 as const, card }, ...(two ? [{ board: 1 as const, card: second[i] }] : [])]);
+    h.street = street;
+    this.events = [];
+    const pace = BOARD_PACE[h.revealed ? 'allin' : 'betting'][street];
+    const place = () => {
+      const c = h.coming[0];
+      if (!c) { h.dealing = null; this.beginStreet(); return; }
+      h.dealing = { kind: 'board', down: c.board, slow: pace.slow, turnMs: pace.turn };
+      this.schedule(pace.hold, () => {
+        h.coming.shift();
+        (c.board ? h.board2 : h.board).push(c.card);
+        h.dealing = { kind: 'board', down: null, slow: pace.slow, turnMs: pace.turn };
+        this.schedule(pace.turn, place);
+      });
+    };
+    place();
+  }
+
+  /** Turn the remaining hands face up one player at a time, from the dealer's left, then go on. */
+  private turnHands(then: () => void) {
+    const h = this.hand!;
+    const left = this.orderFromDealer(this.live().filter(x => !x.shown).map(x => x.id));
+    if (!left.length) {
+      h.dealing = { kind: 'show', id: null };
+      this.schedule(SHOW_END_MS, () => { h.dealing = null; then(); });
+      return;
+    }
+    h.dealing = { kind: 'show', id: left[0] };
+    this.schedule(left.length === 1 ? SHOW_LAST_MS : SHOW_GAP_MS, () => {
+      const x = h.hp.get(left[0])!;
+      if (!x.folded) x.shown = true;
+      this.turnHands(then);
+    });
+  }
+
+  /** After the round: turn your own cards face up for everyone. Nobody else can do it for you. */
+  showCards(id: string) {
+    if (!this.canShow(id)) throw new GameError('You can only show your cards right after a round');
+    this.hand!.hp.get(id)!.shown = true;
+  }
+
+  private canShow(id: string): boolean {
+    const x = this.hand?.hp.get(id);
+    return this.phase === 'showdown' && !!x && !x.shown && x.hole.length > 0;
   }
 
   private orderFromDealer(ids: string[]): string[] {
@@ -2095,8 +2209,14 @@ export class Room {
   private showdown() {
     const h = this.hand!;
     h.street = 'showdown';
-    h.revealed = true;
     h.toAct = null;
+    for (const x of this.live()) x.handName = this.liveName(x); // sent once that hand is turned over
+    // Chips, stats and the result wait until the last hand is up. The phase stays 'playing' until then.
+    this.turnHands(() => this.settleShowdown());
+  }
+
+  private settleShowdown() {
+    const h = this.hand!;
     this.phase = 'showdown';
     const live = this.live();
     const kind = RULES[h.game].split;
@@ -2217,6 +2337,10 @@ export class Room {
 
   private winByFold(w: HandPlayer) {
     const h = this.hand!;
+    // Won mid-deal (the others left): cards that never arrived stay in the deck.
+    if (h.dealing?.kind === 'hole') for (const x of h.hp.values()) x.hole.length = Math.min(x.hole.length, x.dealt);
+    h.dealing = null;
+    h.coming = [];
     let total = 0;
     let matched = 0; // the most anyone else put in: the winner's chips above that were never called
     // +30s fees are dead money: always part of the pot, never refunded.
@@ -2274,14 +2398,16 @@ export class Room {
         };
       }
       let cards: (Card | null)[] = [];
-      if (x && (!x.folded || p.id === forId)) {
-        const show = p.id === forId || (h!.revealed && !x.folded);
-        cards = x.hole.map(c => (show ? c : null));
+      if (x && (!x.folded || x.shown || p.id === forId)) {
+        const show = p.id === forId || x.shown;
+        const here = h!.dealing?.kind === 'hole' ? x.hole.slice(0, x.dealt) : x.hole;
+        cards = here.map(c => (show ? c : null));
       }
       return {
         id: p.id, name: p.name, chips: p.chips, connected: p.connected, bot: p.bot, sittingOut: p.sittingOut, extensionsLeft: EXTENSIONS_PER_NIGHT - p.extUsed,
         inHand: !!x, folded: !!x?.folded, allIn: !!x?.allIn, bet: x?.bet ?? 0, cards,
-        handName: h?.revealed && x && !x.folded ? x.handName : undefined,
+        handName: x?.shown && !x.folded ? x.handName : undefined,
+        shown: x?.shown || undefined,
         won: x?.won || undefined,
         waiting: !!(h?.pending && x && !x.folded && !x.ready),
       };
@@ -2296,9 +2422,10 @@ export class Room {
     const settled = !(RULES[h?.game ?? 'holdem'].drops) || (me?.hole.length ?? 0) <= 2;
     const split = h ? RULES[h.game].split : undefined;
     if (h && me && !me.folded && (h.board.length >= 3 || split === 'triple9') && settled) {
-      const key = `${me.hole.join()}|${h.board.length}`;
-      if (me.liveKey !== key) { me.liveKey = key; me.liveName = this.liveName(me); }
-      myHandName = me.handName ?? me.liveName!;
+      const key = `${me.hole.join()}|${h.board.length}|${h.board2.length}`;
+      // While cards are landing the name stays as it was, so it can't beat the card being turned over.
+      if (me.liveKey !== key && (!h.dealing || h.dealing.kind === 'show')) { me.liveKey = key; me.liveName = this.liveName(me); }
+      myHandName = me.handName ?? me.liveName ?? null;
     }
 
     return {
@@ -2329,6 +2456,8 @@ export class Room {
       maxRaiseTo,
       myHandName,
       pending: h?.pending ?? null,
+      dealing: h?.dealing ?? null,
+      canShow: this.canShow(forId),
       myReady: !!me?.ready,
       pairs: !!(h && RULES[h.game].pairs),
       wild: !!(h && RULES[h.game].wild),

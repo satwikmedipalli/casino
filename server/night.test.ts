@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { settleUp } from './settle';
 import { NightStats, awards, bestTonight, ranking, roomName } from './night';
-import { Room } from './table';
+import { FastRoom as Room } from './fastRoom'; // poker dealing pauses skipped
 
 // ---------- settle up ----------
 
@@ -274,7 +274,7 @@ test('lastResult.pots: main and side pots per winner, refunds left out; bestToni
   h.hp.get(ps[2].id)!.hole = ['7c', '2d'];
   h.deck = ['4c', '2s', 'Jd', '2h', '9s', '8c', '3h', '2c'];
   while (room.phase === 'playing' && h.toAct) room.act(h.toAct, 'allin');
-  while (room.phase === 'playing') (room as any).endStreet();
+  while (room.phase === 'playing') room.runTimer();
   const lr = room.lastResult!;
   assert.deepEqual(lr.pots, {
     [ps[0].id]: [{ label: 'Pot', amount: 300 }],

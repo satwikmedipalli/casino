@@ -136,6 +136,7 @@ function WebBigWin({ s, send }: { s: TableView; send: (m: ClientMsg) => void }) 
           <div className="wbw-now">You now have <b>{fmt(me?.chips ?? 0)}</b>{best ? ' · best hand tonight' : ''}</div>
           <div className="wbw-actions">
             <Button block color="blue" onClick={() => setDismissed(lr.handNo)}>Next hand</Button>
+            {s.canShow && <Button block color="panel" onClick={() => send({ t: 'show_cards' })}>Show cards</Button>}
             {canEnd && <Button block color="panel" onClick={() => endNight(send)}>End the night</Button>}
           </div>
         </Panel>
@@ -205,7 +206,7 @@ function WebEndNight({ s, send, toast }: { s: TableView; send: (m: ClientMsg) =>
           </Panel>
           <div className="night-awards">
             {award('Best hand', aw.best, aw.best?.handName ?? '')}
-            {award('Hot dice', aw.hotDice, `${aw.hotDice?.rolls ?? 0} rolls`)}
+            {award('Hot dice', aw.hotDice, `${aw.hotDice?.rolls ?? 0} ${aw.hotDice?.rolls === 1 ? 'roll' : 'rolls'}`)}
             {award('Most hands', aw.mostHands, `${aw.mostHands?.hands ?? 0} ${aw.mostHands?.hands === 1 ? 'hand' : 'hands'}`)}
           </div>
         </div>

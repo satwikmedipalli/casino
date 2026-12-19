@@ -3,8 +3,8 @@ export interface Transfer { from: string; to: string; amount: number }
 
 /**
  * The one place that decides how the house's own win or loss (no-dealer rounds) is shared.
- * For now it isn't: each player's result against the house is taken out, which leaves exactly what
- * they won or lost to each other, and that always sums to zero. The house line stays unsettled.
+ * It isn't shared: the table's bank is unlimited and nobody pays it or collects from it. Each player's result against the house is taken out, which leaves exactly what
+ * they won or lost to each other, and that always sums to zero. The house line is for information only.
  * @param nets each player's net for the night
  * @param vsHouse how much of that net came from the house
  */

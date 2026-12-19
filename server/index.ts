@@ -115,6 +115,7 @@ function handle(ws: WebSocket, msg: ClientMsg) {
     case 'act': room.act(s.playerId, msg.action, msg.amount); break;
     case 'discard': room.discard(s.playerId, msg.cards); break;
     case 'arrange': room.arrange(s.playerId, msg.cards); break;
+    case 'show_cards': room.showCards(s.playerId); break;
     case 'rebuy': room.rebuy(s.playerId); break;
     case 'bj_bet': room.bjBet(s.playerId, msg.amount, msg.sides); break;
     case 'bj_insure': room.bjInsure(s.playerId, !!msg.take); break;

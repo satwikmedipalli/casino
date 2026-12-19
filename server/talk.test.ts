@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isBlocked } from './safety';
-import { Room } from './table';
+import { FastRoom as Room } from './fastRoom'; // poker dealing pauses skipped
 
 const BLOCKED = [
   'a 15yo and sex', 'sex pics of a 12 year old', 'kid nudes', 'underage girls nudes', '12 year old nudes', 'nudes of a 13 yo', 'nude kids',
