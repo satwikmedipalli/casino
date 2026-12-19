@@ -29,7 +29,19 @@ const REACT_MS = 1_200;     // bots react this long after a round
 const REACT_GAP_MS = 2_000; // one reaction per player every 2s (text has its own 0.5s)
 const BIG_WIN_X = 10;       // Big win: 10x the big blind (poker) or 10x the table min (house games)
 const BJ_SIDE_IDS: BJSide[] = ['pp', 't213', 'buster'];
-const BJ_DRAW_MS = 900;    // the bank turns its cards over one at a time
+// Blackjack pacing. Every hold depends only on cards the whole table can already see.
+const BJ_DEAL_MS = 900;       // opening deal: one card, then the next
+const BJ_HOLD_MS = 1_000;     // an ordinary card waits face down this long (a bot, the bank's own pace, or someone away)
+const BJ_BIG_HOLD_MS = 2_400; // a card that matters waits longer
+const BJ_PEEL_MS = 5_000;     // a person at the table gets this long to peel their card before it turns by itself
+const BJ_BIG_PEEL_MS = 7_000;
+const BJ_TURN_MS = 900;       // the turn itself
+const BJ_BIG_TURN_MS = 1_500;
+const BJ_BEAT_MS = 900;       // a breath after a card lands, before play goes on
+const BJ_PAUSE_MS = 1_300;    // everyone is done: a pause before the bank plays
+const BJ_PEEK_MS = 2_400;     // the bank checks its hole card under an Ace or a ten
+const BJ_LAND_MS = 1_300;     // results land one player at a time
+const BJ_MATTERS_FROM = 12;   // from this total up, the next card matters
 const BJ_DONE_MS = 7_000;
 
 /** How each game differs from Hold'em. Drops happen as each street opens, before its betting. */
@@ -126,6 +138,21 @@ interface BJPlayer {
   staked: number; // everything this player has put in this round
   net?: number;
 }
+/**
+ * One card lying face down on its way over. It is kept off the hand until it has turned, so no total,
+ * log line or view can give it away. down -> turning (everyone sees the face) -> it joins the hand.
+ */
+interface BJTurn {
+  n: number;           // counts up, so a late peel never turns the next card
+  hand: BJHand | null; // null = the bank's own card
+  hole: boolean;
+  card: Card;
+  by: string | null;   // who may peel it
+  big: boolean;
+  turning: boolean;
+  landed: () => void;  // it joined the hand: say what it made
+  next: () => void;    // a beat later: carry on
+}
 interface BJRound {
   min: number;
   max: number;
@@ -137,6 +164,13 @@ interface BJRound {
   holeShown: boolean;
   players: BJPlayer[]; // seat order from the bank's left
   active: { i: number; hand: number } | null;
+  turn: BJTurn | null;
+  turns: number;
+  busy: boolean;       // a card is being dealt or turned: no moves until it has landed
+  peeked: boolean;     // the bank checked its hole card: no Blackjack
+  /** While results land one by one: who has landed, and everyone's chips from before the payout. */
+  landed: Set<string>;
+  before: Map<string, number> | null;
   bankNet?: number;
 }
 
@@ -369,7 +403,7 @@ export class Room {
       if (!y) return false;
       if (bj.step === 'bet') return y.bet === null;
       if (bj.step === 'insurance') return y.insurance === null;
-      if (bj.step === 'play') return !!bj.active && bj.players[bj.active.i] === y;
+      if (bj.step === 'play') return !bj.busy && !!bj.active && bj.players[bj.active.i] === y;
       return false;
     }
     return this.house?.waiting(id) ?? false;
@@ -446,7 +480,7 @@ export class Room {
     p.connected = connected;
     // Don't make everyone wait 40s on someone whose phone went to sleep.
     if (!connected && this.hand?.toAct === id) this.setTurn(id);
-    if (!connected && this.bj?.active && this.bj.players[this.bj.active.i].id === id) this.bjTurn();
+    if (!connected && this.bj?.active && !this.bj.busy && this.bj.players[this.bj.active.i].id === id) this.bjTurn();
   }
 
   leave(id: string) {
@@ -467,11 +501,12 @@ export class Room {
       p.leaving = true;
       const y = bj.players.find(z => z.id === id);
       if (y && bj.step === 'bet' && y.bet === null) this.bjBet(id, 0);
-      else if (y && bj.step === 'insurance' && y.insurance === null) this.bjInsure(id, false);
-      else if (y && bj.step === 'play') {
-        const mine = bj.active && bj.players[bj.active.i] === y;
-        for (const hand of y.hands) hand.done = true;
-        if (mine) this.bjNext();
+      else {
+        for (const hand of y?.hands ?? []) hand.done = true;
+        if (y && bj.step === 'insurance' && y.insurance === null) this.bjInsure(id, false);
+        // Their card is face down on the table: turn it now and play on from there.
+        else if (bj.turn?.by === id) this.bjFlip();
+        else if (y && bj.step === 'play' && !bj.busy && bj.active && bj.players[bj.active.i] === y) this.bjNext();
       }
       this.say(`${p.name} left`);
       if (this.hostId === id) this.hostId = this.players.find(q => !q.leaving)?.id ?? '';
@@ -506,7 +541,7 @@ export class Room {
     if (!p) return;
     const x = this.hand?.hp.get(id);
     if (this.phase === 'playing' && x && !x.folded) throw new GameError('Finish this hand first');
-    if (this.phase === 'playing' && this.bj?.players.some(y => y.id === id && y.staked > 0)) throw new GameError('Finish this hand first');
+    if (this.phase === 'playing' && this.bj && (this.bj.players.some(y => y.id === id && y.staked > 0) || this.bj.bankerId === id)) throw new GameError('Finish this hand first');
     if (this.phase === 'playing' && this.house && this.house.staked(id) > 0) throw new GameError('Finish this round first');
     if (this.phase === 'night_over') throw new GameError('The night is over');
     if (p.chips > 0) throw new GameError('You still have chips');
@@ -1153,6 +1188,7 @@ export class Room {
     const rules = cleanRules(limits?.rules);
     const bj: BJRound = {
       min, max, rules, bankerId, step: 'bet', deck: shoe(rules.decks), dealer: [], holeShown: false, active: null,
+      turn: null, turns: 0, busy: false, peeked: false, landed: new Set(), before: null,
       players: order.map(p => ({ id: p.id, bet: null, hands: [], insurance: null, sides: {}, sideResults: [], staked: 0 })),
     };
     this.bj = bj;
@@ -1237,26 +1273,47 @@ export class Room {
       this.schedule(2_500, () => this.nextHand());
       return;
     }
-    for (let round = 0; round < 2; round++) {
-      for (const y of playing) y.hands[0].cards.push(bj.deck.pop()!);
-      bj.dealer.push(bj.deck.pop()!);
-    }
-    for (const y of playing) {
-      const hand = y.hands[0];
-      hand.natural = isBlackjack(hand.cards);
-      hand.done = hand.natural;
-      if (hand.natural) this.event({ who: y.id, kind: 'blackjack' });
-      // Perfect Pairs and 21+3 are decided by the deal; their chips move when the round settles.
-      const [a, b] = hand.cards;
-      if (y.sides.pp) { const r = perfectPairs(a, b); y.sideResults.push({ id: 'pp', stake: y.sides.pp, name: r?.name ?? null, win: r ? y.sides.pp * r.mult : -y.sides.pp }); }
-      if (y.sides.t213) { const r = twentyOnePlus3(a, b, bj.dealer[0]); y.sideResults.push({ id: 't213', stake: y.sides.t213, name: r?.name ?? null, win: r ? y.sides.t213 * r.mult : -y.sides.t213 }); }
-    }
+    // Like at a real table: a card each, the bank's up card, a second card each, the bank's hole card face down.
+    const toBank = () => { bj.dealer.push(bj.deck.pop()!); };
+    const cards = [
+      ...playing.map(y => () => { y.hands[0].cards.push(bj.deck.pop()!); }),
+      toBank,
+      ...playing.map(y => () => { y.hands[0].cards.push(bj.deck.pop()!); this.bjFirstTwo(y); }),
+      toBank,
+    ];
+    bj.step = 'deal';
+    this.turnDeadline = null;
+    const one = () => {
+      if (this.bj !== bj || bj.step !== 'deal') return;
+      cards.shift()!();
+      this.schedule(BJ_DEAL_MS, cards.length ? one : () => this.bjDealt());
+    };
+    this.schedule(BJ_DEAL_MS, one);
+  }
+
+  /** A player's second card landed: a Blackjack and the two side bets on those cards are decided now. */
+  private bjFirstTwo(y: BJPlayer) {
+    const bj = this.bj!;
+    const hand = y.hands[0];
+    hand.natural = isBlackjack(hand.cards);
+    if (hand.natural) { hand.done = true; this.event({ who: y.id, kind: 'blackjack' }); }
+    // Perfect Pairs and 21+3 are decided here; their chips move when the round settles.
+    const [a, b] = hand.cards;
+    if (y.sides.pp) { const r = perfectPairs(a, b); y.sideResults.push({ id: 'pp', stake: y.sides.pp, name: r?.name ?? null, win: r ? y.sides.pp * r.mult : -y.sides.pp }); }
+    if (y.sides.t213) { const r = twentyOnePlus3(a, b, bj.dealer[0]); y.sideResults.push({ id: 't213', stake: y.sides.t213, name: r?.name ?? null, win: r ? y.sides.t213 * r.mult : -y.sides.t213 }); }
+  }
+
+  /** Every opening card is out: offer insurance under an Ace, then play. */
+  private bjDealt() {
+    const bj = this.bj;
+    if (!bj || bj.step !== 'deal') return;
     if (bj.dealer[0][0] !== 'A') return this.bjAfterInsurance();
 
     bj.step = 'insurance';
     for (const y of bj.players) {
       const cost = Math.floor((y.bet ?? 0) / 2);
-      y.insurance = y.bet && cost > 0 && this.player(y.id)!.chips >= cost ? null : 0;
+      const p = this.player(y.id)!;
+      y.insurance = y.bet && cost > 0 && !p.leaving && p.chips >= cost ? null : 0;
     }
     if (bj.players.every(y => y.insurance !== null)) return this.bjAfterInsurance();
     this.timed(this.turnMs, () => {
@@ -1285,17 +1342,96 @@ export class Room {
     if (bj.players.every(z => z.insurance !== null)) this.bjAfterInsurance();
   }
 
-  /** The bank peeks when it shows an Ace or a ten: a blackjack ends the round on the spot. */
+  /** The bank peeks when it shows an Ace or a ten: a beat, then a blackjack ends the round on the spot. */
   private bjAfterInsurance() {
     const bj = this.bj!;
+    this.turnDeadline = null;
     const up = cardValue(bj.dealer[0]);
-    if ((up === 1 || up === 10) && isBlackjack(bj.dealer)) {
-      this.say(`${this.player(bj.bankerId)!.name}'s bank has Blackjack`);
-      this.event({ who: bj.bankerId, kind: 'blackjack' });
-      return this.bjSettle();
-    }
+    if (up !== 1 && up !== 10) return this.bjPlay();
+    bj.step = 'peek';
+    const name = this.player(bj.bankerId)?.name ?? 'The bank';
+    // The same wait whatever the hole card is.
+    this.schedule(BJ_PEEK_MS, () => {
+      if (this.bj !== bj || bj.step !== 'peek') return;
+      if (!isBlackjack(bj.dealer)) {
+        bj.peeked = true;
+        this.say(`${name}'s bank checks: no Blackjack`);
+        this.schedule(BJ_BEAT_MS, () => this.bjPlay());
+        return;
+      }
+      this.bjShow({
+        hand: null, hole: true, card: bj.dealer[1], by: null, big: true,
+        landed: () => {
+          this.say(`${name}'s bank has Blackjack`);
+          this.event({ who: bj.bankerId, kind: 'blackjack' });
+        },
+        next: () => this.bjSettle(),
+      });
+      this.bjFlip();
+    });
+  }
+
+  private bjPlay() {
+    const bj = this.bj;
+    if (!bj || (bj.step !== 'deal' && bj.step !== 'insurance' && bj.step !== 'peek')) return;
     bj.step = 'play';
     this.bjNext();
+  }
+
+  // ---------- one card at a time ----------
+
+  /** The person at the table who may peel this seat's cards; nobody for a bot or someone who is away. */
+  private bjPeeler(id: string): string | null {
+    const p = this.player(id);
+    return p && !p.bot && p.connected && !p.leaving ? id : null;
+  }
+
+  /** Put a card face down on the table. Its owner can turn it; after the hold it turns by itself. */
+  private bjShow(c: Omit<BJTurn, 'n' | 'turning'>) {
+    const bj = this.bj!;
+    bj.busy = true;
+    bj.turn = { ...c, n: ++bj.turns, turning: false };
+    this.turnDeadline = null;
+    this.schedule(c.by ? (c.big ? BJ_BIG_PEEL_MS : BJ_PEEL_MS) : c.big ? BJ_BIG_HOLD_MS : BJ_HOLD_MS, () => this.bjFlip());
+  }
+
+  /** A card for a player's hand. `landed` runs once it has turned and counts. */
+  private bjDraw(y: BJPlayer, hand: BJHand, landed: () => void, next: () => void) {
+    this.bjShow({
+      hand, hole: false, card: this.bj!.deck.pop()!, by: this.bjPeeler(y.id),
+      big: hand.doubled || total(hand.cards).total >= BJ_MATTERS_FROM, landed, next,
+    });
+  }
+
+  /** Over it goes: everyone sees the face turning, then it counts, then play goes on a beat later. */
+  private bjFlip() {
+    const bj = this.bj;
+    const t = bj?.turn;
+    if (!bj || !t || t.turning) return;
+    t.turning = true;
+    this.turnDeadline = null;
+    this.schedule(t.big ? BJ_BIG_TURN_MS : BJ_TURN_MS, () => {
+      if (this.bj !== bj || bj.turn !== t) return;
+      if (t.hole) bj.holeShown = true;
+      else (t.hand ? t.hand.cards : bj.dealer).push(t.card);
+      bj.turn = null;
+      t.landed();
+      this.schedule(BJ_BEAT_MS, () => {
+        if (this.bj !== bj) return;
+        bj.busy = false;
+        t.next();
+      });
+    });
+  }
+
+  /** Whoever is peeling the card turns it over for the table. A press that comes after it turned does nothing. */
+  bjTurnCard(id: string, n: number) {
+    const bj = this.bj;
+    if (!bj || this.phase !== 'playing') throw new GameError('No blackjack round right now');
+    const t = bj.turn;
+    if (!t || t.n !== n || t.turning) return;
+    if (t.by !== id) throw new GameError("That's not your card");
+    this.bjFlip();
   }
 
   /** Move to the first unfinished hand, or let the bank play once every hand is done. */
@@ -1357,15 +1493,16 @@ export class Room {
     if (!bj || this.phase !== 'playing' || bj.step !== 'play' || !bj.active) throw new GameError("It's not your turn");
     const y = bj.players[bj.active.i];
     if (y.id !== id) throw new GameError("It's not your turn");
+    if (bj.busy) throw new GameError('Wait for the card');
     const hand = y.hands[bj.active.hand];
     const p = this.player(id)!;
     const can = this.bjCan(y, hand);
     switch (action) {
       case 'hit':
-        hand.cards.push(bj.deck.pop()!);
-        this.say(`${p.name} hits: ${total(hand.cards).total}`);
-        this.bjHitEvent(id, 'hit', hand.cards);
-        break;
+        return this.bjDraw(y, hand, () => {
+          this.say(`${p.name} hits: ${total(hand.cards).total}`);
+          this.bjHitEvent(id, 'hit', hand.cards);
+        }, () => this.bjNext());
       case 'stand':
         hand.done = true;
         this.say(`${p.name} stands on ${total(hand.cards).total}`);
@@ -1377,11 +1514,11 @@ export class Room {
         if (can.freeDouble) hand.free += stake;
         else { p.chips -= stake; y.staked += stake; hand.bet += stake; }
         hand.doubled = true;
-        hand.cards.push(bj.deck.pop()!);
         hand.done = true;
-        this.say(`${p.name} ${can.freeDouble ? 'takes a free double' : 'doubles'}: ${total(hand.cards).total}`);
-        this.bjHitEvent(id, 'double', hand.cards, stake, can.freeDouble);
-        break;
+        return this.bjDraw(y, hand, () => {
+          this.say(`${p.name} ${can.freeDouble ? 'takes a free double' : 'doubles'}: ${total(hand.cards).total}`);
+          this.bjHitEvent(id, 'double', hand.cards, stake, can.freeDouble);
+        }, () => this.bjNext());
       }
       case 'surrender':
         if (!can.surrender) throw new GameError("You can't surrender now");
@@ -1400,14 +1537,13 @@ export class Room {
           doubled: false, done: false, natural: false, splitAces: aces, surrendered: false,
         };
         hand.splitAces = aces;
-        hand.cards.push(bj.deck.pop()!);
-        other.cards.push(bj.deck.pop()!);
         // Split Aces get one card each.
-        if (aces) hand.done = other.done = true;
+        if (aces || p.leaving) hand.done = other.done = true;
         y.hands.splice(bj.active.hand + 1, 0, other);
         this.say(`${p.name} ${can.freeSplit ? 'takes a free split' : 'splits'}`);
         this.event({ who: id, kind: 'split', amount: stake, ...(can.freeSplit ? { note: 'free' } : {}) });
-        break;
+        // A card for each hand, the first one turned before the second is dealt.
+        return this.bjDraw(y, hand, () => {}, () => this.bjDraw(y, other, () => {}, () => this.bjNext()));
       }
       default:
         throw new GameError('Unknown move');
@@ -1415,29 +1551,39 @@ export class Room {
     this.bjNext();
   }
 
-  /** Every hand is done: the bank turns over its card and draws to 17, one card at a time. */
+  /** Every hand is done: a pause, then the bank turns its hole card and draws to 17, one card at a time. */
   private bjBank() {
     const bj = this.bj!;
     bj.active = null;
     bj.step = 'bank';
-    bj.holeShown = true;
     this.turnDeadline = null;
-    this.event({ who: bj.bankerId, kind: 'reveal', note: String(total(bj.dealer).total) });
-    this.schedule(BJ_DRAW_MS, () => this.bjBankStep());
+    this.schedule(BJ_PAUSE_MS, () => {
+      if (this.bj !== bj || bj.step !== 'bank') return;
+      this.bjShow({
+        hand: null, hole: true, card: bj.dealer[1], by: this.bjPeeler(bj.bankerId), big: this.bjBankNeeded(),
+        landed: () => this.event({ who: bj.bankerId, kind: 'reveal', note: String(total(bj.dealer).total) }),
+        next: () => this.bjBankStep(),
+      });
+    });
+  }
+
+  /** Nothing left to beat if every hand busted, surrendered or was a blackjack, unless someone bet on the bank busting. */
+  private bjBankNeeded() {
+    return this.bj!.players.some(y => y.sides.buster || y.hands.some(hand => !hand.natural && !hand.surrendered && total(hand.cards).total <= 21));
   }
 
   private bjBankStep() {
     const bj = this.bj;
     if (!bj || bj.step !== 'bank') return;
-    // Nothing left to beat if every hand busted, surrendered or was a blackjack,
-    // unless someone bet on the bank busting.
-    const needed = bj.players.some(y => y.sides.buster || y.hands.some(hand => !hand.natural && !hand.surrendered && total(hand.cards).total <= 21));
+    const needed = this.bjBankNeeded();
+    const t = total(bj.dealer).total;
     if (needed && bankDraws(bj.dealer, bj.rules.h17)) {
-      bj.dealer.push(bj.deck.pop()!);
-      this.bjHitEvent(bj.bankerId, 'hit', bj.dealer);
-      this.schedule(BJ_DRAW_MS, () => this.bjBankStep());
+      this.bjShow({
+        hand: null, hole: false, card: bj.deck.pop()!, by: this.bjPeeler(bj.bankerId), big: t >= BJ_MATTERS_FROM,
+        landed: () => this.bjHitEvent(bj.bankerId, 'hit', bj.dealer),
+        next: () => this.bjBankStep(),
+      });
     } else {
-      const t = total(bj.dealer).total;
       if (needed && t <= 21) this.event({ who: bj.bankerId, kind: 'stand', note: String(t) });
       this.bjSettle();
     }
@@ -1445,14 +1591,15 @@ export class Room {
 
   /**
    * Losing bets go to the bank first. Then winners are paid from the bank in seat order
-   * from its left until it runs dry.
+   * from its left until it runs dry. The chips move here, all at once; the table sees them land
+   * one player at a time (bjLand) and the round closes after the last one (bjFinish).
    */
   private bjSettle() {
     const bj = this.bj!;
     bj.holeShown = true;
     bj.active = null;
-    bj.step = 'done';
-    this.phase = 'showdown';
+    bj.step = 'settle';
+    bj.before = new Map(this.players.map(p => [p.id, p.chips]));
     this.turnDeadline = null;
     const banker = this.player(bj.bankerId)!;
     const bankBJ = isBlackjack(bj.dealer);
@@ -1507,6 +1654,33 @@ export class Room {
       if (pay < profit) this.say(`The bank ran dry: ${this.player(y.id)!.name} gets ${fmt(pay)} of ${fmt(profit)}`);
     }
     bj.bankNet = bankNet;
+    this.schedule(BJ_LAND_MS, () => this.bjLand());
+  }
+
+  /** The next player's result lands; after the last one the round is over. */
+  private bjLand() {
+    const bj = this.bj;
+    if (!bj || bj.step !== 'settle') return;
+    const left = bj.players.filter(y => y.bet && !bj.landed.has(y.id));
+    if (!left.length) return this.bjFinish();
+    bj.landed.add(left[0].id);
+    this.schedule(left.length > 1 ? BJ_LAND_MS : BJ_BEAT_MS, () => this.bjLand());
+  }
+
+  /** Has this player's result been shown yet? */
+  private bjLanded(id: string) {
+    const bj = this.bj!;
+    return bj.step === 'done' || bj.landed.has(id);
+  }
+
+  private bjFinish() {
+    const bj = this.bj!;
+    bj.step = 'done';
+    this.phase = 'showdown';
+    this.turnDeadline = null;
+    const banker = this.player(bj.bankerId)!;
+    const bankNet = bj.bankNet!;
+    const owed = bj.players.filter(y => y.bet).map(y => ({ y }));
     const sign = (n: number) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `-${fmt(-n)}` : 'even');
     this.say(`Bank ${total(bj.dealer).total > 21 ? 'busts' : `has ${total(bj.dealer).total}`}: ` +
       [...owed.map(o => `${this.player(o.y.id)!.name} ${sign(o.y.net!)}`), `${banker.name} ${sign(bankNet)}`].join(', '));
@@ -1564,24 +1738,39 @@ export class Room {
     const a = bj.active;
     const activeId = a ? bj.players[a.i].id : null;
     const mine = bj.players.find(y => y.id === forId);
-    const can = a && activeId === forId ? this.bjCan(mine!, mine!.hands[a.hand]) : { double: false, split: false, freeDouble: false, freeSplit: false, surrender: false };
+    const can = a && !bj.busy && activeId === forId ? this.bjCan(mine!, mine!.hands[a.hand]) : { double: false, split: false, freeDouble: false, freeSplit: false, surrender: false };
     const shown = bj.holeShown ? bj.dealer : bj.dealer.slice(0, 1);
+    const t = bj.turn;
+    // The card in play: a back until it turns, then its face. Totals leave it out until it has landed.
+    const face = t?.turning ? t.card : null;
+    const dealer: (Card | null)[] = bj.dealer.map((c, i) => (i === 1 && !bj.holeShown ? (t?.hole ? face : null) : c));
+    if (t && !t.hand && !t.hole) dealer.push(face);
+    const owner = t?.hand ? bj.players.find(y => y.hands.includes(t.hand!))! : null;
     return {
       min: bj.min,
       max: bj.max,
       bankerId: bj.bankerId,
       step: bj.step,
       players: bj.players.map(y => ({
-        id: y.id, bet: y.bet, insurance: y.insurance, net: y.net, sides: y.sides,
+        id: y.id, bet: y.bet, insurance: y.insurance, net: this.bjLanded(y.id) ? y.net : undefined, sides: y.sides,
         // Side bet results show once the cards that decide them are out.
-        sideResults: bj.step === 'bet' ? [] : y.sideResults,
+        sideResults: bj.step === 'bet' ? [] : y.sideResults.filter(r => r.id !== 'buster' || this.bjLanded(y.id)),
         hands: y.hands.map(hand => ({
-          cards: hand.cards, bet: hand.bet, free: hand.free, ...total(hand.cards), doubled: hand.doubled, done: hand.done, result: hand.result,
+          cards: t?.hand === hand ? [...hand.cards, face] : hand.cards, bet: hand.bet, free: hand.free, ...total(hand.cards),
+          doubled: hand.doubled, done: hand.done, result: this.bjLanded(y.id) ? hand.result : undefined,
         })),
       })),
-      dealer: bj.dealer.map((c, i) => (i === 1 && !bj.holeShown ? null : c)),
+      dealer,
+      turn: t && {
+        n: t.n, id: owner?.id ?? bj.bankerId, hand: owner ? owner.hands.indexOf(t.hand!) : null, by: t.by, big: t.big,
+        turning: t.turning, ms: t.big ? BJ_BIG_TURN_MS : BJ_TURN_MS,
+        // Only the person peeling it ever gets the face early.
+        ...(t.by === forId && !t.turning ? { card: t.card } : {}),
+      },
+      busy: bj.busy,
+      peeked: bj.peeked,
       dealerTotal: shown.length ? total(shown).total : null,
-      bankNet: bj.bankNet,
+      bankNet: bj.step === 'done' ? bj.bankNet : undefined,
       atStake: bj.players.reduce((t, y) => t + y.staked, 0),
       botBank: !!this.player(bj.bankerId)?.bot,
       active: a ? { id: activeId!, hand: a.hand } : null,
@@ -2056,11 +2245,13 @@ export class Room {
       }
       const y = bj?.players.find(z => z.id === p.id);
       if (bj) {
+        // While results land, a stack stays as it was until its own result is shown.
+        const held = bj.step === 'settle' && !this.bjLanded(p.id) && (!!y?.bet || p.id === bj.bankerId);
         return {
-          id: p.id, name: p.name, chips: p.chips, connected: p.connected, bot: p.bot, sittingOut: p.sittingOut, extensionsLeft: EXTENSIONS_PER_NIGHT - p.extUsed,
+          id: p.id, name: p.name, chips: held ? bj.before!.get(p.id) ?? p.chips : p.chips, connected: p.connected, bot: p.bot, sittingOut: p.sittingOut, extensionsLeft: EXTENSIONS_PER_NIGHT - p.extUsed,
           inHand: !!y?.bet || p.id === bj.bankerId, folded: false, allIn: false,
-          bet: bj.step === 'done' ? 0 : y?.staked ?? 0, cards: [],
-          won: Math.max(0, (p.id === bj.bankerId ? bj.bankNet : y?.net) ?? 0) || undefined,
+          bet: this.bjLanded(p.id) ? 0 : y?.staked ?? 0, cards: [],
+          won: (this.bjLanded(p.id) && Math.max(0, (p.id === bj.bankerId ? bj.bankNet : y?.net) ?? 0)) || undefined,
           waiting: (bj.step === 'bet' && y?.bet === null) || (bj.step === 'insurance' && y?.insurance === null),
         };
       }

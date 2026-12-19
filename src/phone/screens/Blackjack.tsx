@@ -5,7 +5,7 @@ import { FeedBubble, ReactionLayer } from '../../TableTalk';
 import type { Talk } from '../../TableTalk';
 import { AvatarTile } from '../../ui/Avatar';
 import { Button, IconButton } from '../../ui/Button';
-import { CardView, MiniCard } from '../../ui/Card';
+import { MiniCard } from '../../ui/Card';
 import { Chip } from '../../ui/Chip';
 import { Timer } from '../../ui/Countdown';
 import { fmtNet } from '../../ui/format';
@@ -16,9 +16,10 @@ import { Segmented } from '../../ui/Switch';
 import { TurnBanner } from '../../ui/TurnBanner';
 import { HouseLayout } from './house/HouseLayout';
 import {
-  RESULT, STATUS_LABEL, bjAct, eventText, seatStake, sideLines, statusOf, totalLabel, useBetPick, useBlackjackView, variantLabel,
+  RESULT, STATUS_LABEL, bjAct, eventText, seatStake, sideLines, statusOf, totalLabel, turnAt, useBetPick, useBlackjackView, variantLabel,
   type Status,
 } from '../../common/blackjack';
+import { BlackjackCard } from '../../common/BlackjackCard';
 import './blackjack.css';
 
 // PhoneShell still imports the sounds hook from here.
@@ -26,9 +27,9 @@ export { useBlackjackSounds } from '../../common/blackjack';
 
 // ---------- the bank ----------
 
-function BankPanel({ s, bj, name, seat, talk }: { s: TableView; bj: BJView; name: string; seat: number; talk: Talk }) {
+function BankPanel({ s, bj, name, seat, talk, onTurn }: { s: TableView; bj: BJView; name: string; seat: number; talk: Talk; onTurn: (n: number) => void }) {
   const mine = bj.bankerId === s.you;
-  const shown = bj.dealer.filter(Boolean).length;
+  const shown = bj.dealer.filter(Boolean).length - (bj.turn?.hand === null && bj.turn.turning ? 1 : 0); // turned and counted
   const bust = (bj.dealerTotal ?? 0) > 21;
   const settled = bj.step === 'done' && bj.bankNet !== undefined;
   const tag = bj.dealerTotal == null ? null : shown < 2 ? `shows ${bj.dealerTotal}` : bust ? `bust ${bj.dealerTotal}` : `has ${bj.dealerTotal}`;
@@ -43,7 +44,8 @@ function BankPanel({ s, bj, name, seat, talk }: { s: TableView; bj: BJView; name
       <div className="bjp-bank-cards">
         {bj.dealer.length === 0
           ? <span className="bjp-muted">Waiting for bets</span>
-          : bj.dealer.map((c, i) => <CardView key={`${i}-${c ?? 'down'}`} card={c} width={44} seed={`bank-${s.handNo}-${i}`} />)}
+          : bj.dealer.map((c, i) => <BlackjackCard key={`${s.handNo}-${i}`} card={c} width={44} seed={`bank-${s.handNo}-${i}`}
+              turn={turnAt(bj, bj.bankerId, null, i, bj.dealer.length)} onTurn={onTurn} label="Bank card" side="down" />)}
         {tag && <span className={`bjp-total-badge ${bust ? 'bust' : ''}`}>{tag}</span>}
       </div>
       {(mine || settled) && (
@@ -71,8 +73,8 @@ function FriendSpot({ bj, y, name, seat, status }: { bj: BJView; y: BJSeatView; 
       </div>
       <div className="bjp-friend-cards">
         {hands.map((h, k) => (
-          <span key={k} className={`bjp-mini-hand ${bj.active?.id === y.id && bj.active.hand === k ? 'on' : ''}`}>
-            {h.cards.map((c, i) => <MiniCard key={`${i}-${c}`} card={c} />)}
+          <span key={k} className={`bjp-mini-hand ${bj.active?.id === y.id && (bj.turn?.hand ?? bj.active.hand) === k ? 'on' : ''}`}>
+            {h.cards.map((c, i) => <MiniCard key={`${i}-${c}`} card={c} className={turnAt(bj, y.id, k, i, h.cards.length)?.turning ? 'bjp-mini-turn' : ''} />)}
           </span>
         ))}
       </div>
@@ -89,11 +91,13 @@ function FriendSpot({ bj, y, name, seat, status }: { bj: BJView; y: BJSeatView; 
 
 // ---------- you ----------
 
-function YourSpot({ s, bj, y, deadline }: { s: TableView; bj: BJView; y: BJSeatView; deadline?: number }) {
+function YourSpot({ s, bj, y, deadline, onTurn }: { s: TableView; bj: BJView; y: BJSeatView; deadline?: number; onTurn: (n: number) => void }) {
   const myTurn = bj.step === 'play' && bj.active?.id === s.you;
   const hands = y.hands.filter(h => h.cards.length);
   const [tab, setTab] = useState(0);
-  useEffect(() => { if (myTurn) setTab(bj.active!.hand); }, [myTurn, bj.active?.hand]);
+  // Follow the hand in play; a split's second card lands on the second hand.
+  const inPlay = bj.turn?.id === s.you && bj.turn.hand !== null ? bj.turn.hand : bj.active?.hand;
+  useEffect(() => { if (myTurn) setTab(inPlay!); }, [myTurn, inPlay]);
   useEffect(() => setTab(0), [s.handNo]);
   const k = Math.min(tab, Math.max(0, hands.length - 1));
   const h = hands[k];
@@ -116,7 +120,8 @@ function YourSpot({ s, bj, y, deadline }: { s: TableView; bj: BJView; y: BJSeatV
       {h && (
         <div className="bjp-you-hand">
           <div className="bjp-you-cards">
-            {h.cards.map((c, i) => <CardView key={`${i}-${c}`} card={c} width={56} ring style={{ marginLeft: i ? -12 : 0 }} />)}
+            {h.cards.map((c, i) => <BlackjackCard key={`${s.handNo}-${k}-${hands.length}-${i}`} card={c} width={56} ring seed={`you-${s.handNo}-${i}`}
+              turn={turnAt(bj, y.id, k, i, h.cards.length)} onTurn={onTurn} label="Your card" style={{ marginLeft: i ? -12 : 0 }} />)}
           </div>
           <span className={`bjp-total-badge big ${h.total > 21 ? 'bust' : ''}`}>{h.total > 21 ? `bust ${h.total}` : totalLabel(h)}</span>
           {sides.length > 0 && (
@@ -260,7 +265,8 @@ export function BlackjackScreen({ s, bj, send, talk, deadline, docked, onSetting
   docked?: boolean; onSettings?: () => void; onLeave: () => void;
 }) {
   const v = useBlackjackView(s, bj);
-  const { seatOf, nameOf, me, chips, iAmBank, y, next, myBet, myInsurance, myTurn } = v;
+  const { seatOf, nameOf, me, chips, iAmBank, y, next, myBet, myInsurance, myTurn, myPeel } = v;
+  const onTurn = (n: number) => send({ t: 'bj_turn', n });
   const pick = useBetPick(s, bj, chips, send);
   const friends = bj.players.filter(z => z.id !== s.you);
   const timed = deadline !== undefined && (bj.step === 'bet' || bj.step === 'insurance' || bj.step === 'play');
@@ -275,7 +281,7 @@ export function BlackjackScreen({ s, bj, send, talk, deadline, docked, onSetting
 
   const table = (
     <div className="bjp-table">
-      <BankPanel s={s} bj={bj} name={nameOf(bj.bankerId)} seat={seatOf(bj.bankerId)} talk={talk} />
+      <BankPanel s={s} bj={bj} name={nameOf(bj.bankerId)} seat={seatOf(bj.bankerId)} talk={talk} onTurn={onTurn} />
       {friends.length > 0 && (
         <div className={`bjp-friends ${friends.length > 3 ? 'bjp-friends--scroll' : ''}`} role="list" aria-label="Players">
           {friends.map(z => <FriendSpot key={z.id} bj={bj} y={z} name={nameOf(z.id)} seat={seatOf(z.id)} status={statusOf(bj, z, next)} />)}
@@ -300,7 +306,7 @@ export function BlackjackScreen({ s, bj, send, talk, deadline, docked, onSetting
   } else if (y.bet === 0) {
     mine = <p className="bjp-muted bjp-center">Sitting this round out</p>;
   } else {
-    mine = y.hands.some(h => h.cards.length) ? <YourSpot s={s} bj={bj} y={y} deadline={deadline} /> : <p className="bjp-muted bjp-center">You bet {fmt(y.bet ?? 0)}</p>;
+    mine = y.hands.some(h => h.cards.length) ? <YourSpot s={s} bj={bj} y={y} deadline={timed ? deadline : undefined} onTurn={onTurn} /> : <p className="bjp-muted bjp-center">You bet {fmt(y.bet ?? 0)}</p>;
     if (myInsurance) actions = (
       <div className="bjp-row">
         <Button color="panel" className="bjp-grow" onClick={() => send({ t: 'bj_insure', take: false })}>No thanks</Button>
@@ -309,6 +315,13 @@ export function BlackjackScreen({ s, bj, send, talk, deadline, docked, onSetting
     );
     else if (myTurn) actions = <PlayControls bj={bj} send={send} />;
   }
+
+  if (myPeel) actions = (
+    <div className="bjp-actions">
+      <p className="bjp-muted bjp-center bjp-peel-note">Drag a corner. It turns by itself soon</p>
+      <Button color="blue" block onClick={() => onTurn(bj.turn!.n)}>Turn it over</Button>
+    </div>
+  );
 
   return (
     <HouseLayout

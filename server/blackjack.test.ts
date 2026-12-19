@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './table';
+import { drain } from './bjDrain';
 import { botMove } from './blackjack';
 
 /** A 3-seat party table where `bank` has just picked Blackjack; `deal` is the order cards come off the shoe. */
@@ -44,15 +45,17 @@ test('blackjack: practice with a bot bank deals, settles and conserves chips', (
       assert.equal(room.stats.players.get(p.id)!.buyIn - buyInBefore.get(p.id)!, p.chips - chipsBefore.get(p.id)!, `round ${round}: top-up is a buy-in`);
     }
     for (const y of bj.players) room.bjBet(y.id, Math.min(room.player(y.id)!.chips, 20 + (round % 4) * 30));
+    drain(room);
     for (const y of bj.players) if ((bj.step as string) === 'insurance' && y.insurance === null) room.bjInsure(y.id, false);
+    drain(room);
     for (let step = 0; step < 100 && bj.step === 'play'; step++) {
       const a = bj.active!;
       const y = bj.players[a.i];
       const hand = y.hands[a.hand];
       const can = r.bjCan(y, hand);
-      room.bjAct(y.id, botMove(hand.cards, bj.dealer[0], can.double, can.split));
+      room.bjAct(y.id, botMove(hand.cards, bj.dealer[0], can.double, can.split)); drain(room);
     }
-    for (let step = 0; step < 20 && bj.step === 'bank'; step++) r.bjBankStep();
+    drain(room);
     assert.equal(bj.step, 'done', `round ${round} did not finish`);
     assert.equal(chipTotal(room), start, `round ${round} changed the chip total`);
     const nets = room.lastResult!.nets;
@@ -73,8 +76,9 @@ test('blackjack: a bot bank is practice only', () => {
 test('blackjack: every wait is 30s and the deadline auto-stands', () => {
   const { room, b, c, r } = bjTable(['9s', 'Th', 'Tc', '8d', '9h', '7c', 'Kh']);
   assert.equal(room.view(b.id).turnMsTotal, 30_000, 'betting window');
-  room.bjBet(b.id, 20);
+  room.bjBet(b.id, 20); drain(room);
   room.runTimer(); // C never bet: sits out when betting closes
+  drain(room);
   assert.equal(room.bj!.players.find(y => y.id === c.id)!.bet, 0);
   assert.equal(room.bj!.step, 'play');
   assert.equal(room.view(b.id).turnMsTotal, 30_000, 'turn timer');
@@ -92,14 +96,14 @@ test('blackjack: feed lists bet, split, double, hit, bust and stand in order', (
   // B: 8s 8d -> split; hand 1 gets 3c (11) -> double gets Kh (21); hand 2 gets Td (18) -> stand.
   // C: Th 9h -> hits 5c (24) bust. Bank: Tc 7c.
   const { room, bank, b, c, r } = bjTable(['8s', 'Th', 'Tc', '8d', '9h', '7c', '3c', 'Kh', 'Td', '5c']);
-  room.bjBet(b.id, 20);
-  room.bjBet(c.id, 40);
-  room.bjAct(b.id, 'split');
-  room.bjAct(b.id, 'double');
-  room.bjAct(b.id, 'stand');
-  room.bjAct(c.id, 'hit');
+  room.bjBet(b.id, 20); drain(room);
+  room.bjBet(c.id, 40); drain(room);
+  room.bjAct(b.id, 'split'); drain(room);
+  room.bjAct(b.id, 'double'); drain(room);
+  room.bjAct(b.id, 'stand'); drain(room);
+  room.bjAct(c.id, 'hit'); drain(room, 'bank');
   assert.equal(room.bj!.step, 'bank');
-  r.bjBankStep();
+  drain(room);
   const feed = room.events.map(e => [e.who === b.id ? 'B' : e.who === c.id ? 'C' : e.who === bank.id ? 'Bank' : '?', e.kind, e.amount ?? null, e.note ?? null]);
   assert.deepEqual(feed, [
     ['B', 'bet', 20, null],
@@ -118,12 +122,11 @@ test('blackjack: feed lists bet, split, double, hit, bust and stand in order', (
 test('blackjack: at stake for the bank, then lastResult nets with the bank sum to zero', () => {
   const { room, bank, b, c, r } = bjTable(['Ts', '9s', 'Tc', 'Th', '8d', '7c']);
   const before = chipTotal(room);
-  room.bjBet(b.id, 100);
-  room.bjBet(c.id, 40);
+  room.bjBet(b.id, 100); drain(room);
+  room.bjBet(c.id, 40); drain(room);
   assert.equal(room.view(bank.id).bj!.atStake, 140);
-  room.bjAct(b.id, 'stand'); // 20
-  room.bjAct(c.id, 'stand'); // 17
-  r.bjBankStep();            // bank 17
+  room.bjAct(b.id, 'stand'); drain(room); // 20
+  room.bjAct(c.id, 'stand'); drain(room); // 17
   assert.equal(room.bj!.step, 'done');
   assert.equal(chipTotal(room), before);
   const lr = room.lastResult!;
@@ -137,11 +140,10 @@ test('blackjack: at stake for the bank, then lastResult nets with the bank sum t
 test('blackjack: Big win at 10x the table min, natural named in the result', () => {
   // B: As Kd natural on 200 -> +300 (>= 10 x 20). Bank: 9c 8h.
   const { room, bank, b, c } = bjTable(['As', 'Th', '9c', 'Kd', '8s', '8h'], { min: 20, max: 200 });
-  room.bjBet(b.id, 200);
-  room.bjBet(c.id, 20);
+  room.bjBet(b.id, 200); drain(room);
+  room.bjBet(c.id, 20); drain(room);
   assert.equal(room.events.at(-1)!.kind, 'blackjack');
-  room.bjAct(c.id, 'stand'); // 18 vs bank 17
-  (room as any).bjBankStep();
+  room.bjAct(c.id, 'stand'); drain(room); // 18 vs bank 17
   const lr = room.lastResult!;
   assert.equal(lr.nets[b.id], 300);
   assert.deepEqual(lr.big, [b.id]);
@@ -187,10 +189,10 @@ test('blackjack: side-bet keys other than pp, t213 and buster are refused', () =
 test('blackjack: a peeked bank blackjack shows in the feed', () => {
   // B: 9s 9d, C: Th 8c, bank: As Kc (insurance step, then the peek ends the round).
   const { room, bank, b, c } = bjTable(['9s', 'Th', 'As', '9d', '8c', 'Kc']);
-  room.bjBet(b.id, 20);
-  room.bjBet(c.id, 20);
-  room.bjInsure(b.id, false);
-  room.bjInsure(c.id, false);
+  room.bjBet(b.id, 20); drain(room);
+  room.bjBet(c.id, 20); drain(room);
+  room.bjInsure(b.id, false); drain(room);
+  room.bjInsure(c.id, false); drain(room);
   assert.equal(room.bj!.step, 'done');
   assert.deepEqual(room.events.at(-1), { who: bank.id, kind: 'blackjack' });
   room.dispose();

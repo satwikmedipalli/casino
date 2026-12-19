@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { bestHand, bestUsing, bestWild, eval5, triple9Number, worstHand } from './evaluate';
 import { isAK47Wild } from '../shared/types';
 import { Room } from './table';
+import { drain } from './bjDrain';
 import { bankDraws, botMove, busterPay, isBlackjack, perfectPairs, settleHand, total, twentyOnePlus3 } from './blackjack';
 
 const score = (s: string) => eval5(s.split(' ')).score;
@@ -387,18 +388,18 @@ test('blackjack: split, double after split, bank stands on 17', () => {
   // B 8s C Th bank Tc, B 8d C 9h bank 7c, then B's split hands get 3c and Td, the double gets Kh.
   const { room, bank, b, c } = bjTable(['8s', 'Th', 'Tc', '8d', '9h', '7c', '3c', 'Td', 'Kh']);
   assert.throws(() => room.bjBet(b.id, 5), /Bet from/);
-  room.bjBet(b.id, 20);
-  room.bjBet(c.id, 20);
+  room.bjBet(b.id, 20); drain(room);
+  room.bjBet(c.id, 20); drain(room);
   assert.equal(room.bj!.step, 'play');
   assert.deepEqual(room.view(c.id).bj!.dealer, ['Tc', null], 'hole card stays hidden');
   assert.throws(() => room.bjAct(c.id, 'stand'), /not your turn/);
-  room.bjAct(b.id, 'split');
+  room.bjAct(b.id, 'split'); drain(room);
   assert.equal(room.view(b.id).bj!.canDouble, true);
-  room.bjAct(b.id, 'double'); // 8 + 3 + K = 21
-  room.bjAct(b.id, 'stand');  // 8 + T = 18
+  room.bjAct(b.id, 'double'); drain(room); // 8 + 3 + K = 21
+  room.bjAct(b.id, 'stand'); drain(room);  // 8 + T = 18
   room.bjAct(c.id, 'stand');  // 19
   assert.equal(room.bj!.step, 'bank');
-  (room as any).bjBankStep();
+  drain(room);
   assert.equal(room.bj!.step, 'done');
   assert.deepEqual(room.bj!.players.map(y => y.net), [60, 20]);
   assert.equal(b.chips, 1060);
@@ -410,12 +411,12 @@ test('blackjack: split, double after split, bank stands on 17', () => {
 test('blackjack: insurance pays 2:1 when the bank has blackjack, naturals push', () => {
   // B 9s C Th bank As, B 9d C Ah bank Kc.
   const { room, bank, b, c } = bjTable(['9s', 'Th', 'As', '9d', 'Ah', 'Kc']);
-  room.bjBet(b.id, 100);
-  room.bjBet(c.id, 40);
+  room.bjBet(b.id, 100); drain(room);
+  room.bjBet(c.id, 40); drain(room);
   assert.equal(room.bj!.step, 'insurance');
   assert.equal(room.view(b.id).bj!.insuranceCost, 50);
-  room.bjInsure(b.id, true);
-  room.bjInsure(c.id, false);
+  room.bjInsure(b.id, true); drain(room);
+  room.bjInsure(c.id, false); drain(room);
   assert.equal(room.bj!.step, 'done', 'bank blackjack ends the round');
   assert.deepEqual(room.bj!.players.map(y => [y.net, y.hands[0].result]), [[0, 'lose'], [0, 'push']]);
   assert.equal(bank.chips, 1000);
@@ -427,12 +428,10 @@ test('blackjack: a bank that runs dry pays winners from its left first', () => {
   // B Ts C Tc bank Td, B 8s C 9c bank 6d, bank draws Kh and busts.
   const { room, bank, b, c } = bjTable(['Ts', 'Tc', 'Td', '8s', '9c', '6d', 'Kh'], { min: 100, max: 100 }, 100);
   assert.throws(() => bjTable([], { min: 20, max: 500 }, 100), /at least the max bet/);
-  room.bjBet(b.id, 100);
-  room.bjBet(c.id, 100);
-  room.bjAct(b.id, 'stand');
-  room.bjAct(c.id, 'stand');
-  (room as any).bjBankStep();
-  (room as any).bjBankStep();
+  room.bjBet(b.id, 100); drain(room);
+  room.bjBet(c.id, 100); drain(room);
+  room.bjAct(b.id, 'stand'); drain(room);
+  room.bjAct(c.id, 'stand'); drain(room);
   assert.equal(room.bj!.step, 'done');
   assert.deepEqual([bank.chips, b.chips, c.chips], [0, 1100, 1000]);
   room.dispose();
@@ -464,17 +463,18 @@ test('practice blackjack: 200 rounds with bots never create or lose chips', () =
     const bj = room.bj!;
     for (const y of bj.players) {
       const p = room.player(y.id)!;
-      room.bjBet(y.id, round % 7 === 0 && y === bj.players[0] ? 0 : Math.min(p.chips, 20 + (round % 5) * 40));
+      room.bjBet(y.id, round % 7 === 0 && y === bj.players[0] ? 0 : Math.min(p.chips, 20 + (round % 5) * 40)); drain(room);
     }
     for (const y of bj.players) if ((bj.step as string) === 'insurance' && y.insurance === null) room.bjInsure(y.id, round % 2 === 0);
+    drain(room);
     for (let step = 0; step < 100 && bj.step === 'play'; step++) {
       const a = bj.active!;
       const y = bj.players[a.i];
       const hand = y.hands[a.hand];
       const can = r.bjCan(y, hand);
-      room.bjAct(y.id, botMove(hand.cards, bj.dealer[0], can.double, can.split));
+      room.bjAct(y.id, botMove(hand.cards, bj.dealer[0], can.double, can.split)); drain(room);
     }
-    for (let step = 0; step < 20 && bj.step === 'bank'; step++) r.bjBankStep();
+    drain(room);
     assert.equal(bj.step, 'done', `round ${round} did not finish`);
     assert.equal(room.players.reduce((t, p) => t + p.chips, 0), before, `round ${round} changed the chip total`);
     const nets = bj.players.reduce((t, y) => t + (y.net ?? 0), 0) + bj.bankNet!;
@@ -521,13 +521,13 @@ test('Free Bet: free double on hard 10 is the bank\'s money, and pays only on a 
   const bj = room.bj!;
   // P gets 6+4 = 10, bank shows 9 with a 7 underneath, then P draws a K (20) and the bank draws a 2 (18).
   bj.deck = ['2c', 'Kd', '7s', '4h', '9c', '6d'];
-  room.bjBet(p.id, 100);
+  room.bjBet(p.id, 100); drain(room);
   assert.equal(bj.step, 'play');
   const view = r.bjView(p.id);
   assert.ok(view.freeDouble && view.canDouble, 'hard 10 offers a free double');
   room.bjAct(p.id, 'double');
   assert.equal(p.chips, 900, 'a free double costs the player nothing');
-  for (let i = 0; i < 10 && (bj.step as string) === 'bank'; i++) r.bjBankStep();
+  drain(room);
   assert.equal(bj.step, 'done');
   assert.equal(p.chips, 900 + 100 + 200, 'stake back + 1:1 on the bet and on the free double');
   assert.equal(bank.chips, 1000 - 200);
@@ -539,12 +539,11 @@ test('Free Bet: free split of eights, and the bank on 22 pushes', () => {
   const bj = room.bj!;
   // P: 8,8. Bank: T up, 6 down. Split hands get 9 and T, then the bank draws a 6 -> 22.
   bj.deck = ['6c', 'Th', '9s', '6d', '8h', 'Tc', '8d'];
-  room.bjBet(p.id, 50);
+  room.bjBet(p.id, 50); drain(room);
   assert.ok(r.bjView(p.id).freeSplit);
-  room.bjAct(p.id, 'split');
+  room.bjAct(p.id, 'split'); drain(room);
   assert.equal(p.chips, 950, 'free split costs nothing');
-  while (bj.step === 'play') room.bjAct(p.id, 'stand');
-  for (let i = 0; i < 10 && (bj.step as string) === 'bank'; i++) r.bjBankStep();
+  while (bj.step === 'play') { room.bjAct(p.id, 'stand'); drain(room); }
   assert.equal(total(bj.dealer).total, 22);
   assert.deepEqual(bj.players[0].hands.map(h => h.result), ['push', 'push']);
   assert.equal(p.chips, 1000, 'paid hand gets its stake back, the free one just disappears');
@@ -557,11 +556,10 @@ test('surrender returns half the bet; side bets settle from the bank', () => {
   const bj = room.bj!;
   // P: 8h 8h (perfect pair), bank up 8h -> 21+3 suited trips. P surrenders 16; bank T,8h = 18 stands (no bust).
   bj.deck = ['Td', 'Tc', '8h', '8h', '8h'];
-  room.bjBet(p.id, 40, { pp: 20, t213: 20, buster: 20 });
+  room.bjBet(p.id, 40, { pp: 20, t213: 20, buster: 20 }); drain(room);
   assert.equal(p.chips, 1000 - 100);
   assert.ok(r.bjView(p.id).canSurrender);
-  room.bjAct(p.id, 'surrender');
-  for (let i = 0; i < 10 && (bj.step as string) === 'bank'; i++) r.bjBankStep();
+  room.bjAct(p.id, 'surrender'); drain(room);
   assert.equal(bj.step, 'done');
   // Back: 20 (half bet) + 20 + 20 (pp, t213 stakes) + 25*20 + 100*20 winnings. Buster lost.
   assert.equal(p.chips, 900 + 20 + 40 + 500 + 2000);
@@ -584,18 +582,19 @@ test('practice Free Bet blackjack with every side bet: 200 rounds never create o
       const bj = room.bj!;
       for (const y of bj.players) {
         const p = room.player(y.id)!;
-        if (p.chips < 80) { room.bjBet(y.id, 0); continue; }
+        if (p.chips < 80) { room.bjBet(y.id, 0); drain(room); continue; }
         const bet = Math.min(p.chips - 60, 20 + (round % 5) * 20);
-        room.bjBet(y.id, bet, round % 3 ? { pp: 20, t213: 20, buster: 20 } : {});
+        room.bjBet(y.id, bet, round % 3 ? { pp: 20, t213: 20, buster: 20 } : {}); drain(room);
       }
       for (const y of bj.players) if ((bj.step as string) === 'insurance' && y.insurance === null) room.bjInsure(y.id, round % 2 === 0);
+      drain(room);
       for (let step = 0; step < 100 && bj.step === 'play'; step++) {
         const a = bj.active!;
         const y = bj.players[a.i];
         const can = r.bjCan(y, y.hands[a.hand]);
-        room.bjAct(y.id, botMove(y.hands[a.hand].cards, bj.dealer[0], can.double, can.split, { freeDouble: can.freeDouble, freeSplit: can.freeSplit, surrender: can.surrender }));
+        room.bjAct(y.id, botMove(y.hands[a.hand].cards, bj.dealer[0], can.double, can.split, { freeDouble: can.freeDouble, freeSplit: can.freeSplit, surrender: can.surrender })); drain(room);
       }
-      for (let step = 0; step < 30 && bj.step === 'bank'; step++) r.bjBankStep();
+      drain(room);
       assert.equal(bj.step, 'done', `round ${round} did not finish`);
       assert.equal(room.players.reduce((t, p) => t + p.chips, 0), before, `round ${round} changed the chip total`);
       assert.equal(bj.players.reduce((t, y) => t + (y.net ?? 0), 0) + (bj.bankNet ?? 0), 0, `round ${round}: nets must cancel`);

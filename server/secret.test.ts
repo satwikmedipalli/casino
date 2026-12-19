@@ -302,8 +302,8 @@ test('blackjack flow: Suited Blackjack hits after the bank settles', () => {
   room.bj!.deck = ['As', '9h', 'Tc', 'Ks', '8h', '7c', '2c', '2d', '2h'].reverse();
   room.bjBet(b.id, 20);
   room.bjBet(c.id, 20);
-  for (let i = 0; i < 10 && room.bj!.step !== 'done'; i++) {
-    if (room.bj!.active) room.bjAct(room.bj!.players[room.bj!.active.i].id, 'stand');
+  for (let i = 0; i < 60 && room.bj!.step !== 'done'; i++) {
+    if (room.bj!.active && !room.bj!.busy) room.bjAct(room.bj!.players[room.bj!.active.i].id, 'stand');
     else room.runTimer();
   }
   assert.equal(room.bj!.step, 'done');

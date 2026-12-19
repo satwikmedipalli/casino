@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './table';
+import { drain } from './bjDrain';
 import type { CrapsRound } from './craps';
 import type { RoundResultInput } from './session';
 
@@ -186,10 +187,9 @@ test('Big win in house games: round net of 10x the table min (blackjack), nets w
   room.choose(bank.id, 'blackjack', undefined, undefined, { min: 20, max: 200 });
   // Deal order: B, C, bank, B, C, bank. B: blackjack. C: 16. Bank: 17.
   room.bj!.deck = ['As', '9s', '9h', 'Kh', '7d', '8c'].reverse();
-  room.bjBet(b.id, 200);
-  room.bjBet(c.id, 20);
-  room.bjAct(c.id, 'stand');
-  room.runTimer();
+  room.bjBet(b.id, 200); drain(room);
+  room.bjBet(c.id, 20); drain(room);
+  room.bjAct(c.id, 'stand'); drain(room);
   const last = room.lastResult!;
   assert.equal(last.game, 'blackjack');
   assert.deepEqual(last.nets, { [bank.id]: -280, [b.id]: 300, [c.id]: -20 });

@@ -71,6 +71,9 @@
 .bjw-box--you .bjw-box-name { color: var(--yellow); }
 .bjw-box-head .talk-feed-bubble { position: absolute; left: 0; top: 100%; z-index: 7; margin: 6px 0 0; max-width: 100%; }
 .bjw-box-hands { min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: min(20px, var(--gap) * 1.2); overflow: hidden; }
+/* The card you peel is bigger than its place in the hand. */
+.bjw-box--peel { z-index: 8; }
+.bjw-box--peel .bjw-box-hands { overflow: visible; }
 .bjw-box-hands--col { flex-direction: column; gap: 12px; }
 .bjw-hand { position: relative; display: flex; flex-direction: column; align-items: center; padding: 3px 3px calc(var(--fs-num) * 0.55); border-radius: var(--radius); }
 .bjw-hand.on { box-shadow: 0 0 0 3px var(--yellow); }
