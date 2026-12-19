@@ -139,7 +139,7 @@ export const BAC_VARIANTS: { id: BacVariant; name: string; blurb: string }[] = [
   { id: 'ez', name: 'EZ Baccarat', blurb: 'Like Classic, but when Banker wins with three cards totalling 7, Banker bets push. Adds Dragon 7 (40:1) and Panda 8 (25:1).' },
   { id: 'super6', name: 'Super 6', blurb: 'Like Classic, but a Banker win on a total of 6 pays half.' },
   { id: 'chemmy', name: 'Chemin de Fer', blurb: 'Everyone bets on the Player hand against the house. The biggest bettor decides whether to draw on a 5.' },
-  { id: 'squeeze', name: 'Squeeze', blurb: 'Classic rules, but the biggest bettor on each side peels their cards open slowly.' },
+  { id: 'squeeze', name: 'Squeeze', blurb: 'Classic rules, but players open every card. If nobody backs a side, the biggest bettor squeezes that hand too, with the full turn timer for each card.' },
 ];
 export type BacSpot = 'player' | 'banker' | 'tie' | 'ppair' | 'bpair' | 'perfect' | 'dragonP' | 'dragonB' | 'big' | 'small' | 'dragon7' | 'panda8';
 export type BacSideGroup = 'pairs' | 'dragon' | 'bigsmall';
@@ -166,6 +166,14 @@ export interface BacRules { variant: BacVariant; sides: Record<BacSideGroup, boo
 export type BacStep = 'bet' | 'squeeze' | 'draw' | 'deal' | 'done';
 export interface BacRoadCell { w: 'P' | 'B' | 'T'; pp: boolean; bp: boolean; n: number }
 export interface BacSeatView { id: string; bets: Partial<Record<BacSpot, number>>; placed: boolean; results?: { spot: BacSpot; win: number }[]; net?: number }
+export type BacSide = 'player' | 'banker';
+/** Where a card is lifted from: the sides and corners, as on a compass. */
+export const PEEL_EDGES = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const;
+export type PeelEdge = (typeof PEEL_EDGES)[number];
+/** How far (0 to 1) the squeezer has bent the card everyone is watching. Never says what the card is. */
+export interface PeelMsg { side: BacSide; i: number; edge: PeelEdge; amt: number }
+/** The card in the middle. by = the player squeezing it, or null when the table turns it. */
+export interface BacFocus extends PeelMsg { by: string | null; open: boolean }
 export interface BacView {
   min: number;
   max: number;
@@ -179,9 +187,10 @@ export interface BacView {
   winner: 'player' | 'banker' | 'tie' | null;
   natural: boolean;
   seats: BacSeatView[];
-  squeeze: { player: string | null; banker: string | null; playerOpen: boolean; bankerOpen: boolean };
+  squeeze: { player: string | null; banker: string | null }; // who opens each hand (null = the table)
+  focus: BacFocus | null;
   decider: string | null; // Chemin de Fer: who decides to draw on 5
-  myCards: { player: Card[]; banker: Card[] }; // the hand you're squeezing, before it's open to everyone
+  myCard: Card | null; // the one card you're squeezing right now, before it's open to everyone
   road: BacRoadCell[];
   bankNet?: number;
   /** Coup number within this baccarat session (1-based). */
@@ -383,7 +392,8 @@ export type ClientMsg =
   | { t: 'bac_add'; spot: BacSpot; amount: number } // live: put a chip on a spot (everyone sees it)
   | { t: 'bac_take'; spot: BacSpot }   // live: take your chips back off a spot, until Done
   | { t: 'bac_done' }                  // live: lock in your bets for this coup
-  | { t: 'bac_open' }                  // squeeze: turn your hand face up for everyone
+  | { t: 'bac_open'; side?: BacSide; i?: number } // squeeze: turn the card in the middle face up for everyone
+  | { t: 'bac_peel'; edge: PeelEdge; amt: number } // squeeze: how far the card is bent, for the others to watch
   | { t: 'bac_draw'; draw: boolean }   // Chemin de Fer: draw or stand on 5
   | { t: 'craps_bet'; key: CrapsKey; amount: number }
   | { t: 'craps_remove'; key: CrapsKey }
@@ -401,7 +411,8 @@ export type ServerMsg =
   | { t: 'error'; message: string; fatal?: boolean }
   | { t: 'left' }
   | { t: 'reaction'; from: string; kind: ReactKind; at: number }
-  | { t: 'secret'; hit: SecretHit };
+  | { t: 'secret'; hit: SecretHit }
+  | ({ t: 'peel' } & PeelMsg);
 
 /** Chips as dollars and cents, always two decimals, so 10, 9.80 and 1 read as 10.00, 9.80 and 1.00. */
 export function fmt(cents: number): string {

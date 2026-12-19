@@ -20,13 +20,13 @@
 }
 .wb-felt.has-sides { grid-template-rows: minmax(0, 48fr) minmax(0, 32fr) minmax(0, 20fr); }
 .wb-felt.has-sides.two-rows { grid-template-rows: minmax(0, 44fr) minmax(0, 24fr) minmax(0, 32fr); }
-/* Squeeze: bets are locked, so the spots shrink to one line each and the cards get the height. */
-.wb-felt.squeezing, .wb-felt.squeezing.has-sides, .wb-felt.squeezing.has-sides.two-rows { grid-template-rows: minmax(0, 1fr) auto auto; }
-.wb-felt.squeezing .wb-spot, .wb-felt.squeezing .wb-side { flex-direction: row; flex-wrap: wrap; row-gap: 4px; align-content: center; gap: calc(var(--gap) * 0.8); padding: calc(var(--gap) * 0.5) var(--gap); }
-.wb-felt.squeezing .wb-spot { min-height: calc(var(--fs-title) * 2.2); }
-.wb-felt.squeezing .wb-side { min-height: calc(var(--fs-label) * 2.4); }
-.wb-felt.squeezing .wb-tags { flex-wrap: nowrap; }
-.wb-felt.squeezing .wb-sides { grid-auto-rows: auto; }
+/* Once bets are locked the spots shrink to one line each and the cards get the height. */
+.wb-felt.live, .wb-felt.live.has-sides, .wb-felt.live.has-sides.two-rows { grid-template-rows: minmax(0, 1fr) auto auto; }
+.wb-felt.live .wb-spot, .wb-felt.live .wb-side { flex-direction: row; flex-wrap: wrap; row-gap: 4px; align-content: center; gap: calc(var(--gap) * 0.8); padding: calc(var(--gap) * 0.5) var(--gap); }
+.wb-felt.live .wb-spot { min-height: calc(var(--fs-title) * 2.2); }
+.wb-felt.live .wb-side { min-height: calc(var(--fs-label) * 2.4); }
+.wb-felt.live .wb-tags { flex-wrap: nowrap; }
+.wb-felt.live .wb-sides { grid-auto-rows: auto; }
 .wb-top { min-height: 0; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--gap) * 1.6); }
 
 .wb-hand {
@@ -43,21 +43,16 @@
 }
 .wb-side-tag.player { background: var(--blue); }
 .wb-side-tag.banker { background: var(--red); }
-.wb-hand-note { flex: 1; min-width: 0; font-size: var(--fs-body); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-hand-note { font-size: var(--fs-body); line-height: 1.1; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wb-points { margin-left: auto; font-size: calc(var(--fs-num) * 1.5); line-height: 0.85; color: var(--yellow); }
 .wb-hand.lost .wb-points { color: var(--muted); }
 .wb-hand-cards { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: calc(var(--gap) * 0.8); }
-.wb-hand-cards.squeezing .px-card { animation: bac-wiggle 1.4s ease-in-out infinite; }
-.wb-hand-cards.squeezing .px-card:nth-child(2) { animation-delay: -0.7s; }
 .wb-slot { border-radius: var(--radius); box-shadow: inset 0 0 0 2px var(--panel); }
 
-/* Squeeze in the hands band: both sides in one row, help + button live in the dock. */
-.wb-top > .bac-squeeze { grid-column: 1 / -1; min-height: 0; justify-content: center; }
-.wb-top .bac-sq-sides { flex-direction: row; justify-content: center; gap: calc(var(--gap) * 3); }
-.wb-top .bac-sq-side { padding: var(--gap); border-radius: var(--radius); background: var(--inset); box-shadow: var(--ring); }
-.wb-top .bac-side-tag { font-size: var(--fs-label); }
-.wb-top .bac-sq-points { font-size: calc(var(--fs-num) * 1.5); }
-.wb-top .bac-sq-cards { gap: calc(var(--gap) * 1.6); }
+/* The card being opened sits between the two hands. */
+.wb-felt.live .wb-top { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.wb-top .bac-focus { gap: calc(var(--gap) * 0.8); }
+.wb-top .bac-focus-name { font-size: var(--fs-label); }
 
 /* ---------- bet spots ---------- */
 .wb-spots { min-height: 0; display: grid; grid-template-columns: 1fr 0.8fr 1fr; gap: var(--gap); }
@@ -156,18 +151,13 @@
 .wb-bead i.bp { top: 0; left: 0; background: var(--red-loss); }
 .wb-bead i.pp { bottom: 0; right: 0; background: var(--player-3); }
 
-@keyframes bac-wiggle {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  30% { transform: translateY(-3px) rotate(-2deg); }
-  60% { transform: translateY(-1px) rotate(1.5deg); }
-}
 @keyframes bac-tag { from { transform: scale(0.3); opacity: 0; } }
 .bac-deal { animation: bac-deal 0.35s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
 @keyframes bac-deal { from { transform: translateY(-24px) scale(0.8); opacity: 0; } }
 .px-chiptag.mine { box-shadow: 0 0 0 2px var(--yellow); }
 
 @media (prefers-reduced-motion: reduce) {
-  .wb-hand-cards.squeezing .px-card, .bac-deal, .wb-tags .px-chiptag { animation: none; }
+  .bac-deal, .wb-tags .px-chiptag { animation: none; }
   .wb-hand { transition: none; }
 }
 

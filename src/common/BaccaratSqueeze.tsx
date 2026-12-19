@@ -1,64 +1,54 @@
-import { useState } from 'react';
-import type { Card, ClientMsg } from '../../shared/types';
-import { Button } from '../ui/Button';
-import { PeelCard } from '../ui/PeelCard';
+import { useEffect, useRef, useState } from 'react';
+import type { BacFocus, Card, ClientMsg } from '../../shared/types';
+import { PeelCard, type PeelProgress } from '../ui/PeelCard';
+import { peelFeed } from './peelFeed';
+import { focusName, type Bac } from './baccarat';
 
 /*
- * The squeeze: your cards lie face down and you peel a corner up to sneak a look, just like at the
- * table. Everything here is local to your screen; only "Show the table" (bac_open) tells the server.
+ * The card everyone is watching, big in the middle of the table. The squeezer bends it open here, the
+ * others see it bend (never what it is), and a card nobody squeezes is turned over slowly by the table.
  */
 
-/** Keys of every card being squeezed, and whether all are peeled open. */
-export function squeezeKeys(sides: { side: 'player' | 'banker'; cards: Card[] }[]) {
-  return sides.flatMap(s => s.cards.map((c, i) => `${s.side}${i}${c}`));
-}
-export type SqueezeOpen = Record<string, boolean>;
-export const squeezeDone = (sides: { side: 'player' | 'banker'; cards: Card[] }[], open: SqueezeOpen) => squeezeKeys(sides).every(k => open[k]);
+const SEND_MS = 120; // how often your own peel goes out to the others
 
-/** Your squeeze: peel each card, then turn the hand over for the whole table.
- * Pass open/setOpen to share the peeled state with a button outside (web dock, phone action bar); button={false} hides the inline one. */
-export function SqueezeStage({ sides, send, cardW, points, open: openProp, setOpen: setOpenProp, button = true, help = true }: {
-  sides: { side: 'player' | 'banker'; cards: Card[] }[];
-  send: (m: ClientMsg) => void;
-  cardW: number;
-  points: (cards: Card[]) => number;
-  open?: SqueezeOpen;
-  setOpen?: (f: (o: SqueezeOpen) => SqueezeOpen) => void;
-  button?: boolean;
-  help?: boolean;
-}) {
-  const [own, setOwn] = useState<SqueezeOpen>({});
-  const open = openProp ?? own;
-  const setOpen = setOpenProp ?? setOwn;
-  const done = squeezeDone(sides, open);
+/** Passes your peel on at a low rate; the last position always goes out. */
+function usePeelSender(send: (m: ClientMsg) => void) {
+  const st = useRef({ at: 0, timer: 0, next: null as PeelProgress | null }).current;
+  useEffect(() => () => clearTimeout(st.timer), []);
+  return (p: PeelProgress) => {
+    st.next = p;
+    if (st.timer) return;
+    st.timer = window.setTimeout(() => {
+      st.timer = 0;
+      st.at = performance.now();
+      if (st.next) send({ t: 'bac_peel', edge: st.next.edge, amt: Math.round(st.next.amt * 100) / 100 });
+    }, Math.max(0, SEND_MS - (performance.now() - st.at)));
+  };
+}
+
+function FocusCard({ f, card, mine, width, send }: { f: BacFocus; card: Card | null; mine: boolean; width: number; send: (m: ClientMsg) => void }) {
+  const [at, setAt] = useState<PeelProgress>({ edge: f.edge, amt: f.amt });
+  useEffect(() => { setAt({ edge: f.edge, amt: f.amt }); }, [f]);
+  useEffect(() => peelFeed.on(p => { if (p.side === f.side && p.i === f.i) setAt({ edge: p.edge, amt: p.amt }); }), [f.side, f.i]);
+  const onPeel = usePeelSender(send);
+  const label = focusName(f);
+  // Keep the same element from face down to open, so the card turns from however it was bent.
+  return mine
+    ? <PeelCard card={card} width={width} revealed={f.open} label={label} onPeel={onPeel}
+        onReveal={() => { if (!f.open) send({ t: 'bac_open', side: f.side, i: f.i }); }} />
+    : <PeelCard card={card} width={width} revealed={f.open} label={label} watch={f.by ? at : undefined} slow={f.i > 0} />;
+}
+
+export function BacFocusStage({ b, handNo, width, send }: { b: Bac; handNo: number; width: number; send: (m: ClientMsg) => void }) {
+  const { bac } = b;
+  const f = bac.focus;
   return (
-    <div className="bac-squeeze">
-      <div className="bac-sq-sides">
-        {sides.map(({ side, cards }) => {
-          const keys = cards.map((c, i) => `${side}${i}${c}`);
-          const sideDone = keys.every(k => open[k]);
-          return (
-            <div key={side} className={`bac-sq-side ${side}`}>
-              <div className="bac-sq-head">
-                <span className={`bac-side-tag ${side}`}>{side === 'player' ? 'Player' : 'Banker'}</span>
-                <span className="bac-sq-points px-num" aria-live="polite">{sideDone ? points(cards) : ''}</span>
-              </div>
-              <div className="bac-sq-cards">
-                {cards.map((c, i) => (
-                  <PeelCard key={keys[i]} card={c} width={cardW} label={`${side} card ${i + 1}`}
-                    revealed={!!open[keys[i]]} onReveal={() => setOpen(o => ({ ...o, [keys[i]]: true }))} />
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      {help && <p className="bac-sq-help">{done ? 'Now show everyone.' : 'Drag a corner to peel. Tap to peel a little at a time.'}</p>}
-      {button && (
-        <Button color={done ? 'yellow' : 'panel'} block onClick={() => send({ t: 'bac_open' })}>
-          {done ? 'Show the table' : 'Just flip them'}
-        </Button>
-      )}
+    <div className="bac-focus">
+      {f
+        ? <FocusCard key={`${handNo}${f.side}${f.i}`} f={f} mine={!!f.by && f.by === b.me?.id} width={width} send={send}
+            card={f.open ? bac[f.side][f.i] : bac.myCard} />
+        : <div className="bac-focus-empty" style={{ width, height: Math.round(width * 1.4) }} />}
+      <span className="bac-focus-name">{f ? focusName(f) : 'Dealing'}</span>
     </div>
   );
 }

@@ -675,8 +675,8 @@ test('practice baccarat: every variant with every side bet, 200 coups each, neve
         if (variant === 'chemmy' && k === 3) bets.perfect = 20;
         bac.bet(y.id, bets);
       }
-      for (let i = 0; i < 20 && bac.step !== 'done'; i++) {
-        if (bac.step === 'squeeze') { if (bac.squeezer.player && !bac.open.player) bac.openHand(bac.squeezer.player); if (bac.squeezer.banker && !bac.open.banker) bac.openHand(bac.squeezer.banker); }
+      for (let i = 0; i < 60 && bac.step !== 'done'; i++) {
+        if (bac.step === 'squeeze') bac.openHand(bac.turn()!);
         else if (bac.step === 'draw') bac.decide(bac.decider!, coup % 2 === 0);
         else room.runTimer();
       }

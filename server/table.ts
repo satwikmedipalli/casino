@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { CHAT_MAX, EXTENSIONS_PER_NIGHT, GAMES, ROOM_NAME_MAX, SPLITS, TURN_SECS, fmt, isAK47Wild, isReactKind } from '../shared/types';
-import type { Action, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult, BacRoadCell, BacRules, BacSpot, CrapsKey, LastResult, ReactKind, RoundEvent, Confirm, HouseGameId, HouseLimits, LastPick, RoomSettings, TurnSecs, SecretHit } from '../shared/types';
+import type { Action, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult, BacRoadCell, BacRules, BacSide, BacSpot, CrapsKey, LastResult, ReactKind, RoundEvent, Confirm, HouseGameId, HouseLimits, LastPick, RoomSettings, TurnSecs, SecretHit } from '../shared/types';
 import { BaccaratRound, cleanBacRules } from './baccarat';
 import type { Host } from './baccarat';
 import { CrapsRound } from './craps';
@@ -446,6 +446,7 @@ export class Room {
     p.connected = connected;
     // Don't make everyone wait 40s on someone whose phone went to sleep.
     if (!connected && this.hand?.toAct === id) this.setTurn(id);
+    if (!connected && this.phase === 'playing' && this.house?.kind === 'baccarat') this.house.away(id);
     if (!connected && this.bj?.active && this.bj.players[this.bj.active.i].id === id) this.bjTurn();
   }
 
@@ -1108,7 +1109,9 @@ export class Room {
   bacAdd(id: string, spot: BacSpot, amount: number) { this.bac().add(id, spot, amount); }
   bacTake(id: string, spot: BacSpot) { this.bac().take(id, spot); }
   bacDone(id: string) { this.bac().lockIn(id); }
-  bacOpen(id: string) { this.bac().openHand(id); }
+  bacOpen(id: string, side?: BacSide, i?: number) { this.bac().openHand(id, side === undefined ? undefined : { side, i: Number(i) }); }
+  /** Live squeeze progress; null = nothing to pass on. */
+  bacPeel(id: string, edge: unknown, amt: unknown) { return this.house?.kind === 'baccarat' && this.phase === 'playing' ? this.house.peel(id, edge, amt) : null; }
   bacDraw(id: string, draw: boolean) { this.bac().decide(id, !!draw); }
 
   /** Who the table is waiting on: house game turn, blackjack active seat, or the poker actor. */

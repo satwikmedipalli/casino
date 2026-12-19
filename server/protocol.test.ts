@@ -292,7 +292,7 @@ test('baccarat reports its result with the road before the coup', t => {
   room.chooserId = house.id;
   room.choose(house.id, 'baccarat', undefined, undefined, undefined, { min: 20, max: 200 });
   room.bacBet(a.id, { player: 100 });
-  for (let i = 0; i < 10 && room.lastResult === null; i++) room.runTimer();
+  for (let i = 0; i < 40 && room.lastResult === null; i++) room.runTimer();
   const input = record.mock.calls[0].arguments[0] as RoundResultInput;
   assert.deepEqual(input.facts[a.id].bacBets, { player: 100 });
   assert.deepEqual(input.facts[a.id].roadBefore, []);

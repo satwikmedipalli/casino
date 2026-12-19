@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { fmt } from '../../../shared/types';
 import type { BacRoadCell, BacSpot, ClientMsg, TableView } from '../../../shared/types';
 import { CardView } from '../../ui/Card';
@@ -13,8 +13,8 @@ import { ResultsGrid } from '../../ui/ResultsGrid';
 import { Swirl } from '../../ui/Swirl';
 import { fmtNet } from '../../ui/format';
 import { useReducedMotion } from '../../ui/motion';
-import { SqueezeStage, squeezeDone, type SqueezeOpen } from '../../common/BaccaratSqueeze';
-import { ROAD_ROWS, bacBanner, bacEventText, bacSubtitle, points, sideGrid, spotBettors, spotInfo, useBaccarat, useBox } from '../../common/baccarat';
+import { BacFocusStage } from '../../common/BaccaratSqueeze';
+import { ROAD_ROWS, bacBanner, bacEventText, bacSubtitle, sideGrid, spotBettors, spotInfo, useBaccarat, useBox } from '../../common/baccarat';
 import { FeedBubble, ReactionLayer, TableTalk } from '../../TableTalk';
 import type { Talk } from '../../TableTalk';
 import { HostControls } from './HostControls';
@@ -40,8 +40,6 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
   const { bac, me, mySeat, myBets, myStake } = b;
   const reduced = useReducedMotion();
   const deadline = useMemo(() => deadlineOf(s), [s]);
-  const [sqOpen, setSqOpen] = useState<SqueezeOpen>({});
-  useEffect(() => { setSqOpen({}); }, [s.handNo]);
   const [tableRef, tableBox] = useBox<HTMLDivElement>();
   const [layoutRef, layoutBox] = useBox<HTMLDivElement>();
   /** Short phones (375x667): smaller hands, no banner detail while betting, so spots + actions share the screen. */
@@ -62,6 +60,7 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
         onExtend={info.extend && s.canExtend ? () => send({ t: 'extend' }) : undefined} extensionsLeft={me?.extensionsLeft ?? 0} />;
 
   // ---------- hands ----------
+  const live = bac.step !== 'bet'; // bets are locked: the card being opened takes the middle
   const cardW = short ? 44 : 56;
   const hand = (side: 'player' | 'banker') => {
     const cards = bac[side];
@@ -69,22 +68,24 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
     const won = bac.winner === side;
     const lost = !!bac.winner && bac.winner !== 'tie' && !won;
     const squeezer = bac.squeeze[side];
-    const beingSqueezed = b.sqSides.includes(side);
     return (
       <div className={`bac-hand ${side} ${won ? 'won' : ''} ${lost ? 'lost' : ''}`}>
         <div className="bac-hand-head">
           <span className={`bac-side-tag ${side}`}>{side === 'player' ? 'Player' : 'Banker'}</span>
           <span className="bac-points px-num" aria-label={`${side} points`}>{tot ?? '–'}</span>
         </div>
-        <div className={`bac-hand-cards ${cards.length > 2 ? 'three' : ''} ${beingSqueezed && !reduced ? 'squeezing' : ''}`}>
+        <div className={`bac-hand-cards ${cards.length > 2 ? 'three' : ''}`}>
           {cards.length === 0
             ? short ? null : [0, 1].map(i => <div key={i} className="bac-slot" style={{ width: cardW, height: Math.round(cardW * 1.4) }} />)
-            : cards.map((c, i) => (
-              <CardView key={`${s.handNo}-${side}-${i}-${c ?? 'x'}`} card={c} width={cardW} seed={`${s.handNo}${side}${i}`}
-                className={reduced ? '' : 'bac-deal'} style={cards.length > 2 && i > 0 ? { marginLeft: -cardW * 0.2 } : undefined} />
-            ))}
+            : cards.map((c, i) => {
+              const tuck = cards.length > 2 && i > 0 ? { marginLeft: -cardW * 0.2 } : undefined;
+              return b.inMiddle(side, i)
+                ? <div key={`${s.handNo}-${side}-${i}-up`} className="bac-slot" style={{ width: cardW, height: Math.round(cardW * 1.4), ...tuck }} />
+                : <CardView key={`${s.handNo}-${side}-${i}-${c ?? 'x'}`} card={c} width={cardW} seed={`${s.handNo}${side}${i}`}
+                    className={reduced ? '' : 'bac-deal'} style={tuck} />;
+            })}
         </div>
-        {beingSqueezed && squeezer && squeezer !== s.you && <div className="bac-hand-note">{b.nameOf(squeezer)} is squeezing…</div>}
+        {live && squeezer && <div className="bac-hand-note">{squeezer === s.you ? 'You squeeze' : `${b.nameOf(squeezer)} squeezes`}</div>}
       </div>
     );
   };
@@ -104,9 +105,11 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
     );
   };
   const canBet = b.betting && !!b.chipNow;
-  const sides = sideGrid(b.sideSpots.length, b.sideSpots.length <= 4 ? 1 : 2);
+  // Once bets are locked only the side bets you made stay up, so the card gets the room.
+  const sideSpots = live ? b.sideSpots.filter(id => myBets[id]) : b.sideSpots;
+  const sides = sideGrid(sideSpots.length, sideSpots.length <= 4 ? 1 : 2);
   const spots = (
-    <Panel className="bac-felt">
+    <Panel className={`bac-felt ${live ? 'live' : ''}`}>
       <div className={`bac-spots n${b.mainSpots.length}`}>
         {b.mainSpots.map(id => (
           <button key={id} type="button" className={`bac-spot ${id} ${b.spotResult(id)} ${bac.winner === id ? 'winner' : ''}`}
@@ -118,9 +121,9 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
           </button>
         ))}
       </div>
-      {b.sideSpots.length > 0 && (
+      {sideSpots.length > 0 && (
         <div className="bac-sides" style={{ gridTemplateColumns: `repeat(${sides.cols}, minmax(0, 1fr))` }}>
-          {b.sideSpots.map((id, i) => (
+          {sideSpots.map((id, i) => (
             <button key={id} type="button" style={{ gridColumn: `span ${sides.span(i)}` }} className={`bac-side ${b.spotResult(id)} ${myBets[id] ? 'on' : ''}`} onClick={() => b.add(id)}
               disabled={!canBet} aria-label={`${spotInfo(id).name}, pays ${spotInfo(id).pays}${myBets[id] ? `, your bet ${fmt(myBets[id]!)}` : ''}`}>
               <span className="bac-side-name">{spotInfo(id).name}</span>
@@ -132,25 +135,14 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
     </Panel>
   );
 
-  // ---------- squeeze (replaces the table while you peel) ----------
-  const squeezing = b.mySqueeze.length > 0;
-  const sqCards = b.mySqueeze.reduce((t, x) => t + x.cards.length, 0) || 2;
-  const perRow = b.mySqueeze.length > 1 ? 2 : sqCards;
-  const rows = b.mySqueeze.length > 1 ? b.mySqueeze.length : 1;
-  const sqW = Math.max(64, Math.min(150, Math.floor(Math.min(
-    (tableBox.w - 24 - (perRow - 1) * 16) / perRow,
-    ((tableBox.h || 400) - rows * 56 - 40) / rows / 1.4,
-  ))));
+  // ---------- the card being opened: whatever height the hands and the bets leave it ----------
+  const spotsH = 84 + (sideSpots.length ? (sideSpots.length > 4 ? 106 : 54) : 0);
+  const focusW = Math.max(96, Math.min(220, Math.floor(Math.min(tableBox.w * 0.55, (tableBox.h - (short ? 112 : 172) - spotsH - 110) / 1.4))));
 
   // ---------- action bar ----------
   let actions: JSX.Element | null = null;
-  if (squeezing) {
-    const done = squeezeDone(b.mySqueeze, sqOpen);
-    actions = (
-      <Button color={done ? 'yellow' : 'panel'} block onClick={() => send({ t: 'bac_open' })}>
-        {done ? 'Show the table' : 'Just flip them'}
-      </Button>
-    );
+  if (b.myPeel) {
+    actions = <Button color="panel" block onClick={() => send({ t: 'bac_open', side: b.peeling!.side, i: b.peeling!.i })}>Turn it over</Button>;
   } else if (b.deciding) {
     actions = (
       <div className="bac-mine-row">
@@ -238,16 +230,10 @@ export function BaccaratScreen({ s, send, talk, onSettings }: { s: TableView; se
         <div className="bac-head">{header}</div>
         <div className="bac-banner">{banner}</div>
         <main className="bac-main" ref={tableRef}>
-          {squeezing
-            ? <Panel className="bac-mine">
-                <SqueezeStage key={`${s.handNo}-${b.mySqueeze.map(x => x.side).join()}`} sides={b.mySqueeze} send={send}
-                  cardW={sqW} points={points} open={sqOpen} setOpen={setSqOpen} button={false} />
-              </Panel>
-            : <>
-                <Panel className="bac-hands">{hand('player')}{hand('banker')}</Panel>
-                {spots}
-              </>}
+          <Panel className="bac-hands">{hand('player')}{hand('banker')}</Panel>
+          {live && bac.step !== 'done' && <Panel className="bac-stage"><BacFocusStage b={b} handNo={s.handNo} width={focusW} send={send} /></Panel>}
           {results}
+          {spots}
           {feed}
           <Road cells={bac.road} />
         </main>

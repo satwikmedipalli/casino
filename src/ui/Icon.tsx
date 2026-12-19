@@ -293,7 +293,7 @@ export const ICON_NAMES = Object.keys(ART) as IconName[];
 
 /** Suits by card letter, drawn without the outline so they sit cleanly on a card face. */
 export const SUIT_ICON: Record<string, IconName> = { s: 'spade', h: 'heart', d: 'diamond', c: 'club' };
-const SUIT_PLAIN: Record<string, Grid> = { spade: SUIT_SPADE, heart: SUIT_HEART, diamond: SUIT_DIAMOND, club: SUIT_CLUB };
+export const SUIT_PLAIN: Record<string, Grid> = { spade: SUIT_SPADE, heart: SUIT_HEART, diamond: SUIT_DIAMOND, club: SUIT_CLUB };
 
 interface Built { w: number; h: number; runs: { x: number; y: number; n: number; c: string }[] }
 const cache = new Map<string, Built>();

@@ -323,7 +323,7 @@ test('baccarat flow: Streak Breaker after five Banker wins', () => {
   const bac = room.house as BaccaratRound;
   bac.deck = ['3c', '5d', '2h', '4s']; // pops: P 4s, B 2h, P 5d, B 3c -> Player 9 v Banker 5
   for (const y of bac.seats) bac.bet(y.id, y.id === a.id ? { player: 20 } : {});
-  for (let i = 0; i < 10 && bac.step !== 'done'; i++) room.runTimer();
+  for (let i = 0; i < 40 && bac.step !== 'done'; i++) room.runTimer();
   assert.equal(bac.step, 'done');
   assert.equal(hits.length, 1);
   assert.equal(hits[0].hitter, a.id);

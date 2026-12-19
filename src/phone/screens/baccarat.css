@@ -50,13 +50,6 @@
 .bac-hand.lost .bac-points { color: var(--muted); }
 .bac-hand-cards { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 80px; }
 .bac-hand-cards.three { gap: 0; }
-.bac-hand-cards.squeezing .px-card { animation: bac-wiggle 1.4s ease-in-out infinite; }
-.bac-hand-cards.squeezing .px-card:nth-child(2) { animation-delay: -0.7s; }
-@keyframes bac-wiggle {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  30% { transform: translateY(-3px) rotate(-2deg); }
-  60% { transform: translateY(-1px) rotate(1.5deg); }
-}
 .bac-hand-note { font-size: 18px; color: var(--muted); }
 .bac-slot { border-radius: var(--radius); box-shadow: inset 0 0 0 2px var(--panel); }
 .bac-deal { animation: bac-deal 0.35s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
@@ -96,6 +89,11 @@
 .bac-spot .px-chiptag, .bac-side .px-chiptag { animation: bac-tag 0.3s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
 .px-chiptag.mine { box-shadow: 0 0 0 2px var(--yellow); }
 @keyframes bac-tag { from { transform: scale(0.3); opacity: 0; } }
+.bac-stage { flex: none; display: grid; place-items: center; padding: 14px 10px 12px; }
+/* Bets locked: one line per spot, so the card being opened gets the height. */
+.bac-felt.live .bac-spot { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 2px 6px; min-height: 44px; padding: 4px; }
+.bac-felt.live .bac-spot-pays { display: none; }
+.bac-felt.live .bac-spot-tags { margin: 0; }
 .bac-sides { display: grid; gap: 6px; }
 .bac-side {
   display: flex;
@@ -120,7 +118,6 @@
 .bac-side-pays { font-size: 18px; line-height: 1; color: var(--muted); }
 
 /* ---------- your controls ---------- */
-.bac-mine { display: flex; flex-direction: column; gap: 12px; }
 .bac-mine-row { display: flex; gap: 10px; align-items: stretch; }
 .bac-chips { display: flex; justify-content: space-between; gap: 4px; }
 .bac-chip-btn {
@@ -186,7 +183,7 @@
 .bac-bead i.pp { bottom: 0; right: 0; background: var(--player-3); }
 
 @media (prefers-reduced-motion: reduce) {
-  .bac-hand-cards.squeezing .px-card, .bac-deal, .bac-spot .px-chiptag, .bac-side .px-chiptag { animation: none; }
+  .bac-deal, .bac-spot .px-chiptag, .bac-side .px-chiptag { animation: none; }
   .bac-hand { transition: none; }
 }
 .bac-head .px-header-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -206,7 +203,6 @@
 .bac-layout.short .bac-side { padding: 3px 2px 4px; }
 .bac-layout.short .bac-felt { gap: 6px; }
 .bac-layout.short .bac-actions { padding: 8px; gap: 6px; }
-.bac-mine .bac-sq-help { font-size: 18px; }
 .bac-layout.short .bac-hand-cards:empty { display: none; }
 
 /* Host button in the phone header: tighter, so BACCARAT shows in full at 375. */
