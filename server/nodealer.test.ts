@@ -352,8 +352,15 @@ test('no dealer: leaving mid-round keeps the books straight, and a mid-round End
     const { room, ps, r } = party(3);
     deal(room, ps[1].id);
     pick(room, game);
-    for (const p of ps) randomBet(room, p.id);
-    if (room.phase === 'playing') { room.leave(ps[1].id); room.endNight(ps[0].id); }
+    // Fixed, legal bets: random ones can all be refused, and then there is no house line to check.
+    for (const p of ps) {
+      if (game === 'blackjack') room.bjBet(p.id, 20);
+      else if (game === 'baccarat') room.bacAdd(p.id, 'player', 20);
+      else room.crapsBet(p.id, 'pass', 20);
+    }
+    assert.equal(room.phase, 'playing');
+    room.leave(ps[1].id);
+    room.endNight(ps[0].id);
     playOut(room);
     r.runTimer();
     if (room.phase !== 'night_over') room.endNight(ps[0].id);
