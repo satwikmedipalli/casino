@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fmt } from '../../../shared/types';
 import type { BJHandView, BJSeatView, BJView, ClientMsg, TableView } from '../../../shared/types';
 import type { TableCore } from '../../common/useTableCore';
-import {
+import { bankLabel, feedName,
   RESULT, SIDE_SHORT, STATUS_LABEL, bjAct, eventText, seatStake, sideLines, statusOf, totalLabel, useBetPick, useBlackjackView, variantLabel,
 } from '../../common/blackjack';
 import { FeedBubble, TableTalk } from '../../TableTalk';
@@ -92,7 +92,7 @@ function BankZone({ s, bj, v, talk }: { s: TableView; bj: BJView; v: View; talk:
     <section className={`bjw-bank ${v.iAmBank ? 'bjw-bank--me' : ''}`} aria-label="The bank">
       <div className="bjw-bank-who">
         <AvatarTile name={name} seat={v.seatOf(bj.bankerId)} size={36} house />
-        <span className="px-label">{v.iAmBank ? "You're the bank" : `${name} is the bank`}</span>
+        <span className="px-label">{bankLabel(bj, s.you, name)}</span>
         {bj.botBank && <span className="bjw-tag">bot</span>}
         <FeedBubble talk={talk} playerId={bj.bankerId} />
       </div>
@@ -221,7 +221,7 @@ function Rail({ s, bj, v, talk }: { s: TableView; bj: BJView; v: View; talk: Tal
             return (
               <li key={i}>
                 <AvatarTile name={v.nameOf(e.who)} seat={v.seatOf(e.who)} size={24} house={bank} />
-                <span><b>{e.who === s.you ? 'You' : bank ? `${v.nameOf(e.who)} (bank)` : v.nameOf(e.who)}</b> <span className={cls}>{eventText(e, bank, e.who === s.you)}</span></span>
+                <span><b>{feedName(bj, e.who, s.you, v.nameOf(e.who))}</b> <span className={cls}>{eventText(e, bank, e.who === s.you)}</span></span>
               </li>
             );
           })}

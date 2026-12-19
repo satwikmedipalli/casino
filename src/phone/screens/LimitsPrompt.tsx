@@ -1,8 +1,9 @@
 import type { ClientMsg, TableView } from '../../../shared/types';
-import { LIMITS_MS, useLimitsPrompt } from '../../common/lobby';
+import { LIMITS_MS, bankOptions, useLimitsPrompt } from '../../common/lobby';
 import { Button } from '../../ui/Button';
 import { CountdownBar, Timer } from '../../ui/Countdown';
 import { BottomSheet } from '../../ui/Sheet';
+import { Segmented } from '../../ui/Switch';
 import { MoneyField } from './Page';
 import './picker.css';
 
@@ -17,6 +18,7 @@ export function LimitsPrompt({ s, send, error }: { s: TableView; send: (m: Clien
       <div className="m2-stack">
         <p className="m2-muted" style={{ fontSize: 24, color: 'var(--text)' }}>{x.line}</p>
         <div className="pk-timer"><CountdownBar deadline={x.deadline} total={s.turnMsTotal || LIMITS_MS} /><Timer deadline={x.deadline} /></div>
+        {!x.changing && error && <p className="m2-problem" role="alert">{error}</p>}
         {!x.changing ? (
           <div className="m2-row">
             <Button color="blue" block onClick={x.keep}>Keep</Button>
@@ -24,6 +26,7 @@ export function LimitsPrompt({ s, send, error }: { s: TableView; send: (m: Clien
           </div>
         ) : (
           <>
+            {x.house && <Segmented label="Dealer" value={x.bank} onChange={x.setBank} options={bankOptions(s.practice)} />}
             {x.house ? (
               <div className="m2-row">
                 <MoneyField label="Min bet" value={x.min} onChange={x.setMin} />

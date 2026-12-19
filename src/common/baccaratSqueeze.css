@@ -28,7 +28,7 @@
 }
 .bac-peel.dragging { cursor: grabbing; }
 .bac-peel.done { cursor: default; }
-.bac-peel:focus-visible { outline: 3px solid var(--yellow); outline-offset: 4px; }
+.bac-peel:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
 .bac-peel-under, .bac-peel-back { position: absolute; inset: 0; }
 .bac-peel-back { filter: drop-shadow(0 0 0 var(--ink)); }
 .bac-peel-flap { position: absolute; inset: 0; overflow: visible; pointer-events: none; }

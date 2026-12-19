@@ -1,8 +1,9 @@
 // Web Keep / Change limits step: a small centred modal, actions pinned in its footer.
 import type { ClientMsg, TableView } from '../../../shared/types';
-import { LIMITS_MS, useLimitsPrompt } from '../../common/lobby';
+import { LIMITS_MS, bankOptions, useLimitsPrompt } from '../../common/lobby';
 import { Button } from '../../ui/Button';
 import { CountdownBar, Timer } from '../../ui/Countdown';
+import { Segmented } from '../../ui/Switch';
 import { LobbyModal, WebMoneyField } from './lobbyKit';
 
 /** Only the dealer sees it; everyone else sees "X is setting the limits" in the Picker band. */
@@ -21,6 +22,7 @@ export function WebLimits({ s, send, error }: { s: TableView; send: (m: ClientMs
       <div className="wl-limits">
         <p className="wl-line">{x.line}</p>
         <div className="wl-timer"><CountdownBar deadline={x.deadline} total={s.turnMsTotal || LIMITS_MS} /><Timer deadline={x.deadline} /></div>
+        {x.changing && x.house && <Segmented label="Dealer" value={x.bank} onChange={x.setBank} options={bankOptions(s.practice)} />}
         {x.changing && (x.house ? (
           <div className="wl-pair">
             <WebMoneyField label="Min bet" value={x.min} onChange={x.setMin} />
@@ -29,7 +31,7 @@ export function WebLimits({ s, send, error }: { s: TableView; send: (m: ClientMs
         ) : (
           <WebMoneyField label="Big blind" value={x.bb} onChange={x.setBb} hint={x.sbHint} />
         ))}
-        {x.changing && (x.problem || error) && <p className="wl-problem" role="alert">{x.problem ?? error}</p>}
+        {(x.problem || error) && <p className="wl-problem" role="alert">{x.problem ?? error}</p>}
       </div>
     </LobbyModal>
   );

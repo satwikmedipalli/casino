@@ -1,3 +1,4 @@
+import { HOUSE_NAME } from '../../shared/types';
 import { AvatarTile } from './Avatar';
 import { fmtNet } from './format';
 
@@ -14,7 +15,7 @@ export function ResultsGrid({ rows, className = '' }: { rows: ResultRow[]; class
           <li key={r.id} className={`px-result ${r.house ? 'px-result--house' : ''}`}>
             <AvatarTile name={r.name} seat={r.seat} size={24} house={r.house} />
             <span className="px-result-name">{r.name}</span>
-            {r.house && <span className="px-result-tag">HOUSE</span>}
+            {r.house && r.name !== HOUSE_NAME && <span className="px-result-tag">HOUSE</span>}
             <span className={`px-result-net px-num ${n.cls}`}>{n.text}</span>
           </li>
         );

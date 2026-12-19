@@ -16,7 +16,7 @@ import { Segmented } from '../../ui/Switch';
 import { TurnBanner } from '../../ui/TurnBanner';
 import { HouseLayout } from './house/HouseLayout';
 import {
-  RESULT, STATUS_LABEL, bjAct, eventText, seatStake, sideLines, statusOf, totalLabel, useBetPick, useBlackjackView, variantLabel,
+  RESULT, STATUS_LABEL, bankLabel, feedName, bjAct, eventText, seatStake, sideLines, statusOf, totalLabel, useBetPick, useBlackjackView, variantLabel,
   type Status,
 } from '../../common/blackjack';
 import './blackjack.css';
@@ -36,7 +36,7 @@ function BankPanel({ s, bj, name, seat, talk }: { s: TableView; bj: BJView; name
     <Inset className={`bjp-bank ${mine ? 'bjp-bank--me' : ''}`} aria-label="The bank">
       <div className="bjp-bank-who">
         <AvatarTile name={name} seat={seat} size={24} house />
-        <span className="px-label bjp-bank-name">{mine ? "You're the bank" : `${name} is the bank`}</span>
+        <span className="px-label bjp-bank-name">{bankLabel(bj, s.you, name)}</span>
         {bj.botBank && <span className="bjp-tag">bot</span>}
         <FeedBubble talk={talk} playerId={bj.bankerId} />
       </div>
@@ -217,7 +217,7 @@ function Feed({ s, bj, talk, nameOf, seatOf }: { s: TableView; bj: BJView; talk:
           return (
             <li key={i} className="bjp-feed-line">
               <AvatarTile name={nameOf(e.who)} seat={seatOf(e.who)} size={16} house={bank} />
-              <span><b>{e.who === s.you ? 'You' : bank ? `${nameOf(e.who)} (bank)` : nameOf(e.who)}</b> <span className={cls}>{eventText(e, bank, e.who === s.you)}</span></span>
+              <span><b>{feedName(bj, e.who, s.you, nameOf(e.who))}</b> <span className={cls}>{eventText(e, bank, e.who === s.you)}</span></span>
               {lastOf.get(e.who) === i && <FeedBubble talk={talk} playerId={e.who} />}
             </li>
           );

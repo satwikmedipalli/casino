@@ -1,6 +1,6 @@
 // Blackjack client helpers shared by the web (src/web/screens/Blackjack.tsx) and phone (src/phone/screens/Blackjack.tsx) screens.
 import { useEffect, useRef, useState } from 'react';
-import { BJ_SIDES, fmt } from '../../shared/types';
+import { BJ_SIDES, HOUSE_ID, HOUSE_NAME, fmt } from '../../shared/types';
 import type { BJHandView, BJSeatView, BJSide, BJView, ClientMsg, RoundEvent, TableView } from '../../shared/types';
 import { sfx } from '../sound';
 import { fmtNet } from '../ui/format';
@@ -104,10 +104,17 @@ export function variantLabel(bj: BJView): string {
   return bj.rules.variant === 'freebet' ? 'Free Bet · 22 pushes' : `Classic · 3 to 2${bj.rules.h17 ? ' · hits soft 17' : ''}`;
 }
 
+/** "You're the bank", "Priya is the bank", or "No dealer" when the table itself is. */
+export const bankLabel = (bj: BJView, you: string, name: string) =>
+  bj.bankerId === HOUSE_ID ? 'No dealer' : bj.bankerId === you ? "You're the bank" : `${name} is the bank`;
+/** Who a feed line is about: "You", "Priya", "Priya (bank)", or "The bank" with no dealer. */
+export const feedName = (bj: BJView, who: string, you: string, name: string) =>
+  who === you ? 'You' : who === HOUSE_ID ? 'The bank' : who === bj.bankerId ? `${name} (bank)` : name;
+
 /** Everything both screens derive from the table each render. */
 export function useBlackjackView(s: TableView, bj: BJView) {
   const seatOf = (id: string) => Math.max(0, s.seats.findIndex(x => x.id === id));
-  const nameOf = (id: string) => s.seats.find(x => x.id === id)?.name ?? '?';
+  const nameOf = (id: string) => (id === HOUSE_ID ? HOUSE_NAME : s.seats.find(x => x.id === id)?.name ?? '?');
   const me = s.seats.find(x => x.id === s.you);
   const chips = me?.chips ?? 0;
   const iAmBank = bj.bankerId === s.you;

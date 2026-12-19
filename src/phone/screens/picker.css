@@ -9,15 +9,11 @@
   position: relative;
 }
 .pk-tile:active { transform: translateY(2px); }
-.pk-tile:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+.pk-tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .pk-tile[disabled], .pk-tile[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
 .pk-tile .pk-art { display: grid; place-items: center; height: 48px; background: var(--inset); border-radius: 4px; box-shadow: 0 0 0 2px var(--ink); }
 .pk-tile strong { font-family: var(--font-pixel); font-size: 14px; }
 .pk-tile .pk-line { font-family: var(--font-num); font-size: 19px; color: var(--muted); line-height: 1.05; flex: 1; }
-.pk-tag {
-  align-self: flex-start; font-family: var(--font-pixel); font-size: var(--fs-min); text-transform: uppercase; padding: 3px 5px; border-radius: 3px;
-  background: var(--yellow); color: var(--ink); box-shadow: 0 0 0 2px var(--ink);
-}
 .pk-tile--poker .pk-art { background: var(--blue); }
 .pk-tile--blackjack .pk-art { background: var(--green-win); }
 .pk-tile--baccarat .pk-art { background: var(--purple); }
@@ -30,7 +26,7 @@
 .pk-variant strong { font-family: var(--font-pixel); font-size: var(--fs-min); }
 .pk-variant span { font-family: var(--font-num); font-size: 19px; color: var(--muted); }
 .pk-variant[disabled] { opacity: 0.5; cursor: not-allowed; }
-.pk-variant:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+.pk-variant:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .pk-auto { display: flex; flex-direction: column; gap: 8px; }
 .pk-auto p { margin: 0; font-family: var(--font-num); font-size: 20px; color: var(--muted); text-align: center; }
 .pk-timer { display: flex; align-items: center; gap: 10px; }
