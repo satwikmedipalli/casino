@@ -5,7 +5,8 @@ import type { BankChoice, HouseGameId } from '../shared/types';
 import type { BaccaratRound } from './baccarat';
 import type { CrapsRound } from './craps';
 import { netsToSettle, settleUp } from './settle';
-import { GameError, Room } from './table';
+import { GameError } from './table';
+import { FastRoom as Room } from './fastRoom'; // poker dealing pauses skipped
 import { landDice } from './testDice';
 
 const GAMES: HouseGameId[] = ['blackjack', 'baccarat', 'craps'];

@@ -136,6 +136,7 @@ function WebBigWin({ s, send }: { s: TableView; send: (m: ClientMsg) => void }) 
           <div className="wbw-now">You now have <b>{fmt(me?.chips ?? 0)}</b>{best ? ' · best hand tonight' : ''}</div>
           <div className="wbw-actions">
             <Button block color="blue" onClick={() => setDismissed(lr.handNo)}>Next hand</Button>
+            {s.canShow && <Button block color="panel" onClick={() => send({ t: 'show_cards' })}>Show cards</Button>}
             {canEnd && <Button block color="panel" onClick={() => endNight(send)}>End the night</Button>}
           </div>
         </Panel>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Room } from './table';
+import { FastRoom as Room } from './fastRoom'; // poker dealing pauses skipped
 import { landDice } from './testDice';
 import { drain } from './bjDrain';
 import type { CrapsRound } from './craps';
@@ -316,7 +316,7 @@ test('practice poker: lastResult nets always sum to 0 and match the chip moves',
       const h = room.hand!;
       if (h.pending) { for (const x of h.hp.values()) if (!x.folded && !x.ready) r.autoPending(x); r.finishPending(); }
       else if (h.toAct) { const d = r.botDecide(h.toAct); try { room.act(h.toAct, d.action, d.amount); } catch { room.act(h.toAct, 'call'); } }
-      else r.endStreet();
+      else room.runTimer();
     }
     const last = room.lastResult!;
     assert.equal(last.handNo, room.handNo);
@@ -352,7 +352,7 @@ test('showdown: chips only one player put in come back as a refund, not a win', 
   // P0 shoves 1000, P1 calls all in for 300: 700 of P0's chips were never matched.
   const h = room.hand!;
   while (room.phase === 'playing' && h.toAct) room.act(h.toAct, h.toAct === ps[0].id ? 'allin' : 'call');
-  while (room.phase === 'playing') (room as any).endStreet();
+  while (room.phase === 'playing') room.runTimer();
   const last = room.lastResult!;
   assert.deepEqual(last.winners.map(w => [w.id, w.amount]), [[ps[1].id, 600]]);
   assert.deepEqual(last.nets, { [ps[0].id]: -300, [ps[1].id]: 300 });
@@ -369,7 +369,7 @@ test('showdown: the side-pot owner who loses the main pot only gets a refund, no
   rig(room, { P0: 'As Ad', P1: '7c 2d' }, '3h 8c 9s Jd 4c');
   const h = room.hand!;
   while (room.phase === 'playing' && h.toAct) room.act(h.toAct, h.toAct === ps[0].id ? 'allin' : 'call');
-  while (room.phase === 'playing') (room as any).endStreet();
+  while (room.phase === 'playing') room.runTimer();
   const last = room.lastResult!;
   assert.deepEqual(last.winners.map(w => [w.id, w.amount]), [[ps[0].id, 600]], 'the 700 refund is not counted');
   assert.equal(last.nets[ps[0].id], 300);

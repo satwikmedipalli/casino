@@ -9,7 +9,9 @@ import {
 import { AvatarTile } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { HostControls } from './HostControls';
-import { CardView, FlipCard, MiniCard } from '../../ui/Card';
+import { MiniCard } from '../../ui/Card';
+import { BoardSlot, OwnCard, TurnCard, holeSlots, useOpened } from '../../common/PokerCards';
+import type { Opened } from '../../common/PokerCards';
 import { Inset, Panel } from '../../ui/Panel';
 import { CrtOverlay, Swirl } from '../../ui/Swirl';
 import type { LayoutMode } from '../layout';
@@ -46,7 +48,8 @@ function usePhoneFit(mainRef: RefObject<HTMLElement | null>, s: TableView, me: S
   const [tight, setTight] = useState(false);
   const two = s.split === 'double' || s.split === 'highlow';
   const rows = two ? 2 : 1;
-  const n = me?.cards.length ?? 0;
+  const n = holeSlots(s, me);
+  const hands = handsUp(s) ? s.seats.filter(x => x.inHand && (x.id === s.you || !x.folded || x.shown)).length : 0;
   const split = !!s.split && n > 0;
   // Landscape phone (short and wide): two columns (board + your cards left, banner + actions right),
   // so the cards are solved from the column height directly and the feed keeps the right column's spare room.
@@ -56,7 +59,7 @@ function usePhoneFit(mainRef: RefObject<HTMLElement | null>, s: TableView, me: S
   const hole = Math.floor(Math.max(30, Math.min(split ? 76 : 88, holeByW, board * 1.25 + 4)));
   const maxBoard = Math.min(two ? 56 : 72, (colW - 20 - 4 * 6) / 5);
   // Loop guard: at most a few corrections per layout situation (size, hand, street, step, raising).
-  const key = `${land ? 'L' : 'P'}${colW}x${colH}|${s.handNo}|${s.street}|${s.pending?.kind}|${n}|${raising}`;
+  const key = `${land ? 'L' : 'P'}${colW}x${colH}|${s.handNo}|${s.street}|${s.pending?.kind}|${n}|${raising}|${hands}`;
   const guard = useRef({ key: '', count: 0 });
   useLayoutEffect(() => {
     const el = mainRef.current;
@@ -85,10 +88,10 @@ function usePhoneFit(mainRef: RefObject<HTMLElement | null>, s: TableView, me: S
     const perBoard = rows * 1.4 + (n ? 1.4 * (hole / board) : 0);
     // Room for the cards with a few feed lines kept; if that makes the cards too small (or you are sizing
     // a raise), the feed and last-hand strip step aside and the cards take their room.
-    const roomy = (colH - overhead - gap * flexCount - 64) / perBoard;
+    const roomy = (colH - overhead - gap * flexCount - (hands ? Math.min(220, 30 + hands * 34) : 64)) / perBoard;
     const limit = two ? 40 : 48;
     // Hysteresis: once tight, stay tight until there is clearly room again.
-    const nextTight = raising || roomy < (tight ? limit + 6 : limit);
+    const nextTight = !hands && (raising || roomy < (tight ? limit + 6 : limit));
     const want = nextTight ? (colH - overhead - 6) / perBoard : roomy;
     const fit = Math.floor(Math.max(28, Math.min(maxBoard, want)));
     if (Math.abs(fit - board) >= 2 || nextTight !== tight) guard.current.count++;
@@ -124,11 +127,16 @@ export function PokerTable({ s, send, connected, talk, onSettings, picked, setPi
   const seatOf = (id: string) => Math.max(0, s.seats.findIndex(x => x.id === id));
   const nameOf = (id: string) => (id === s.you ? 'You' : s.seats.find(x => x.id === id)?.name ?? 'Someone');
   const choosing = isChoosing(s, me);
+  const n = holeSlots(s, me);
   const [raising, setRaising] = useState(false);
   const cw = usePhoneFit(mainRef, s, me, mainW, mainH, raising && isMyTurn(s, me));
-  const canSwap = !!s.split && s.phase === 'playing' && !!me && !me.folded && me.cards.length > 0;
+  const opened = useOpened(s, me);
+  const canSwap = !!s.split && s.phase === 'playing' && s.dealing?.kind !== 'hole' && s.street !== 'showdown' && !!me && !me.folded && me.cards.length > 0;
   const swap = useSwap(canSwap, s.handNo);
-  const swapBtn = canSwap ? (
+  // One side button: turn your cards over while any is still face down, then (split games) Swap cards.
+  const swapBtn = me && me.inHand && me.cards.length > 0 && !me.folded && !opened.all && s.phase === 'playing' ? (
+    <Button size="sm" color="panel" className="pk-swap pk-grow" onClick={opened.openAll}>Turn cards over</Button>
+  ) : canSwap ? (
     <Button size="sm" color={swap.on ? 'yellow' : 'panel'} className="pk-swap pk-grow" onClick={swap.toggle}>
       {swap.on ? (swap.sel == null ? 'Done swapping' : 'Other hand') : 'Swap cards'}
     </Button>
@@ -148,25 +156,25 @@ export function PokerTable({ s, send, connected, talk, onSettings, picked, setPi
 
           <PokerBoards s={s} cw={cw.board} talk={talk} />
 
-          <RoundFeed s={s} talk={talk} nameOf={nameOf} seatOf={seatOf} />
+          {handsUp(s) ? <HandsUp s={s} seatOf={seatOf} /> : <RoundFeed s={s} talk={talk} nameOf={nameOf} seatOf={seatOf} />}
 
-          <LastHandStrip r={s.lastResult} nameOf={nameOf} />
+          {!handsUp(s) && <LastHandStrip r={s.lastResult} nameOf={nameOf} />}
 
           <div className="pk-hand">
-            {me && me.cards.length > 0
+            {me && n > 0
               ? s.split
-                ? <SplitCards s={s} me={me} send={send} cw={cw.hole} swap={swap} />
-                : <MyCards key={s.handNo} s={s} me={me} picked={picked} onTap={onTapCard} cw={cw.hole} />
+                ? <SplitCards s={s} me={me} n={n} send={send} cw={cw.hole} swap={swap} opened={opened} />
+                : <MyCards key={s.handNo} s={s} me={me} n={n} picked={picked} onTap={onTapCard} cw={cw.hole} opened={opened} />
               : <div className="pk-hand-empty px-label">{s.phase === 'choosing' ? 'Next hand coming up' : 'Sitting out this hand'}</div>}
-            {me && me.cards.length > 0 && (
+            {me && n > 0 && (
               <div className="pk-hand-name">
-                {me.folded ? 'Folded' : (s.myHandName ?? '').split(' · ').filter(Boolean).map(line => <div key={line}>{line}</div>)}
+                {me.folded ? 'Folded' : !opened.all ? <span className="pk-hand-hint">Peel a corner to look</span> : (s.myHandName ?? '').split(' · ').filter(Boolean).map(line => <div key={line}>{line}</div>)}
               </div>
             )}
           </div>
 
           {choosing && me
-            ? <PendingControls s={s} me={me} picked={picked} setPicked={setPicked} send={send} />
+            ? <PendingControls s={s} me={me} picked={picked} setPicked={setPicked} send={send} extra={opened.all ? null : swapBtn} />
             : <PokerActions s={s} me={me} send={send} raising={raising} setRaising={setRaising} extra={swapBtn} />}
         </main>
       </div>
@@ -236,20 +244,41 @@ function PokerBanner({ s, me, send, nameOf }: {
 function PokerBoards({ s, cw, talk }: { s: TableView; cw: number; talk: Talk }) {
   const two = s.split === 'double' || s.split === 'highlow';
   const labels = s.split === 'highlow' ? ['High', 'Low'] : ['Board 1', 'Board 2'];
-  const boards = two ? [s.board, s.board2] : [s.board];
+  const boards = two ? [0, 1] : [0];
   return (
     <Inset className="pk-board-wrap">
-      {boards.map((cards, bi) => (
+      {boards.map(bi => (
         <div key={bi} className="pk-board">
           {two && <div className={`px-label pk-board-label ${s.split === 'highlow' && bi === 1 ? 'pk-low' : ''}`}>{labels[bi]}</div>}
           <div className="pk-board-row">
-            {[0, 1, 2, 3, 4].map(i => cards[i]
-              ? <CardView key={`${s.handNo}-${bi}-${i}`} card={cards[i]} width={cw} wild={isWild(s, cards[i])} seed={`${s.handNo}${bi}${i}`} />
-              : <div key={i} className="pk-slot" style={{ width: cw, height: Math.round(cw * 1.4) }} aria-hidden="true" />)}
+            {[0, 1, 2, 3, 4].map(i => <BoardSlot key={i} s={s} board={bi as 0 | 1} i={i} width={cw} wild={c => isWild(s, c)} emptyClass="pk-slot" />)}
           </div>
         </div>
       ))}
       <div className="pk-react-zone"><ReactionLayer talk={talk} /></div>
+    </Inset>
+  );
+}
+
+/* ---------------------------------------- Hands turning over ---------------------------------------- */
+
+/** Hands are being tabled (runout, showdown) or someone showed theirs after the round. */
+const handsUp = (s: TableView) => s.phase !== 'choosing' && (s.street === 'showdown' && s.phase === 'playing' || s.seats.some(x => x.shown) || s.dealing?.kind === 'show');
+
+/** Takes the feed's place while hands turn over: everyone else still in (or showing), one line each, and you once you win. */
+function HandsUp({ s, seatOf }: { s: TableView; seatOf: (id: string) => number }) {
+  const rows = s.seats.filter(x => x.inHand && (x.id === s.you ? !!x.won : !x.folded || x.shown));
+  return (
+    <Inset className="pk-feed pk-feed--hands">
+      <ul className="pk-feed-list" aria-label="Hands">
+        {rows.map(x => (
+          <li key={x.id} className="pk-feed-line pk-hands-line">
+            <AvatarTile name={x.name} seat={seatOf(x.id)} size={24} />
+            <span className="pk-feed-text"><b>{x.id === s.you ? 'You' : x.name}</b>{x.won ? <span className="px-gain"> +{fmt(x.won)}</span> : null}{x.handName ? <span className="pk-hands-name"> {x.handName}</span> : null}</span>
+            <span className="pk-hands-cards">{x.cards.map((c, i) => <TurnCard key={`${s.handNo}-${i}`} card={c} width={22} wild={isWild(s, c)} />)}</span>
+          </li>
+        ))}
+      </ul>
     </Inset>
   );
 }
@@ -318,63 +347,52 @@ function LastHandStrip({ r, nameOf }: { r: LastResult | null; nameOf: (id: strin
 
 /* ---------------------------------------- Your cards ---------------------------------------- */
 
-export function MyCards({ s, me, picked, onTap, cw }: {
-  s: TableView; me: SeatView; picked: number[]; onTap: (i: number) => void; cw: number;
+export function MyCards({ s, me, n, picked, onTap, cw, opened }: {
+  s: TableView; me: SeatView; n: number; picked: number[]; onTap: (i: number) => void; cw: number; opened: Opened;
 }) {
-  const [peek, setPeek] = useState(false);
-  const p = s.pending;
   const choosing = isChoosing(s, me);
-  const up = peek || choosing || !!me.handName;
-  const n = me.cards.length;
-  const arranging = choosing && p!.kind === 'arrange';
+  const arranging = choosing && s.pending!.kind === 'arrange';
   const grouped = s.pairs && !arranging && n > 2; // locked pairs, with a gap between them
-  const toggle = () => { if (!choosing) setPeek(v => !v); };
   return (
     <div className={`pk-cards ${me.folded ? 'pk-cards--folded' : ''}`} onContextMenu={e => e.preventDefault()}>
-      {me.cards.map((c, i) => {
+      {Array.from({ length: n }, (_, i) => {
+        const c = me.cards[i];
         const pair = pairIndex(s, picked, arranging, i, n);
         const isPicked = picked.includes(i) && !arranging;
-        const label = !up ? 'Show your cards' : choosing ? `Card ${i + 1}${isPicked ? ', picked' : ''}` : 'Hide your cards';
         return (
-          <button key={i} type="button" aria-label={label} aria-pressed={choosing ? isPicked || pair != null : undefined}
+          <OwnCard key={c ?? i} card={c} i={i} opened={opened} width={cw} wild={isWild(s, c)}
             className={`pk-card ${grouped && i % 2 === 1 && i < n - 1 ? 'pk-card--pair-end' : ''} ${isPicked ? 'pk-card--picked' : ''}`}
-            onClick={() => (choosing ? onTap(i) : toggle())}>
-            <FlipCard card={c} up={up} width={cw} wild={isWild(s, c)} ring />
-            {pair != null && up && <span className={`pk-ctag ${PAIR_TONES[pair]}`}>{pair + 1}</span>}
+            onPick={choosing ? () => onTap(i) : undefined} pressed={isPicked || pair != null} label={`Card ${i + 1}${isPicked ? ', picked' : ''}`}>
+            {pair != null && <span className={`pk-ctag ${PAIR_TONES[pair]}`}>{pair + 1}</span>}
             {isPicked && <span className="pk-ctag pk-ctag--drop">DROP</span>}
-          </button>
+          </OwnCard>
         );
       })}
-      {!up && !me.folded && <div className="pk-peek px-label">Tap to look</div>}
     </div>
   );
 }
 
-interface Swap { on: boolean; sel: number | null; peek: boolean; setPeek: (f: (v: boolean) => boolean) => void; setSel: (v: number | null) => void; toggle: () => void }
+interface Swap { on: boolean; sel: number | null; setSel: (v: number | null) => void; toggle: () => void }
 
 /** Swap mode for split games (the button sits with the actions, the cards in SplitCards). Resets each hand. */
 function useSwap(canSwap: boolean, handNo: number): Swap {
   const [on, setOn] = useState(false);
   const [sel, setSel] = useState<number | null>(null);
-  const [peek, setPeek] = useState(false);
   useEffect(() => { if (!canSwap) { setOn(false); setSel(null); } }, [canSwap]);
-  useEffect(() => { setOn(false); setSel(null); setPeek(false); }, [handNo]);
-  return { on, sel, peek, setPeek, setSel, toggle: () => { setOn(!on); setSel(null); setPeek(true); } };
+  useEffect(() => { setOn(false); setSel(null); }, [handNo]);
+  return { on, sel, setSel, toggle: () => { setOn(!on); setSel(null); } };
 }
 
 /**
  * Split games: your cards in two labelled hands. Tap "Swap cards", then a card in each hand
  * to trade them. You can keep changing until showdown.
  */
-export function SplitCards({ s, me, send, cw, swap }: { s: TableView; me: SeatView; send: (m: ClientMsg) => void; cw: number; swap: Swap }) {
+export function SplitCards({ s, me, n, send, cw, swap, opened }: { s: TableView; me: SeatView; n: number; opened: Opened; send: (m: ClientMsg) => void; cw: number; swap: Swap }) {
   const split = SPLITS[s.split!];
   const cards = me.cards as Card[];
-  const n = cards.length;
   const { on: swapping, sel, setSel } = swap;
-  const up = swap.peek || swapping || !!me.handName;
   const groupOf = (i: number) => (i < split.sizes[0] ? 0 : 1);
   const tap = (i: number) => {
-    if (!swapping) { swap.setPeek(v => !v); return; }
     if (sel == null || groupOf(sel) === groupOf(i)) { setSel(sel === i ? null : i); return; }
     const next = [...cards];
     [next[sel], next[i]] = [next[i], next[sel]];
@@ -389,31 +407,30 @@ export function SplitCards({ s, me, send, cw, swap }: { s: TableView; me: SeatVi
           <div key={g} className="pk-split-group">
             <div className="pk-cards pk-cards--group">
               {idxs.map(i => (
-                <button key={i} type="button" className={`pk-card ${sel === i ? 'pk-card--picked' : ''}`}
-                  aria-label={!up ? 'Show your cards' : swapping ? `${split.labels[g]} card${sel === i ? ', picked' : ''}` : 'Hide your cards'}
-                  onClick={() => tap(i)}>
-                  <FlipCard card={cards[i]} up={up} width={cw} ring />
-                </button>
+                <OwnCard key={cards[i] ?? i} card={cards[i]} i={i} opened={opened} width={cw} className={`pk-card ${sel === i ? 'pk-card--picked' : ''}`}
+                  onPick={swapping ? () => tap(i) : undefined} pressed={sel === i} label={`${split.labels[g]} card${sel === i ? ', picked' : ''}`} />
               ))}
             </div>
             <div className={`px-label pk-split-label ${s.split === 'highlow' && g === 1 ? 'pk-low' : ''}`}>{split.labels[g]}</div>
           </div>
         ))}
       </div>
-      {!up && !me.folded && <div className="pk-peek px-label">Tap to look</div>}
     </div>
   );
 }
 
 /* ---------------------------------------- Actions ---------------------------------------- */
 
-export function PendingControls({ s, me, picked, setPicked, send }: {
+export function PendingControls({ s, me, picked, setPicked, send, extra }: {
+  /** Turn cards over, while any is still face down. */
+  extra?: ReactNode;
   s: TableView; me: SeatView; picked: number[]; setPicked: (p: number[]) => void; send: (m: ClientMsg) => void;
 }) {
   const { ready, label, msg } = pendingSubmit(s, me, picked);
   return (
     <div className="pk-actions">
       <div className="pk-row">
+        {extra}
         {s.pending!.kind === 'arrange' && <Button color="panel" onClick={() => setPicked([])}>Reset</Button>}
         <Button color="blue" className="pk-grow" disabled={!ready} onClick={() => send(msg)}>{label}</Button>
       </div>
@@ -426,6 +443,8 @@ export function PokerActions({ s, me, send, raising, setRaising, extra }: {
   /** Split games: the Swap cards button, shown in the last row. */
   extra?: ReactNode;
 }) {
+  const showBtn = s.canShow && <Button size="sm" color="blue" className="pk-swap pk-grow" onClick={() => send({ t: 'show_cards' })}>Show cards</Button>;
+  if (showBtn) extra = showBtn;
   const myTurn = isMyTurn(s, me);
   const [amount, setAmount] = useState(s.minRaiseTo);
   useEffect(() => { setRaising(false); setAmount(s.minRaiseTo); }, [s.toAct, s.street, s.handNo, s.currentBet]);
@@ -434,6 +453,7 @@ export function PokerActions({ s, me, send, raising, setRaising, extra }: {
     return (
       <div className="pk-actions">
         <Button color="blue" block onClick={() => send({ t: 'rebuy' })}>Rebuy {fmt(s.startingChips)}</Button>
+        {showBtn}
       </div>
     );
   }
