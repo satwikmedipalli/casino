@@ -13,6 +13,8 @@ import { Button, IconButton } from '../../ui/Button';
 import { CardView } from '../../ui/Card';
 import { fmtNet } from '../../ui/format';
 import { Panel } from '../../ui/Panel';
+import { BottomSheet } from '../../ui/Sheet';
+import { useCompact } from '../../common/formFactor';
 import { Swirl } from '../../ui/Swirl';
 import { Segmented, Switch } from '../../ui/Switch';
 import { useReducedMotion } from '../../ui/motion';
@@ -363,9 +365,25 @@ export function WebSettings({ s, send, open, onClose }: { s: TableView; send: (m
 
 /** Host menu for web headers (agreed interface, W6): Settings and End night. Nothing for guests. */
 export function WebHostMenu({ s, send, onSettings }: { s: TableView; send: (m: ClientMsg) => void; onSettings?: () => void }) {
+  const compact = useCompact();
+  const [open, setOpen] = useState(false);
   if (s.hostId !== s.you) return null;
   const end = canEndNight(s);
   if (!end && !onSettings) return null;
+  // App on a phone: both behind one Host button, so the header keeps room for the game's name.
+  if (compact && end && onSettings) {
+    return (
+      <>
+        <Button size="sm" color="panel" className="w-host-btn" aria-haspopup="dialog" onClick={() => setOpen(true)}>Host</Button>
+        <BottomSheet open={open} onClose={() => setOpen(false)} title="Host">
+          <div className="w-host-sheet">
+            <Button block color="panel" onClick={() => { setOpen(false); onSettings(); }}>Settings</Button>
+            <Button block color="red" onClick={() => { setOpen(false); endNight(send); }}>End night</Button>
+          </div>
+        </BottomSheet>
+      </>
+    );
+  }
   return (
     <>
       {onSettings && <Button size="sm" color="panel" onClick={onSettings}>Settings</Button>}

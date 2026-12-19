@@ -7,6 +7,7 @@ import { CardBack } from '../../ui/Card';
 import { CountdownBar, Timer } from '../../ui/Countdown';
 import { Icon, iconScaleFor } from '../../ui/Icon';
 import { Segmented } from '../../ui/Switch';
+import { CLICK } from '../../common/formFactor';
 import { WebPage } from '../WebPage';
 import type { WebScreenProps } from '../types';
 import { WebHostMenu } from './Overlays';
@@ -64,7 +65,7 @@ export function WebPicker({ core, poker, overlay, extras }: WebScreenProps) {
       {mine && !s.confirm && pk.again && <Button color="purple" onClick={pk.doAgain}>Same again: {pk.againLabel}</Button>}
       <span className="wk-foot-note">
         {pk.oneNote && <>{pk.oneNote} · </>}
-        {pk.auto ? <>{pk.autoName} starts by itself in <Timer deadline={pk.deadline} /></> : mine ? 'Click a game to deal it' : 'The game starts as soon as it is picked'}
+        {pk.auto ? <>{pk.autoName} starts by itself in <Timer deadline={pk.deadline} /></> : mine ? `${CLICK} a game to deal it` : 'The game starts as soon as it is picked'}
       </span>
     </>
   );

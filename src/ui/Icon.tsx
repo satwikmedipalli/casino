@@ -200,6 +200,16 @@ const ART = {
     '..xx......',
     '...x......',
   ],
+  list: [
+    'yy.xxxxxxx',
+    'yy.xxxxxxx',
+    '..........',
+    'yy.xxxxxxx',
+    'yy.xxxxxxx',
+    '..........',
+    'yy.xxxxxxx',
+    'yy.xxxxxxx',
+  ],
   close: [
     'xx......xx',
     'xxx....xxx',

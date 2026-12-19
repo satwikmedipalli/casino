@@ -10,6 +10,7 @@ import { Button } from '../../ui/Button';
 import { CardView } from '../../ui/Card';
 import { Chip } from '../../ui/Chip';
 import { Icon, iconScaleFor } from '../../ui/Icon';
+import { IN_APP } from '../../common/formFactor';
 import { WebPage } from '../WebPage';
 import { useViewport } from './lobbyKit';
 
@@ -25,7 +26,7 @@ function Hero() {
       <div className="wh-hero-text">
         <h1 className="wh-logo">CASINO</h1>
         <p className="wh-tagline">Cards and dice with your crew</p>
-        <p className="wh-lede">Start a party, send the code, and play Poker, Blackjack, Baccarat and Craps together in the browser. No sign-up.</p>
+        <p className="wh-lede">Start a party, send the code, and play Poker, Blackjack, Baccarat and Craps together{IN_APP ? '' : ' in the browser'}. No sign-up.</p>
       </div>
       <div className="wh-hero-art" aria-hidden="true" style={{ '--hc': `${card}px` } as CSSProperties}>
         <CardView card="As" width={card} className="h1" tilt={false} />
@@ -98,7 +99,7 @@ export function WebHome({ poker }: { poker: Poker }) {
               <div className="wh-split">
                 <Button color="blue" block disabled={!nameOk} onClick={() => go()}>Start a party</Button>
                 <div className="wh-join">
-                  <input className="px-inset m2-code-input wh-code" aria-label="Party code" value={code} maxLength={4} placeholder="CODE"
+                  <input className="px-inset wh-code" aria-label="Party code" value={code} maxLength={4} placeholder="CODE"
                     autoCapitalize="characters" autoComplete="off"
                     onChange={e => setCode(cleanCode(e.target.value))} onKeyDown={e => { if (e.key === 'Enter') join(); }} />
                   <Button color="orange" disabled={!nameOk || code.length !== 4} onClick={join}>Join</Button>
