@@ -456,3 +456,30 @@ test('reveal: leaving while your card is face down turns it for everyone right a
   assert.equal(chipTotal(room), start);
   room.dispose();
 });
+
+test('reveal: settling shows nothing early, a bank that runs dry included', () => {
+  // The bank covers one win of 100 and no more. B 18, C 19, bank T 6 draws K and busts.
+  const { room, bank, b, c, bj, start } = table(['Ts', 'Tc', 'Td', '8s', '9c', '6d', 'Kh']);
+  bank.chips = 100;
+  room.bjBet(b.id, 100);
+  room.bjBet(c.id, 100);
+  until(room, ready(room));
+  room.bjAct(b.id, 'stand');
+  room.bjAct(c.id, 'stand');
+  // Everything anyone is sent, apart from the name of the step.
+  const all = () => JSON.stringify([...room.players.map(p => p.id), 'watcher'].map(id => { const v = room.view(id); return { ...v, bj: { ...v.bj, step: '', busy: false } }; }));
+  let last = all();
+  for (let i = 0; i < 50 && bj.step !== 'settle'; i++) { last = all(); tick(room); }
+  assert.equal(all(), last, 'the start of settling changes nothing in any view');
+  assert.equal(b.chips + c.chips + bank.chips, start - 900, 'though the chips have moved');
+  const dry = () => room.log.filter(l => l.startsWith('The bank ran dry'));
+  tick(room); // B lands, paid in full
+  assert.equal(room.view(c.id).bj!.players[0].net, 100);
+  assert.deepEqual(dry(), []);
+  tick(room); // C lands
+  assert.deepEqual(dry(), ['The bank ran dry: C gets 0.00 of 1.00']);
+  until(room, () => bj.step === 'done');
+  assert.equal(dry().length, 1);
+  assert.deepEqual([bank.chips, b.chips, c.chips], [0, 1100, 1000]);
+  room.dispose();
+});

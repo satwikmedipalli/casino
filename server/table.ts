@@ -162,6 +162,7 @@ interface BJPlayer {
   sideResults: BJSideResult[];
   staked: number; // everything this player has put in this round
   net?: number;
+  short?: string; // the bank couldn't pay in full: said when this result lands
 }
 /**
  * One card lying face down on its way over. It is kept off the hand until it has turned, so no total,
@@ -1732,7 +1733,7 @@ export class Room {
       this.player(y.id)!.chips += pay;
       y.net! += pay;
       bankNet -= pay;
-      if (pay < profit) this.say(`The bank ran dry: ${this.player(y.id)!.name} gets ${fmt(pay)} of ${fmt(profit)}`);
+      if (pay < profit) y.short = `The bank ran dry: ${this.player(y.id)!.name} gets ${fmt(pay)} of ${fmt(profit)}`;
     }
     bj.bankNet = bankNet;
     this.schedule(BJ_LAND_MS, () => this.bjLand());
@@ -1745,6 +1746,7 @@ export class Room {
     const left = bj.players.filter(y => y.bet && !bj.landed.has(y.id));
     if (!left.length) return this.bjFinish();
     bj.landed.add(left[0].id);
+    if (left[0].short) this.say(left[0].short);
     this.schedule(left.length > 1 ? BJ_LAND_MS : BJ_BEAT_MS, () => this.bjLand());
   }
 
