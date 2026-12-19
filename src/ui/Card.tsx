@@ -29,7 +29,7 @@ export interface CardProps {
   style?: Style;
   /** Wild card (AK47 etc.): yellow star badge. */
   wild?: boolean;
-  /** Your own hole cards: yellow ring. */
+  /** Your own cards: a small lift off the felt. */
   ring?: boolean;
   /** Seeded ±6° tilt (default true). */
   tilt?: boolean;

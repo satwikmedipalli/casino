@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import type { CrapsKey, CrapsRoll, CrapsView, CrapsWin, RoundEvent } from '../shared/types';
-import { CRAPS_POINTS, crapsName, fmt } from '../shared/types';
+import { CRAPS_POINTS, HOUSE_ID, crapsName, fmt } from '../shared/types';
 import type { Host } from './baccarat';
 import type { RoundFacts } from './session';
 import { shooterStreak } from './session';
@@ -126,7 +126,11 @@ const RATE_MS = 2_000;
 
 interface Seat { id: string; bets: Record<CrapsKey, number>; net: number }
 
-const ROLL_MS = 1_300;
+/** The dice land one at a time, so each screen sees the first before the second. */
+const FIRST_DIE_MS = 1_800;
+const SECOND_DIE_MS = 1_300;
+/** With a point on, the whole round can hang on the second die: the longest wait. */
+const SECOND_DIE_POINT_MS = 2_400;
 const DONE_MS = 7_000;
 const MAX_ROLLS = 60;
 
@@ -136,6 +140,8 @@ export class CrapsRound {
   seats: Seat[];
   point: number | null = null;
   dice: [number, number] | null = null;
+  /** Mid-roll: the first die is down, the second is still tumbling. */
+  firstLanded = false;
   rollNo = 0;
   history: CrapsRoll[] = [];
   lastWins: CrapsWin[] = [];
@@ -160,10 +166,12 @@ export class CrapsRound {
     readonly min: number,
     readonly max: number,
     order: string[],
+    /** No dealer: whoever picked the game may stop it, like the house would. */
+    private pickerId: string | null = null,
   ) {
     this.seats = order.map(id => ({ id, bets: {}, net: 0 }));
     this.shooterId = order[0];
-    host.say(`Craps: ${host.player(bankerId)!.name} is the house (bets ${fmt(min)} to ${fmt(max)}), ${host.player(this.shooterId)!.name} shoots`);
+    host.say(`Craps: ${bankerId === HOUSE_ID ? 'no dealer' : `${host.player(bankerId)!.name} is the house`} (bets ${fmt(min)} to ${fmt(max)}), ${host.player(this.shooterId)!.name} shoots`);
     this.openBetting();
   }
 
@@ -266,14 +274,20 @@ export class CrapsRound {
     this.dice = d;
     this.rollNo++;
     this.step = 'rolling';
-    this.host.schedule(ROLL_MS, () => this.land(d));
+    this.firstLanded = false;
+    this.host.schedule(FIRST_DIE_MS, () => {
+      this.firstLanded = true;
+      this.host.schedule(this.point === null ? SECOND_DIE_MS : SECOND_DIE_POINT_MS, () => this.land(d));
+    });
   }
 
-  /** The house or the shooter calls it a night for craps: between rolls only. Bets come back
+  private stopIds() { return [...new Set([this.bankerId === HOUSE_ID ? this.pickerId : this.bankerId, this.shooterId])].filter((x): x is string => !!x); }
+
+  /** The house (no dealer: whoever picked the game) or the shooter calls it a night for craps: between rolls only. Bets come back
    *  and the deal moves on to the next dealer, who picks the next game. */
   stop(id: string) {
     if (this.step !== 'bet') throw new GameError('Wait for the dice to land');
-    if (id !== this.bankerId && id !== this.shooterId) throw new GameError('Only the house or the shooter can stop craps');
+    if (!this.stopIds().includes(id)) throw new GameError(`Only ${this.bankerId === HOUSE_ID ? 'whoever picked the game' : 'the house'} or the shooter can stop craps`);
     this.end(`${this.name(id)} stopped craps`);
   }
 
@@ -406,12 +420,14 @@ export class CrapsRound {
       point: this.point,
       step: this.step,
       dice: this.step === 'rolling' ? null : this.dice,
+      firstDie: this.step === 'rolling' && this.firstLanded ? this.dice![0] : null,
       rollNo: this.rollNo,
       history: this.history,
       seats: this.seats.map(y => ({ id: y.id, bets: y.bets, net: y.net })),
       lastWins: this.step === 'rolling' ? [] : this.lastWins,
       bankNet: this.bankNet,
       ended: this.ended,
+      stopIds: this.stopIds(),
     };
   }
 }

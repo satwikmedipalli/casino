@@ -6,7 +6,7 @@
   font-family: var(--font-pixel); font-weight: 700; font-size: 18px; line-height: 1.2; color: var(--text); overflow-wrap: anywhere;
   display: flex; align-items: center;
 }
-.pr-name button.pr-rename:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.pr-name button.pr-rename:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .pr-who { font-family: var(--font-num); font-size: 20px; color: var(--muted); }
 .pr-codes { display: flex; gap: 8px; justify-content: center; }
 .pr-tile {
@@ -21,7 +21,7 @@
   font-family: var(--font-pixel); font-size: var(--fs-min); text-transform: uppercase; padding: 3px 5px; border-radius: 3px;
   background: var(--inset); color: var(--muted); box-shadow: 0 0 0 2px var(--ink); white-space: nowrap;
 }
-.pr-tag.host { background: var(--yellow); color: var(--ink); }
+.pr-tag.host { color: var(--text); }
 .pr-waiting { color: var(--muted); font-family: var(--font-num); font-size: 20px; }
 .pr-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .pr-strip {
@@ -30,7 +30,7 @@
   font-family: var(--font-num); font-size: 22px;
 }
 button.pr-strip { cursor: pointer; }
-button.pr-strip:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+button.pr-strip:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .pr-strip .pr-edit { font-family: var(--font-pixel); font-size: var(--fs-min); color: var(--yellow); }
 .pr-confirm-row { display: flex; gap: 10px; margin-top: 8px; }
 .pr-confirm-row > * { flex: 1; }

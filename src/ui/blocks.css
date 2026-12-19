@@ -50,7 +50,7 @@ input.px-inset {
   font-size: 22px;
 }
 input.px-inset::placeholder { color: var(--muted); }
-input.px-inset:focus-visible { box-shadow: var(--ring), 0 0 0 6px var(--yellow); }
+input.px-inset:focus-visible { box-shadow: var(--ring), 0 0 0 6px var(--focus); }
 
 /* ---------- Button ---------- */
 .px-btn {
@@ -91,7 +91,9 @@ input.px-inset:focus-visible { box-shadow: var(--ring), 0 0 0 6px var(--yellow);
   transform: translateY(2px);
   box-shadow: var(--ring), var(--bevel-btn-pressed);
 }
-.px-btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 4px; }
+/* A chosen quick amount. */
+.px-btn[aria-pressed='true'] { --btn-bg: var(--pick); --btn-fg: var(--ink); }
+.px-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
 .px-btn:disabled {
   --btn-bg: var(--inset);
   --btn-fg: var(--muted);
@@ -147,7 +149,7 @@ input.px-inset:focus-visible { box-shadow: var(--ring), 0 0 0 6px var(--yellow);
   font-weight: 700;
   line-height: 1;
 }
-.px-avatar--house { outline: 2px dashed var(--yellow); outline-offset: 3px; }
+.px-avatar--house { outline: 2px dashed var(--muted); outline-offset: 3px; }
 
 /* ---------- Chips ---------- */
 .px-chip {
@@ -217,7 +219,7 @@ input.px-inset:focus-visible { box-shadow: var(--ring), 0 0 0 6px var(--yellow);
 .px-card-suit { margin-top: calc(var(--w) * 0.04); }
 .px-card-suit .p-x { fill: currentColor; }
 .px-card-wild { position: absolute; right: 2px; bottom: calc(var(--bev) + 2px); }
-.px-card--ring { box-shadow: 0 0 0 var(--ol) var(--ink), 0 0 0 calc(var(--ol) + 3px) var(--yellow), 0 0 0 calc(var(--ol) + 5px) var(--ink), inset 0 calc(var(--bev) * -1) 0 var(--card-edge); }
+.px-card--ring { box-shadow: 0 0 0 var(--ol) var(--ink), 0 calc(var(--ol) + 5px) 0 var(--ol) rgba(0, 0, 0, 0.35), inset 0 calc(var(--bev) * -1) 0 var(--card-edge); }
 .px-card--back { background: var(--card); padding: 0; }
 .px-card--back::before {
   content: '';
@@ -301,7 +303,7 @@ input.px-inset:focus-visible { box-shadow: var(--ring), 0 0 0 6px var(--yellow);
   color: var(--text);
   cursor: pointer;
 }
-.px-switch:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.px-switch:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .px-switch:disabled { cursor: default; opacity: 0.6; }
 .px-switch-track {
   position: relative;
@@ -356,8 +358,8 @@ input.px-inset:focus-visible { box-shadow: var(--ring), 0 0 0 6px var(--yellow);
   cursor: pointer;
 }
 .px-seg button:last-child { border-right: 0; }
-.px-seg button.on { background: var(--yellow); color: var(--ink); }
-.px-seg button:focus-visible { outline: 3px solid var(--yellow); outline-offset: -6px; }
+.px-seg button.on { background: var(--pick); color: var(--ink); }
+.px-seg button:focus-visible { outline: 3px solid var(--focus); outline-offset: -6px; }
 .px-seg button.on:focus-visible { outline-color: var(--ink); }
 
 /* ---------- Countdown ---------- */
@@ -422,7 +424,7 @@ input.px-inset:focus-visible { box-shadow: var(--ring), 0 0 0 6px var(--yellow);
 .px-extend:active:not(:disabled) .px-extend-chip { transform: translateY(2px); }
 .px-extend:disabled { cursor: default; opacity: 1; filter: none; }
 .px-extend:disabled .px-extend-chip { background: var(--inset); color: var(--muted); }
-.px-extend:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.px-extend:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* ---------- Game header ---------- */
 .px-header {
@@ -456,7 +458,7 @@ input.px-inset:focus-visible { box-shadow: var(--ring), 0 0 0 6px var(--yellow);
 }
 .px-result-tag {
   font-family: var(--font-pixel); font-size: var(--fs-min); line-height: 1; padding: 2px 4px;
-  border-radius: 3px; background: var(--yellow); color: var(--ink);
+  border-radius: 3px; background: var(--inset); color: var(--muted);
 }
 .px-result-net { font-size: 22px; line-height: 1; }
 
@@ -489,7 +491,7 @@ span.px-react { cursor: default; }
 .px-react--shipit { background: var(--panel); }
 .px-react--ggez { background: var(--purple); }
 button.px-react:active { transform: translateY(2px); box-shadow: var(--ring), inset 0 -2px 0 rgba(0, 0, 0, 0.25); }
-button.px-react:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+button.px-react:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 
 /* ---------- Motion that answers a player ---------- */
 .px-pop { animation: px-pop 0.42s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
@@ -498,12 +500,14 @@ button.px-react:focus-visible { outline: 3px solid var(--yellow); outline-offset
   60% { transform: scale(1.18); opacity: 1; }
   100% { transform: scale(1); }
 }
-.px-tumble { animation: px-tumble 1.3s steps(13) both; }
+/* A die in the air: loops until the server says it has landed. */
+.px-tumble { animation: px-tumble 0.9s steps(12) infinite; }
 @keyframes px-tumble {
-  0% { transform: translate(-24px, -16px) rotate(0deg); }
-  40% { transform: translate(8px, 6px) rotate(360deg); }
-  70% { transform: translate(-4px, -2px) rotate(540deg); }
-  100% { transform: translate(0, 0) rotate(720deg); }
+  0% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(-5px, -9px) rotate(90deg); }
+  50% { transform: translate(3px, 2px) rotate(180deg); }
+  75% { transform: translate(5px, -6px) rotate(270deg); }
+  100% { transform: translate(0, 0) rotate(360deg); }
 }
 
 /* ---------- Swirl backdrop + CRT overlay ---------- */

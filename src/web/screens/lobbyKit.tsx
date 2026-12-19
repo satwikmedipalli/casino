@@ -72,7 +72,7 @@ export function WebMoneyField({ label, value, onChange, hint }: { label: string;
   );
 }
 
-/** Vertical radio list (variations): one big row per option, the chosen one in yellow. */
+/** Vertical radio list (variations): one big row per option, the chosen one in cream. */
 export function OptionList<T extends string | number>({ label, value, options, onChange }: {
   label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void;
 }) {

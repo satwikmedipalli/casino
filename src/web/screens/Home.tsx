@@ -9,12 +9,11 @@ import {
 import { Button } from '../../ui/Button';
 import { CardView } from '../../ui/Card';
 import { Chip } from '../../ui/Chip';
-import { Icon } from '../../ui/Icon';
+import { Icon, iconScaleFor } from '../../ui/Icon';
 import { WebPage } from '../WebPage';
 import { useViewport } from './lobbyKit';
 
 const STEPS = ['Start a party', 'Send friends the code', 'The dealer picks the game each round'];
-const GAME_TAG: Record<string, string> = { poker: '10 ways to play', blackjack: 'One of you is the bank', baccarat: 'One of you is the house', craps: 'One of you is the house' };
 
 function Hero() {
   const { w, h } = useViewport();
@@ -45,16 +44,15 @@ function Hero() {
 function GameCards() {
   const { w, h } = useViewport();
   // Narrow windows (900-1199) have a slim art column: the width caps the icon so it never spills.
-  const scale = Math.max(3, Math.min(9, Math.round(h / 150), Math.floor(w / 250)));
+  const artPx = Math.max(40, Math.min(h * 0.095, w * 0.055));
   return (
     <section className="wh-games" aria-label="The games">
       {CATEGORIES.map(c => (
         <article key={c.id} className={`wh-game wh-game--${c.id} px-panel`}>
-          <div className="wh-game-art"><Icon name={CATEGORY_ICON[c.id]} scale={scale} /></div>
+          <div className="wh-game-art"><Icon name={CATEGORY_ICON[c.id]} scale={iconScaleFor(CATEGORY_ICON[c.id], artPx)} /></div>
           <div className="wh-game-text">
             <h2 className="wh-game-name">{c.name}</h2>
             <p className="wh-game-blurb">{c.blurb}</p>
-            <span className="wh-game-tag">{GAME_TAG[c.id]}</span>
           </div>
         </article>
       ))}

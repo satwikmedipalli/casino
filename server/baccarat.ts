@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import type { BacRoadCell, BacRules, BacSeatView, BacSideGroup, BacSpot, BacStep, BacView, Card, RoundEvent } from '../shared/types';
 import type { RoundFacts, RoundResultInput } from './session';
-import { BAC_SPOTS, fmt } from '../shared/types';
+import { BAC_SPOTS, HOUSE_ID, fmt } from '../shared/types';
 import { RANKS, SUITS } from './cards';
 import { GameError } from './errors';
 
@@ -122,6 +122,7 @@ export interface HousePlayer { id: string; name: string; chips: number; bot: boo
 
 /** What a house game needs from the table it runs on. */
 export interface Host {
+  /** A seated player, or the table's own bottomless bank for HOUSE_ID. */
   player(id: string): HousePlayer | undefined;
   say(msg: string): void;
   /** A deadline everyone sees as a countdown (replaces any other table timer). */
@@ -181,7 +182,7 @@ export class BaccaratRound {
     this.seats = order.map(id => ({ id, bets: {}, placed: false, staked: 0 }));
     this.coupNo = (coupsDealt.get(road) ?? 0) + 1;
     const kind = { classic: 'Baccarat', ez: 'EZ Baccarat', super6: 'Super 6', chemmy: 'Chemin de Fer', squeeze: 'Squeeze Baccarat' }[rules.variant];
-    host.say(`${kind}: ${host.player(bankerId)!.name} is the house (bets ${fmt(min)} to ${fmt(max)})`);
+    host.say(`${kind}: ${bankerId === HOUSE_ID ? 'no dealer' : `${host.player(bankerId)!.name} is the house`} (bets ${fmt(min)} to ${fmt(max)})`);
     host.timed(host.turnMs, () => {
       if (this.step !== 'bet') return;
       for (const y of this.seats) if (!y.placed) y.placed = true;

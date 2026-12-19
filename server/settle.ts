@@ -2,6 +2,17 @@
 export interface Transfer { from: string; to: string; amount: number }
 
 /**
+ * The one place that decides how the house's own win or loss (no-dealer rounds) is shared.
+ * For now it isn't: each player's result against the house is taken out, which leaves exactly what
+ * they won or lost to each other, and that always sums to zero. The house line stays unsettled.
+ * @param nets each player's net for the night
+ * @param vsHouse how much of that net came from the house
+ */
+export function netsToSettle(nets: Record<string, number>, vsHouse: Record<string, number>): Record<string, number> {
+  return Object.fromEntries(Object.entries(nets).map(([id, n]) => [id, n - (vsHouse[id] ?? 0)]));
+}
+
+/**
  * Greedy settle-up: match the biggest loser with the biggest winner, move the smaller of the two
  * amounts, and repeat until everyone is even. Ties are broken by id so the output is stable.
  * Each step zeroes at least one person, so n people need at most n − 1 transfers.
