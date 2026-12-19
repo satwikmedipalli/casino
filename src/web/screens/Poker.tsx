@@ -261,7 +261,7 @@ function Opponents({ s, others, H }: { s: TableView; others: SeatView[]; H: numb
   const n = others.length;
   // App on a phone: too many plates for the felt's height go on one row that slides to whoever is acting.
   const compact = useCompact();
-  const strip = compact && H > 0 && H < (n > 6 ? 440 : n > 4 ? 380 : n > 2 ? 330 : 0);
+  const strip = compact && H > 0 && H < (n > 6 ? 440 : n > 4 ? 380 : n > 2 ? 330 : 250);
   const actingId = s.phase === 'playing' ? s.toAct : null;
   useEffect(() => {
     if (strip) list.current?.querySelector('.wpk-opp--acting')?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
