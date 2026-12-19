@@ -6,8 +6,7 @@ import { SPLITS, fmt } from '../../../shared/types';
 import type { Card, ClientMsg, LastResult, SeatView, TableView } from '../../../shared/types';
 import {
   HOUSE_GAMES, PAIR_TONES, STREET_NAME, bannerText, eventText, idleText, isChoosing, isMyTurn, isWild, needsRebuy,
-  pairIndex, pendingSubmit, pendingTitle, pokerGameName, potTotalOf, raiseInfo, raiseMsg,
-} from '../../common/poker';
+  pairIndex, pendingSubmit, pendingTitle, pokerGameName, potTotalOf, raiseInfo, raiseMsg, shortNames } from '../../common/poker';
 import type { TableCore } from '../../common/useTableCore';
 import { AvatarTile } from '../../ui/Avatar';
 import { Button, IconButton } from '../../ui/Button';
@@ -62,16 +61,18 @@ export function WebPoker({ core, overlay, extras }: WebScreenProps) {
 /* ---------------------------------------- Rail ---------------------------------------- */
 
 function PokerRail({ s, me, talk, nameOf }: { s: TableView; me?: SeatView; talk: Talk; nameOf: (id: string) => string }) {
+  const mine = me ? (me.allIn && s.phase === 'playing' ? 'ALL IN' : fmt(me.chips)) : '—';
+  const pot = fmt(potTotalOf(s));
   return (
     <>
-      <div className="wpk-stats">
+      <div className="wpk-stats" style={{ '--len': Math.max(mine.length, pot.length) } as React.CSSProperties}>
         <Inset className="wpk-stat wpk-stat--chips">
           <div className="px-label">Chips</div>
-          <div className="wpk-stat-num px-num">{me ? (me.allIn && s.phase === 'playing' ? 'ALL IN' : fmt(me.chips)) : '—'}</div>
+          <div className="wpk-stat-num px-num">{mine}</div>
         </Inset>
         <Inset className="wpk-stat wpk-stat--pot">
           <div className="px-label">Pot</div>
-          <div className="wpk-stat-num px-num">{fmt(potTotalOf(s))}</div>
+          <div className="wpk-stat-num px-num">{pot}</div>
         </Inset>
       </div>
       <RoundFeed s={s} talk={talk} nameOf={nameOf} />
@@ -198,7 +199,7 @@ function Felt({ core, swap, opened }: { core: TableCore; swap: Swap; opened: Ope
   return (
     <div className="wpk-felt" ref={boxRef} style={{ '--wpk-gap': `${gapPx}px` } as React.CSSProperties}>
       <div className="wpk-col" ref={colRef}>
-        {others.length > 0 && <Opponents s={s} others={others} W={W} H={H} />}
+        {others.length > 0 && <Opponents s={s} others={others} H={H} />}
         <div className="wpk-center">
           {s.target && <div className="wpk-target px-label">{s.target.farthest ? 'Farthest from' : 'Closest to'} <b className="px-num">{s.target.value}</b></div>}
           <div className="wpk-boards">
@@ -231,20 +232,43 @@ function Felt({ core, swap, opened }: { core: TableCore; swap: Swap; opened: Ope
   );
 }
 
-/** "Two Pair, Tens and Sixes" -> "Two Pair" on the narrow plates (the full name is in the tooltip). */
-const shortName = (n: string) => (n.includes(' · ') ? n : n.split(', ')[0]);
+const OPP_AVATAR = 32, OPP_GAP = 6, OPP_PAD = 6;
 
-function Opponents({ s, others, W, H }: { s: TableView; others: SeatView[]; W: number; H: number }) {
-  const plateW = Math.min(W * 0.6, Math.max(110, (W * 0.94 - (others.length - 1) * 8) / others.length));
+/**
+ * Opponents' plates. Names, chips and status always get the room they need (measured, with the font in use);
+ * cards take what is left beside them, or go on a line of their own, and big tables use two rows.
+ */
+function Opponents({ s, others, H }: { s: TableView; others: SeatView[]; H: number }) {
+  const list = useRef<HTMLUListElement>(null);
+  const probe = useRef<HTMLSpanElement>(null);
+  const [room] = useBox(list);
+  const [textW] = useBox(probe);
+  // Every chip at the table: no stack, bet or win is ever longer than this.
+  const most = fmt(s.seats.reduce((t, x) => t + x.chips, 0) + (s.phase === 'playing' ? potTotalOf(s) : 0));
+  const n = others.length;
+  const slotsMost = Math.max(0, ...others.map(x => holeSlots(s, x)));
+  const need = textW + 2 * OPP_PAD;
+  const sideNeed = need + OPP_AVATAR + 2 * OPP_GAP + Math.max(2, slotsMost) * 26;
+  const perRow = Math.max(1, Math.floor((room + OPP_GAP) / (need + OPP_GAP)));
+  const rows = n > perRow ? 2 : 1; // never more: the board needs the height, and a long status can wrap
+  const cols = Math.ceil(n / rows);
+  const plateW = Math.floor(Math.min(room * 0.6, (room - (cols - 1) * OPP_GAP) / cols));
+  const cardW = Math.max(22, Math.round(H * (rows > 1 ? 0.045 : 0.06)));
+  const side = plateW >= sideNeed;
+  const cardsRoom = plateW - 2 * OPP_PAD - OPP_AVATAR - OPP_GAP - (side ? textW + OPP_GAP : 0);
   return (
-    <ul className="wpk-opps" aria-label="Players">
+    <ul ref={list} className={`wpk-opps ${side ? '' : 'wpk-opps--stack'} ${s.split ? 'wpk-opps--split' : ''}`} aria-label="Players">
+      <li className="wpk-opp-probe" aria-hidden="true"><span ref={probe}>
+        {others.map(x => <span key={x.id} className="wpk-opp-name">{x.name}</span>)}
+        <span className="wpk-opp-sub"><b className="wpk-opp-chips px-num">{most}</b><span>Bet {most}</span></span>
+      </span></li>
       {others.map(x => {
         const seat = s.seats.indexOf(x);
         const acting = s.phase === 'playing' && s.toAct === x.id;
         const tag = x.sittingOut ? 'Next hand' : x.folded ? (x.shown ? 'Showed' : 'Folded') : x.allIn ? 'All in' : x.waiting ? 'Choosing' : x.bet > 0 ? `Bet ${fmt(x.bet)}` : '';
         const slots = holeSlots(s, x);
         const shown = slots > 0 && (!x.folded || x.shown);
-        const cw = Math.max(16, Math.min(Math.round(H * 0.06), (plateW * 0.4) / Math.max(1, slots) - 2));
+        const cw = Math.max(16, Math.min(cardW, Math.floor(cardsRoom / Math.max(1, slots)) - 2));
         return (
           <li key={x.id} className={`wpk-opp px-panel ${acting ? 'wpk-opp--acting' : ''} ${x.folded ? 'wpk-opp--folded' : ''}`} style={{ width: plateW }}>
             <AvatarTile name={x.name} seat={seat} size={32} />
@@ -252,7 +276,7 @@ function Opponents({ s, others, W, H }: { s: TableView; others: SeatView[]; W: n
               <span className="wpk-opp-name">{x.name}</span>
               <div className="wpk-opp-sub">
                 <b className="wpk-opp-chips px-num">{fmt(x.chips)}</b>
-                <span className={`wpk-opp-tag ${x.won ? 'wpk-opp-tag--won' : ''}`} title={x.handName}>{x.won ? `Won ${fmt(x.won)}` : x.handName && !x.folded ? shortName(x.handName) : tag}</span>
+                <span className={`wpk-opp-tag ${x.won ? 'wpk-opp-tag--won' : ''}`} title={x.handName}>{x.won ? `+${fmt(x.won)}` : x.handName && !x.folded ? shortNames(x.handName).join('\n') : tag}</span>
               </div>
             </div>
             {shown && (

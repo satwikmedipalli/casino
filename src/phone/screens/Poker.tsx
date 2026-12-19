@@ -4,8 +4,7 @@ import { SPLITS, fmt } from '../../../shared/types';
 import type { Card, ClientMsg, LastResult, SeatView, TableView } from '../../../shared/types';
 import {
   HOUSE_GAMES, PAIR_TONES, STREET_NAME, bannerText, eventText, idleText, isChoosing, isMyTurn, isWild, needsRebuy,
-  pairIndex, pendingSubmit, pokerGameName as gameName, potTotalOf, raiseInfo, raiseMsg,
-} from '../../common/poker';
+  pairIndex, pendingSubmit, pokerGameName as gameName, potTotalOf, raiseInfo, raiseMsg, shortNames } from '../../common/poker';
 import { AvatarTile } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { HostControls } from './HostControls';
@@ -274,7 +273,9 @@ function HandsUp({ s, seatOf }: { s: TableView; seatOf: (id: string) => number }
         {rows.map(x => (
           <li key={x.id} className="pk-feed-line pk-hands-line">
             <AvatarTile name={x.name} seat={seatOf(x.id)} size={24} />
-            <span className="pk-feed-text"><b>{x.id === s.you ? 'You' : x.name}</b>{x.won ? <span className="px-gain"> +{fmt(x.won)}</span> : null}{x.handName ? <span className="pk-hands-name"> {x.handName}</span> : null}</span>
+            <span className="pk-feed-text"><b>{x.id === s.you ? 'You' : x.name}</b>{x.won ? <span className="px-gain"> +{fmt(x.won)}</span> : null}{x.handName ? (s.split
+              ? <span className="pk-hands-name pk-hands-name--split">{shortNames(x.handName).join(' · ')}</span>
+              : <span className="pk-hands-name"> {x.handName}</span>) : null}</span>
             <span className="pk-hands-cards">{x.cards.map((c, i) => <TurnCard key={`${s.handNo}-${i}`} card={c} width={22} wild={isWild(s, c)} />)}</span>
           </li>
         ))}

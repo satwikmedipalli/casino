@@ -156,8 +156,9 @@
 /* Hands turning over take the feed's place, and never step aside. */
 .pk-main > .pk-feed--hands, .pk-main.pk-main--tight > .pk-feed--hands { display: flex; }
 .pk-hands-line { min-height: 34px; }
-.pk-hands-line .pk-feed-text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-hands-line .pk-feed-text { flex: 1; }
 .pk-hands-name { color: var(--muted); }
+.pk-hands-name--split { display: block; }
 .pk-hands-cards { flex: none; display: flex; gap: 3px; }
 
 /* Split games: two labelled hands side by side. */

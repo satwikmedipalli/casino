@@ -2,8 +2,9 @@
 
 /* ---------- Rail ---------- */
 .wpk-stats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); flex: none; }
-.wpk-stat { padding: calc(var(--gap) * 0.7) var(--gap); min-width: 0; }
-.wpk-stat-num { font-size: var(--fs-num); line-height: 1; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wpk-stat { padding: calc(var(--gap) * 0.7) var(--gap); min-width: 0; container-type: inline-size; }
+/* As big as the scale says, but never wider than the box: --len characters of VT323 at 0.4em each. */
+.wpk-stat-num { --big: var(--fs-num); font-size: min(var(--big), 100cqi / (var(--len) * 0.41)); line-height: 1; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wpk-stat--chips { background: color-mix(in srgb, var(--red) 34%, var(--inset)); }
 .wpk-stat--pot { background: color-mix(in srgb, var(--blue) 38%, var(--inset)); }
 .wpk-stat--chips .px-label, .wpk-stat--pot .px-label { color: var(--text); }
@@ -35,10 +36,15 @@
   gap: var(--wpk-gap); padding: calc(var(--gap) * 0.8) var(--gap);
 }
 
-.wpk-opps { list-style: none; margin: 0; padding: 0; display: flex; justify-content: center; gap: 8px; width: 100%; flex: none; }
+.wpk-opps { list-style: none; margin: 0; padding: 0; position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: 100%; flex: none; }
+/* Measures the widest name and chips + status line at the current font size. */
+.wpk-opp-probe { position: absolute; visibility: hidden; pointer-events: none; }
+.wpk-opp-probe > span { display: block; width: max-content; }
+.wpk-opp-probe .wpk-opp-name { display: block; }
+.wpk-opp-probe .wpk-opp-sub { white-space: nowrap; font-size: var(--fs-body); }
 .wpk-opp {
-  min-width: 0; display: flex; align-items: center; gap: calc(var(--gap) * 0.8);
-  padding: calc(var(--gap) * 0.5) calc(var(--gap) * 0.8);
+  min-width: 0; display: flex; align-items: center; gap: 6px;
+  padding: calc(var(--gap) * 0.5) 6px;
   transition: transform .2s, opacity .2s, background .2s;
 }
 .px-panel.wpk-opp--acting { background: var(--lit); box-shadow: var(--lift); transform: translateY(var(--lift-by)); }
@@ -46,11 +52,20 @@
 .wpk-opp--folded { opacity: .5; }
 .wpk-opp > .px-avatar { flex: none; }
 .wpk-opp-id { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
-.wpk-opp-sub { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.wpk-opp-name { font-family: var(--font-pixel); font-size: var(--fs-label); white-space: nowrap; }
+.wpk-opp-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; }
+.wpk-opp-name { font-family: var(--font-pixel); font-size: var(--fs-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wpk-opp-chips { font-size: var(--fs-body); font-weight: 400; line-height: 1; color: var(--yellow); }
 .wpk-opp-cards { display: flex; gap: 2px; flex: none; }
-.wpk-opp-tag { flex: 1 1 0; min-width: 0; font-size: var(--fs-body); line-height: 1; text-align: right; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A card dealt to a plate pops in where it lies; dropping in from above would pass over the name. */
+.wpk-opp-cards .pkc-card--down { animation-name: wpk-pop; }
+@keyframes wpk-pop { from { transform: scale(.5); opacity: 0; } to { transform: none; opacity: 1; } }
+.wpk-opp-tag { flex: 1 0 auto; max-width: 100%; font-size: var(--fs-body); line-height: 1; text-align: right; color: var(--muted); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+/* Not enough room side by side: text on top at full width, avatar and cards below. */
+.wpk-opps--stack .wpk-opp { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 6px; }
+.wpk-opps--stack .wpk-opp-id { grid-column: 1 / -1; grid-row: 1; }
+.wpk-opps--stack .wpk-opp-cards { justify-content: flex-end; }
+/* Split games name two hands at showdown: keep the room for both lines from the start, so nothing moves. */
+.wpk-opps--split .wpk-opp-tag { min-height: 2em; }
 .wpk-opp-tag--won { color: var(--green-win); }
 
 .wpk-center { display: flex; flex-direction: column; align-items: center; gap: calc(var(--wpk-gap) * 0.8); }
@@ -141,7 +156,7 @@
 }
 @media (min-width: 1600px) and (min-height: 1000px) {
   .wpk-stat { padding: var(--gap) calc(var(--gap) * 1.2); }
-  .wpk-stat-num { font-size: calc(var(--fs-num) * 1.35); }
+  .wpk-stat-num { --big: calc(var(--fs-num) * 1.35); }
   .wpk-feed-line {
     font-size: calc(var(--fs-body) * 1.15); min-height: calc(var(--fs-body) * 2.1); padding: 0 calc(var(--gap) * 0.6);
     border-radius: 4px; background: rgba(0, 0, 0, 0.22);
@@ -149,4 +164,10 @@
   .wpk-feed-line .px-avatar { width: var(--avatar) !important; height: var(--avatar) !important; font-size: calc(var(--avatar) * 0.5) !important; }
   .wpk-feed-up { font-size: calc(var(--fs-label) * 1.2); background: none; }
   .wpk-last-line { font-size: calc(var(--fs-body) * 1.15); }
+}
+
+/* Someone else's big win: over the round feed (empty by then), so it never covers the plates or the board. */
+.w-root:has(.wpk-felt) .win-toast {
+  top: calc(var(--h-head) + var(--fs-label) * 1.5 + var(--fs-num) * 1.35 + var(--gap) * 5.6);
+  left: var(--gap); width: var(--w-rail); translate: none;
 }

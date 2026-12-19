@@ -137,3 +137,15 @@ export function pairIndex(s: TableView, picked: number[], arranging: boolean, i:
   }
   return s.pairs && n > 2 ? Math.floor(i / 2) : null;
 }
+
+const RANK: Record<string, string> = {
+  Aces: 'As', Kings: 'Ks', Queens: 'Qs', Jacks: 'Js', Tens: '10s', Nines: '9s', Eights: '8s', Sevens: '7s', Sixes: '6s', Fives: '5s', Fours: '4s', Threes: '3s', Twos: '2s',
+};
+/**
+ * A hand's name where there's little room: "Two Pair, Tens and Sixes" -> "Two Pair", "Three Queens" -> "Three Qs".
+ * Split games give one per half, in board order: "High: Flush, Ace high · Low: 8-6-4-3-2" -> "Flush", "8-6-4-3-2".
+ */
+export const shortNames = (name: string) => name.split(' · ').map(half => {
+  const n = half.replace(/^[^:]+: /, '').split(', ')[0].replace(/ (\w+)$/, (all, r) => (RANK[r] ? ` ${RANK[r]}` : all));
+  return n === 'Straight Flush' ? 'Str. Flush' : n;
+});
