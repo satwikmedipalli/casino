@@ -482,3 +482,28 @@ test('dropping out and back in never adds time to a turn', t => {
   const card = coup.focus!.i;
   flap(bac.room, bac.a.id, () => squeezing() && coup.focus!.i === card);
 });
+
+test('bigger poker decisions get more time: pairing 2x, drops and 4+ card betting 1.5x, the rest the turn timer', t => {
+  frozen(t);
+  const total = (room: Room) => room.view(room.players[0].id).turnMsTotal;
+  const omaha = table([1000, 1000], 'omaha6');
+  run(t, omaha.room, omaha.total, () => !!omaha.room.hand!.pending);
+  assert.equal(omaha.room.hand!.pending!.kind, 'arrange');
+  assert.equal(total(omaha.room), 60_000, 'fixing pairs');
+  t.mock.timers.tick(59_000);
+  assert.ok(omaha.room.hand!.pending, 'still yours to arrange after 59s');
+  run(t, omaha.room, omaha.total, () => !!omaha.room.hand!.toAct);
+  assert.equal(total(omaha.room), 45_000, 'betting with 6 cards');
+  omaha.room.dispose();
+
+  const irish = table([1000, 1000], 'irish');
+  run(t, irish.room, irish.total, () => !!irish.room.hand!.pending);
+  assert.equal(total(irish.room), 45_000, 'dropping a card');
+  irish.room.dispose();
+
+  const holdem = table([1000, 1000], 'holdem');
+  for (const p of holdem.ps) p.connected = true;
+  run(t, holdem.room, holdem.total, () => !!holdem.room.hand!.toAct);
+  assert.equal(total(holdem.room), 30_000, "Hold'em is unchanged");
+  holdem.room.dispose();
+});

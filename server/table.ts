@@ -16,6 +16,9 @@ import type { NightSummary } from '../shared/types';
 import { NightStats, bestTonight, buildSummary } from './night';
 
 const DEFAULT_TURN_SECS: TurnSecs = 30;
+// Poker decisions with more to sort out get longer than the table's turn timer.
+const PAIRING_TIME = 2;      // 6 Card Omaha: fixing your cards into pairs
+const BIG_HAND_TIME = 1.5;   // dropping cards, and betting while you hold 4 or more
 const AWAY_TURN_MS = 10_000;
 const CONFIRM_MS = 10_000;  // the dealer's Keep/Change limits step
 const EXTEND_MS = 30_000;   // one +30s chip
@@ -1970,11 +1973,12 @@ export class Room {
     h.pending = pending;
     h.toAct = null;
     for (const x of h.hp.values()) x.ready = x.folded;
-    this.turnDeadline = Date.now() + this.turnMs;
-    this.turnTotal = this.turnMs;
+    const ms = this.turnMs * (pending.kind === 'arrange' ? PAIRING_TIME : BIG_HAND_TIME);
+    this.turnDeadline = Date.now() + ms;
+    this.turnTotal = ms;
     const handNo = this.handNo;
     const street = h.street;
-    this.schedule(this.turnMs, () => {
+    this.schedule(ms, () => {
       if (this.handNo !== handNo || this.hand?.street !== street || !this.hand.pending) return;
       for (const x of this.live()) if (!x.ready) this.autoPending(x);
       this.finishPending();
@@ -2088,7 +2092,8 @@ export class Room {
   private setTurn(id: string) {
     const h = this.hand!;
     h.toAct = id;
-    const ms = this.player(id)?.connected ? this.turnMs : AWAY_TURN_MS;
+    const big = h.hp.get(id)!.hole.length >= 4;
+    const ms = this.player(id)?.connected ? this.turnMs * (big ? BIG_HAND_TIME : 1) : AWAY_TURN_MS;
     this.turnDeadline = Date.now() + ms;
     this.turnTotal = ms;
     const handNo = this.handNo;
