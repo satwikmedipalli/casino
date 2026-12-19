@@ -26,6 +26,7 @@ function rig(rules: Partial<BacRules> = {}, chips: Record<string, number> = {}) 
     player: id => players.get(id),
     say: m => { said.push(m); },
     timed: (ms, fn) => { timed = fn; waits.push(ms); },
+    timeLeft: () => 0,
     schedule: (ms, fn) => { steps.push(fn); waits.push(ms); },
     bot() {},
     finish: () => { finished = true; },
@@ -459,7 +460,8 @@ test('chemin de fer: the biggest Player bettor stands on 5, the Banker draws, it
   assert.deepEqual(t.round.squeezer, { player: 'b', banker: null }, 'nobody can back the Banker, so the table turns it');
   t.play();
   assert.equal(t.round.step, 'draw');
-  assert.deepEqual(t.round.up, { player: 2, banker: 2 }, 'both hands are open before the decision');
+  assert.deepEqual(t.round.up, { player: 2, banker: 0 }, 'the call comes before any Banker card opens');
+  for (const id of ['a', 'b', 'c', 'h']) { const v = t.round.view(id); assert.deepEqual(v.banker, [null, null]); assert.equal(v.bankerTotal, null); }
   assert.equal(t.round.decider, 'b');
   assert.throws(() => t.round.decide('a', true), /not your call/);
   t.round.decide('b', false);
@@ -470,6 +472,51 @@ test('chemin de fer: the biggest Player bettor stands on 5, the Banker draws, it
   assert.deepEqual(t.events.map(e => [e.who, e.kind]), [['b', 'squeeze'], ['b', 'reveal'], ['b', 'stand'], ['h', 'draw']]);
   assert.equal(t.total(), t.start);
   assert.equal(Object.values(t.results[0].nets).reduce((s, n) => s + n, 0), 0);
+});
+
+test('chemin de fer: a Banker natural is asked about like any other hand, and then ends the coup with no third card', () => {
+  const t = rig({ variant: 'chemmy' });
+  t.round.add('a', 'player', 200);
+  stack(t.round, ['2h', 'Kd', '3c', '9s', '4h']); // Player 5 v Banker natural 9
+  for (const id of ['a', 'b', 'c']) t.round.lockIn(id);
+  t.play();
+  assert.equal(t.round.step, 'draw');
+  assert.deepEqual(t.round.view('a').banker, [null, null]);
+  assert.ok(!t.said.some(m => /natural/i.test(m)));
+  t.round.decide('a', true);
+  t.play();
+  assert.equal(t.round.step, 'done');
+  assert.equal(t.round.player.length, 2);
+  assert.equal(t.round.view('a').winner, 'banker');
+  netsZero(t);
+});
+
+test('room: dropping and rejoining again and again never adds time to a squeeze', t => {
+  const { room, bac, p, until } = live(t);
+  until(() => bac.step === 'squeeze');
+  let last = room.view(p).turnMsLeft!;
+  let ms = 0;
+  while (bac.up.player === 0 && ms < 60_000) {
+    room.setConnected(p, false);
+    assert.ok(room.view(p).turnMsLeft! <= last, 'the clock only goes down');
+    room.setConnected(p, true);
+    t.mock.timers.tick(500);
+    ms += 500;
+    last = room.view(p).turnMsLeft ?? 0;
+  }
+  assert.ok(ms <= 10_000, `held for ${ms}ms`);
+  until(() => bac.step === 'done');
+  assert.equal(room.players.reduce((s, x) => s + x.chips, 0), 30_000);
+});
+
+test('room: dropping with 3 seconds left leaves 3 seconds, not 10', t => {
+  const { room, bac, p, until } = live(t);
+  until(() => bac.step === 'squeeze');
+  t.mock.timers.tick(room.view(p).turnMsLeft! - 3_000);
+  room.setConnected(p, false);
+  assert.equal(room.view(p).turnMsLeft, 3_000);
+  t.mock.timers.tick(3_000);
+  assert.equal(bac.up.player, 1);
 });
 
 test('chemin de fer: drawing on 5, by choice or by the clock, deals a third card to squeeze', () => {

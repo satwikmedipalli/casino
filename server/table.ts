@@ -217,6 +217,7 @@ export class Room {
     player: id => (id === HOUSE_ID ? this.bank(id) : this.player(id)),
     say: msg => this.say(msg),
     timed: (ms, fn) => this.timed(ms, fn),
+    timeLeft: () => Math.max(0, (this.turnDeadline ?? Date.now()) - Date.now()),
     schedule: (ms, fn) => { this.turnDeadline = null; this.schedule(ms, fn); },
     bot: fn => this.botSchedule(fn),
     finish: ms => { this.phase = 'showdown'; this.turnDeadline = null; this.schedule(ms, () => this.nextHand()); },

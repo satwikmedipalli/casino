@@ -127,6 +127,8 @@ export interface Host {
   say(msg: string): void;
   /** A deadline everyone sees as a countdown (replaces any other table timer). */
   timed(ms: number, fn: () => void): void;
+  /** What is left on that countdown. */
+  timeLeft(): number;
   /** A plain step timer with no countdown. */
   schedule(ms: number, fn: () => void): void;
   /** Let the bots think for a moment, then run fn. */
@@ -164,7 +166,7 @@ const PACE = {
 };
 /** A squeezer has this long per card (never more than the turn timer); the Squeeze table gives the full turn timer. */
 const PEEL_MS = 20_000;
-/** A squeezer who drops off gets this long to come back before the table turns the card. */
+/** A squeezer who drops off gets at most this long to come back before the table turns the card. */
 const AWAY_MS = 10_000;
 /** Peel progress from one squeezer is passed on at most this often. */
 const PEEL_GAP_MS = 80;
@@ -395,7 +397,7 @@ export class BaccaratRound {
       }
     }
     this.dealNext(['player', 'banker', 'player', 'banker'], () =>
-      this.turnCards('player', 0, () => this.turnCards('banker', 0, () => this.afterDeal())));
+      this.turnCards('player', 0, () => this.playerOpen()));
   }
 
   private get pace() { return PACE[this.rules.mini ? 'mini' : 'normal']; }
@@ -443,9 +445,9 @@ export class BaccaratRound {
     });
   }
 
-  /** Someone lost their connection: don't hold the table up for long if they were squeezing. */
+  /** Someone lost their connection: don't hold the table up for long if they were squeezing. This only ever shortens the clock. */
   away(id: string) {
-    if (this.step === 'squeeze' && this.focus?.by === id) this.peelClock(Math.min(this.host.turnMs, AWAY_MS));
+    if (this.step === 'squeeze' && this.focus?.by === id) this.peelClock(Math.min(this.host.timeLeft(), AWAY_MS));
   }
 
   /** What opening the card in the middle does next; only while step is 'squeeze' or the table holds it. */
@@ -488,17 +490,12 @@ export class BaccaratRound {
     return { side: f.side, i: f.i, edge: f.edge, amt: f.amt };
   }
 
-  /** Naturals end it; otherwise the Player hand draws first, then the Banker by the tableau. */
-  private afterDeal() {
-    this.step = 'deal';
-    const p = points(this.player);
-    const b = points(this.banker);
-    if (p >= 8 || b >= 8) {
-      this.host.say(`Natural ${p >= 8 ? `${p} for Player` : ''}${p >= 8 && b >= 8 ? ' and ' : ''}${b >= 8 ? `${b} for Banker` : ''}`);
-      this.finishCoup();
-      return;
-    }
-    if (this.rules.variant === 'chemmy' && p === 5) {
+  /**
+   * The Player hand is open. Chemin de Fer: on a 5 the biggest Player bettor calls draw or stand now, before
+   * any Banker card shows. They are always asked, so being asked says nothing about the Banker hand.
+   */
+  private playerOpen() {
+    if (this.rules.variant === 'chemmy' && points(this.player) === 5) {
       this.decider = this.biggest('player');
       if (this.decider) {
         this.step = 'draw';
@@ -507,7 +504,25 @@ export class BaccaratRound {
         return;
       }
     }
-    this.playerThird(playerDraws(this.player));
+    this.openBanker(playerDraws(this.player));
+  }
+
+  private openBanker(draw: boolean) {
+    this.step = 'deal';
+    this.turnCards('banker', 0, () => this.afterDeal(draw));
+  }
+
+  /** Naturals end it (whatever the Player called); otherwise the Player hand draws first, then the Banker by the tableau. */
+  private afterDeal(draw: boolean) {
+    this.step = 'deal';
+    const p = points(this.player);
+    const b = points(this.banker);
+    if (p >= 8 || b >= 8) {
+      this.host.say(`Natural ${p >= 8 ? `${p} for Player` : ''}${p >= 8 && b >= 8 ? ' and ' : ''}${b >= 8 ? `${b} for Banker` : ''}`);
+      this.finishCoup();
+      return;
+    }
+    this.playerThird(draw);
   }
 
   /** Chemin de Fer: the biggest Player bettor draws or stands on 5. */
@@ -516,8 +531,7 @@ export class BaccaratRound {
     this.host.event({ who: id, kind: draw ? 'draw' : 'stand', note: 'on 5' });
     this.host.say(`${this.host.player(id)!.name} ${draw ? 'draws' : 'stands'} on 5`);
     this.decider = null;
-    this.step = 'deal';
-    this.playerThird(draw);
+    this.openBanker(draw);
   }
 
   private playerThird(draw: boolean) {
