@@ -1,0 +1,28 @@
+/* A Blackjack card on the table (web and phone): the deal, the hold and the slow turn. */
+.bjc { position: relative; display: block; flex: none; animation: bjc-in .32s ease-out backwards; }
+.bjc > .px-card { position: absolute; inset: 0; }
+@keyframes bjc-in { from { transform: translate(40px, -70px); opacity: 0; } }
+
+/* A card that matters breathes while everyone waits. */
+.bjc--big > .px-card { animation: bjc-breathe 1.2s ease-in-out infinite; }
+@keyframes bjc-breathe { 50% { transform: translateY(-4px); } }
+
+.bjc--turning { perspective: 700px; z-index: 3; animation: none; }
+.bjc-turner { position: absolute; inset: 0; transform-style: preserve-3d; animation: bjc-turn var(--turn) cubic-bezier(.45, 0, .3, 1) both; }
+.bjc-turner > * { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.bjc-front { display: block; transform: rotateY(180deg); }
+@keyframes bjc-turn {
+  from { transform: rotateY(0); }
+  50% { transform: rotateY(70deg) scale(1.08); }
+  to { transform: rotateY(180deg); }
+}
+
+/* Your card to peel, bigger than its place in the hand. */
+.bjc--peel { z-index: 8; animation: none; }
+.bjc-peel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.bjc--down > .bjc-peel { top: 0; transform: translate(-50%, 0); }
+
+@media (prefers-reduced-motion: reduce) {
+  .bjc, .bjc--big > .px-card { animation: none; }
+  .bjc-turner { animation: none; transform: rotateY(180deg); }
+}

@@ -88,6 +88,9 @@
 }
 .bjp-friend-cards { display: flex; flex-wrap: wrap; gap: 4px; min-height: 28px; }
 .bjp-mini-hand { display: inline-flex; gap: 2px; }
+.bjp-mini-turn { animation: bjp-mini-turn .9s ease-in-out; }
+@keyframes bjp-mini-turn { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .bjp-mini-turn { animation: none; } }
 .bjp-friend-cards:has(.bjp-mini-hand.on) .bjp-mini-hand:not(.on) { opacity: var(--dim); }
 .bjp-friend-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-height: 20px; }
 .bjp-friend-total { font-size: 22px; line-height: 1; }
@@ -114,7 +117,7 @@
 .bjp-you-head { display: flex; align-items: center; justify-content: space-between; }
 .bjp-you--turn .bjp-you-head .px-label { color: var(--text); }
 .bjp-countdown { color: var(--text); }
-.bjp-you-hand { display: flex; align-items: center; gap: 10px; }
+.bjp-you-hand { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .bjp-you-cards { display: flex; align-items: center; padding: 4px 6px; }
 .bjp-you-money { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; font-size: 22px; }
 .bjp-result { font-family: var(--font-pixel); font-size: 14px; color: var(--muted); }
@@ -168,6 +171,7 @@
 }
 .bjp-link:disabled { color: var(--muted); opacity: 1; text-decoration: line-through; cursor: default; }
 .bjp-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.bjp-peel-note { margin: 0; font-size: 20px; line-height: 1.1; }
 .bjp-chip-row { display: flex; justify-content: center; gap: 10px; }
 .bjp-chip-btn {
   display: flex;

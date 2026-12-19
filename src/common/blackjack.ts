@@ -7,7 +7,7 @@ import { fmtNet } from '../ui/format';
 import { chipSizes } from './chips';
 
 function cardCount(bj: BJView) {
-  return bj.dealer.filter(Boolean).length + bj.players.reduce((t, y) => t + y.hands.reduce((u, h) => u + h.cards.length, 0), 0);
+  return bj.dealer.filter(Boolean).length + bj.players.reduce((t, y) => t + y.hands.reduce((u, h) => u + h.cards.filter(Boolean).length, 0), 0);
 }
 
 /** Card sounds as cards hit the table, and a chime when it's your move. */
@@ -20,10 +20,9 @@ export function useBlackjackSounds(bj: BJView | null, you: string) {
     const added = cardCount(bj) - cardCount(before);
     if (added > 0) sfx.flip(Math.min(added, 4));
     if (bj.active?.id === you && (before.active?.id !== you || before.active.hand !== bj.active.hand)) sfx.turn();
-    if (bj.step === 'done' && before.step !== 'done') {
-      const mine = bj.bankerId === you ? bj.bankNet : bj.players.find(y => y.id === you)?.net;
-      if ((mine ?? 0) > 0) setTimeout(() => sfx.win(), 400);
-    }
+    // Your own result landing (results come one player at a time, the bank's last).
+    const net = (v: BJView) => (v.bankerId === you ? v.bankNet : v.players.find(y => y.id === you)?.net);
+    if (net(before) === undefined && (net(bj) ?? 0) > 0) setTimeout(() => sfx.win(), 400);
   }, [bj]);
 }
 
@@ -49,7 +48,7 @@ export function nextUp(bj: BJView): string | null {
 export function statusOf(bj: BJView, y: BJSeatView, next: string | null): Status {
   if (y.bet === null) return 'betting';
   if (y.bet === 0) return 'out';
-  if (bj.step === 'done') return 'done';
+  if (bj.step === 'done' || y.net !== undefined) return 'done';
   if (bj.active?.id === y.id) return 'playing';
   if (next === y.id) return 'next';
   const hands = y.hands.filter(h => h.cards.length);
@@ -57,6 +56,7 @@ export function statusOf(bj: BJView, y: BJSeatView, next: string | null): Status
   // Still to play this round (SPEC statuses: stood, bust, next, playing, blackjack).
   if (hands.every(h => h.total > 21)) return 'bust';
   if (hands.length === 1 && y.hands.length === 1 && hands[0].cards.length === 2 && hands[0].total === 21) return 'blackjack';
+  if (bj.step === 'deal' || bj.step === 'insurance' || bj.step === 'peek') return 'waiting';
   if (bj.step === 'play' && hands.some(h => !h.done)) return 'next';
   return 'stood';
 }
@@ -122,7 +122,9 @@ export function useBlackjackView(s: TableView, bj: BJView) {
   const next = nextUp(bj);
   const myBet = bj.step === 'bet' && y?.bet === null;
   const myInsurance = bj.step === 'insurance' && y?.insurance === null;
-  const myTurn = bj.step === 'play' && bj.active?.id === s.you;
+  const myTurn = bj.step === 'play' && bj.active?.id === s.you && !bj.busy;
+  const turn = bj.turn;
+  const myPeel = !!turn && turn.by === s.you && !turn.turning;
 
   // The banner: what the table is waiting on, and whose move it is.
   const waitingBets = bj.players.filter(z => z.bet === null);
@@ -131,21 +133,36 @@ export function useBlackjackView(s: TableView, bj: BJView) {
   if (bj.step === 'bet') {
     title = myBet ? 'Place your bet' : 'Bets open';
     detail = waitingBets.length ? `Waiting for ${waitingBets.map(z => (z.id === s.you ? 'you' : nameOf(z.id))).join(', ')}` : 'Dealing';
+  } else if (myPeel) {
+    title = 'Your card';
+    // The peel can cover the hand's total, so it is here too.
+    const showing = turn.hand === null ? bj.dealerTotal : y?.hands[turn.hand]?.total;
+    detail = `${showing} showing · ${turn.big ? 'this one matters' : 'peel a corner'}`;
+  } else if (bj.step === 'deal') {
+    title = 'Dealing';
+    detail = 'One card at a time';
+  } else if (bj.step === 'peek') {
+    title = bj.peeked ? 'No Blackjack' : turn ? 'Blackjack?' : iAmBank ? 'You check your hole card' : 'The bank checks its hole card';
+    detail = bj.peeked ? 'Play on' : turn ? '' : 'Does it have Blackjack?';
+  } else if (bj.step === 'settle') {
+    title = 'Settling up';
+    detail = 'One hand at a time';
   } else if (bj.step === 'insurance') {
     title = 'Insurance';
     detail = 'The bank shows an Ace · insurance pays 2 to 1';
   } else if (bj.step === 'play' && bj.active) {
     const hands = y?.hands.length ?? 0;
-    title = myTurn ? 'Your turn' : `${nameOf(bj.active.id)}'s turn`;
-    detail = myTurn && hands > 1 ? `Hand ${bj.active.hand + 1} of ${hands}` : !myTurn && next === s.you ? "You're next" : '';
+    title = myTurn ? 'Your turn' : bj.active.id === s.you ? 'Your card' : `${nameOf(bj.active.id)}'s turn`;
+    detail = turn ? (turn.turning ? 'The card turns' : turn.big ? 'A big card, face down' : 'A card, face down') : myTurn && hands > 1 ? `Hand ${bj.active.hand + 1} of ${hands}` : !myTurn && next === s.you ? "You're next" : '';
   } else if (bj.step === 'bank') {
-    title = iAmBank ? 'You draw' : 'The bank draws';
-    detail = 'Draws to 16, stands on 17';
+    const hole = bj.dealer.length === 2 && (!!turn || bj.dealer[1] === null);
+    title = hole ? (iAmBank ? 'Your hole card' : 'The hole card') : iAmBank ? 'You draw' : 'The bank draws';
+    detail = turn && !turn.turning ? 'Face down' : 'Draws to 16, stands on 17';
   } else {
     title = 'Round over';
     detail = iAmBank && bj.bankNet !== undefined ? `Your net ${fmtNet(bj.bankNet).text}` : y?.net !== undefined ? `Your net ${fmtNet(y.net).text}` : '';
   }
-  return { seatOf, nameOf, me, chips, iAmBank, y, next, myBet, myInsurance, myTurn, title, detail, mine: myBet || myInsurance || myTurn };
+  return { seatOf, nameOf, me, chips, iAmBank, y, next, myBet, myInsurance, myTurn, myPeel, title, detail, mine: myBet || myInsurance || myTurn || myPeel };
 }
 
 /** Bet size + side-bet picks while betting. A side bet is the table min (the server allows min up to your main bet). */
@@ -166,6 +183,12 @@ export function useBetPick(s: TableView, bj: BJView, chips: number, send: (m: Cl
     place: () => send({ t: 'bj_bet', amount: bet, sides }),
     sitOut: () => send({ t: 'bj_bet', amount: 0 }),
   };
+}
+
+/** The card in play at this spot: the last card of a hand (hand = its index) or of the bank (hand = null). */
+export function turnAt(bj: BJView, id: string, hand: number | null, i: number, count: number) {
+  const t = bj.turn;
+  return t && t.id === id && t.hand === hand && i === count - 1 ? t : null;
 }
 
 export const bjAct = (send: (m: ClientMsg) => void, action: 'hit' | 'stand' | 'double' | 'split' | 'surrender') => send({ t: 'bj_act', action });

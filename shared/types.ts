@@ -82,7 +82,8 @@ export interface SeatView {
 
 // ---------- Blackjack: the player who picks it is the bank ----------
 export type BJAction = 'hit' | 'stand' | 'double' | 'split' | 'surrender';
-export type BJStep = 'bet' | 'insurance' | 'play' | 'bank' | 'done';
+/** deal: the opening cards, one at a time · peek: the bank checks for Blackjack · settle: results land one player at a time. */
+export type BJStep = 'bet' | 'deal' | 'insurance' | 'peek' | 'play' | 'bank' | 'settle' | 'done';
 export type BJResult = 'blackjack' | 'win' | 'push' | 'lose' | 'bust' | 'surrender';
 export type BJVariant = 'classic' | 'freebet';
 export type BJSide = 'pp' | 't213' | 'buster';
@@ -104,7 +105,19 @@ export const BJ_SIDES: { id: BJSide; name: string; blurb: string; pays: string }
   { id: 't213', name: '21+3', blurb: 'Your two cards + the bank\'s up card make a poker hand', pays: 'Flush 5:1 · Straight 10:1 · Trips 30:1 · Straight flush 40:1 · Suited trips 100:1' },
   { id: 'buster', name: 'Buster', blurb: 'The bank busts: more cards, bigger pay', pays: '3 cards 1:1 · 4 2:1 · 5 9:1 · 6 50:1 · 7 100:1 · 8+ 250:1' },
 ];
-export interface BJHandView { cards: Card[]; bet: number; free: number; total: number; soft: boolean; doubled: boolean; done: boolean; result?: BJResult }
+/** A card lying face down (a null at the end of its hand), or turning over (`turning`, the face is in the hand). */
+export interface BJTurnView {
+  n: number;           // send it back with bj_turn
+  id: string;          // whose card: a player, or the bank
+  hand: number | null; // which of the player's hands; null = the bank's
+  by: string | null;   // who may peel it
+  big: boolean;        // it matters: longer hold, slower turn
+  turning: boolean;
+  ms: number;          // how long the turn takes
+  card?: Card;         // only ever sent to the person peeling it
+}
+/** `total` counts turned cards only. */
+export interface BJHandView { cards: (Card | null)[]; bet: number; free: number; total: number; soft: boolean; doubled: boolean; done: boolean; result?: BJResult }
 export interface BJSideResult { id: BJSide; stake: number; name: string | null; win: number } // win: profit, or −stake when it lost
 export interface BJSeatView {
   id: string;
@@ -123,6 +136,9 @@ export interface BJView {
   players: BJSeatView[]; // seat order from the bank's left
   dealer: (Card | null)[];
   dealerTotal: number | null;
+  turn: BJTurnView | null;
+  busy: boolean;   // a card is on its way: no moves yet
+  peeked: boolean; // the bank checked: no Blackjack
   bankNet?: number;
   /** Everything the players have put in against the bank this round (bets, doubles, splits, sides, insurance). */
   atStake: number;
@@ -391,6 +407,7 @@ export type ClientMsg =
   | { t: 'bj_bet'; amount: number; sides?: Partial<Record<BJSide, number>> } // 0 = sit this round out
   | { t: 'bj_insure'; take: boolean }
   | { t: 'bj_act'; action: BJAction }
+  | { t: 'bj_turn'; n: number } // turn the face-down card you are peeling
   | { t: 'bac_bet'; bets: Partial<Record<BacSpot, number>> } // empty = sit this one out
   | { t: 'bac_add'; spot: BacSpot; amount: number } // live: put a chip on a spot (everyone sees it)
   | { t: 'bac_take'; spot: BacSpot }   // live: take your chips back off a spot, until Done

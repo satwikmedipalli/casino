@@ -304,7 +304,7 @@ test('end night: the house has its own line, standings plus the house are zero, 
   const pokerNets = new Map(ps.map(p => [p.id, room.stats.net(p.id, p.chips)]));
   // Everyone against the house at craps.
   deal(room, ps[0].id);
-  pick(room, 'craps', { min: 10, max: 1000, noDealer: true });
+  pick(room, 'craps', { min: 10, max: 2000, noDealer: true }); // above anyone's stack after the blinds
   const c = room.house as CrapsRound;
   c.rig = [[5, 6]];
   room.crapsBet(ps[0].id, 'pass', 333);
@@ -361,4 +361,40 @@ test('no dealer: leaving mid-round keeps the books straight, and a mid-round End
     assert.deepEqual(s.transfers, [], 'players owe each other nothing');
     room.dispose();
   }
+});
+
+test("no dealer blackjack: nobody peels the bank's cards, they turn on the timer, and results still land", () => {
+  const { room, ps } = party(3);
+  for (const p of ps) p.connected = true;
+  deal(room, ps[0].id);
+  pick(room, 'blackjack');
+  for (const y of room.bj!.players) room.bjBet(y.id, 50);
+  let bankTurns = 0;
+  let settling = 0;
+  for (let i = 0; i < 400 && step(room) !== 'done'; i++) {
+    const bj = room.bj!;
+    const t = bj.turn;
+    if (bj.step === 'settle') settling++;
+    if (t && !t.hand) {
+      bankTurns++;
+      assert.equal(t.by, null);
+      if (!t.turning) {
+        // Not even the picker can turn it or see it early.
+        assert.throws(() => room.bjTurnCard(ps[0].id, t.n), /not your card/);
+        for (const p of ps) {
+          const v = room.view(p.id).bj!;
+          assert.equal(v.turn!.id, HOUSE_ID);
+          assert.equal(v.turn!.card, undefined);
+        }
+      }
+    }
+    room.runTimer();
+  }
+  assert.equal(step(room), 'done');
+  assert.ok(bankTurns > 0, 'the bank turned its cards');
+  assert.ok(settling > 0, 'results landed in turn');
+  assert.equal(room.bj!.bankNet, room.stats.houseNet());
+  assert.equal(room.lastResult!.nets[HOUSE_ID], room.bj!.bankNet);
+  conserved(room);
+  room.dispose();
 });
