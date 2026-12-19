@@ -13,6 +13,9 @@ const sockets = new Map<WebSocket, { code: string; playerId: string }>();
 const app = express();
 const dist = path.resolve(process.cwd(), 'dist');
 app.use(express.static(dist));
+// App Store pages: plain files built from public/.
+app.get('/privacy', (_req, res) => res.sendFile(path.join(dist, 'privacy.html')));
+app.get('/support', (_req, res) => res.sendFile(path.join(dist, 'support.html')));
 app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 
 const server = createServer(app);
