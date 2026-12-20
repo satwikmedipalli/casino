@@ -147,7 +147,7 @@ function WebBigWin({ s, send }: { s: TableView; send: (m: ClientMsg) => void }) 
   );
 }
 
-/** End of the night: ranking | settle + awards, with Share and Play again always pinned in view. */
+/** End of the night: final chip standings | awards, with Share and Play again always pinned in view. */
 function WebEndNight({ s, send, toast }: { s: TableView; send: (m: ClientMsg) => void; toast: (m: string) => void }) {
   const sm = s.summary;
   const [busy, setBusy] = useState(false);
@@ -172,7 +172,7 @@ function WebEndNight({ s, send, toast }: { s: TableView; send: (m: ClientMsg) =>
           <div className="px-label">{sm.roomName} · {sm.hands} {sm.hands === 1 ? 'hand' : 'hands'} · {duration(sm.ms)}</div>
           <h2 className="night-title wen-title">That's the night</h2>
         </header>
-        <ol className="night-list wen-rank px-panel" aria-label="Ranking">
+        <ol className="night-list wen-rank px-panel" aria-label="Final chip standings">
           {sm.ranking.map((r, i) => {
             const n = fmtNet(r.net);
             return (
@@ -194,18 +194,6 @@ function WebEndNight({ s, send, toast }: { s: TableView; send: (m: ClientMsg) =>
           )}
         </ol>
         <div className="wen-side">
-          <Panel className="night-panel wen-settle">
-            <span className="px-label">{sm.house ? 'Settle up between players' : 'Settle up'}</span>
-            <div className="wen-settle-list">
-              {sm.transfers.length === 0 && <span className="night-wait">{sm.house ? 'Nobody owes anybody' : 'All even'}</span>}
-              {sm.transfers.map((t, i) => (
-                <div key={i} className="night-pay">
-                  <span>{t.fromName} → {t.toName}</span>
-                  <span className="px-num">{fmt(t.amount)}</span>
-                </div>
-              ))}
-            </div>
-          </Panel>
           <div className="night-awards">
             {award('Best hand', aw.best, aw.best?.handName ?? '')}
             {award('Hot dice', aw.hotDice, `${aw.hotDice?.rolls ?? 0} ${aw.hotDice?.rolls === 1 ? 'roll' : 'rolls'}`)}

@@ -1,6 +1,7 @@
 /**
- * Chat safety block. Best effort, no profanity filter: swearing is fine.
- * Rejects text about child sexual abuse, child trafficking or pedophilia.
+ * Chat safety block for messages and nicknames. Best effort, no profanity filter: swearing is fine.
+ * Rejects text about child sexual abuse, child trafficking or pedophilia, slurs, and serious abuse
+ * (telling someone to kill themselves, rape threats, calls to kill a group of people).
  * Blocked text is never stored, logged or broadcast (the caller just throws).
  */
 
@@ -47,6 +48,23 @@ const PATTERNS: RegExp[] = [
   /\bunderage (?:girls?|boys?)\b/,
   /\b(?:minor|child|kid)s? attracted\b/,
 ];
+// Slurs with no innocent word around them are caught anywhere, also inside a nickname. Words that are also a name or an
+// ordinary word (a chink in the armor, spic and span, a Maine coon, Kike, Paki) count only when aimed at someone.
+const AIMED = '(?:you|ur|u|fucking|fuckin|dirty|filthy|stupid|dumb|ugly|damn|smelly|disgusting)';
+const GROUP = '(?:jews?|muslims?|arabs?|mexicans?|asians?|indians?|immigrants?|gays?|lesbians?|trans|trannies|(?:black|white|brown|gay|trans|jewish) people)';
+const ABUSE: RegExp[] = [
+  /(?<!\bs)n+i+g+ ?g+(?:e+r|a+(?!rd)|uh)/, // not snigger, niggardly
+  /\bn+ i+ ?g+ ?g+ ?(?:e+ ?r|a)\b/,
+  /fa+gg+[oi]+t|\bfags?\b/,
+  /wetback|raghead|towelhead|\bbeaners?\b|\bgooks?\b|\bkikes\b|\bspics\b|\bchinks\b(?! in\b)|\bpakis\b|\bshemales?\b|\btrannies\b/,
+  /(?<!\ben )\bretards?\b|\bretarded\b/,
+  new RegExp(`\\b${AIMED} (?:kike|spic|chink|coons?|paki|tranny|dykes?)\\b`),
+  /\bkys\b|(?:^|\b(?:go|just|should|please|pls|and|now) )(?:kill|hang|neck) (?:yourself|urself|yourselves)\b/,
+  /\bhope (?:you|u|your \w+) (?:die|dies|get cancer|gets cancer|get raped|gets raped)\b/,
+  /\b(?:gonna|will|ill|should|wanna|want to|going to) rape (?:you|u|your|ur|her|him|them)\b/,
+  new RegExp(`\\b(?:gas|kill|hang|lynch|exterminate|shoot|murder) (?:all )?(?:the |those |these )?${GROUP}\\b`),
+  /\b(?:heil|sieg) (?:hitler|heil)\b|\bhitler was right\b|\bwhite power\b/,
+];
 const PEDO_OK = /^(?:pedomet|pedolog|pedodont|pedocal|pedogen)/;
 const SPELLED = /\b(?:twelve|thirteen|fourteen|fifteen|sixteen|seventeen)[ -]?(?:years?[ -]?olds?|yo|yrs?)\b/g;
 const AGE = /\b(?:[0-9]|1[0-7]) ?-?(?:yo|y o|yr|yrs|year|years)(?: ?-?olds?)?\b/g;
@@ -55,7 +73,7 @@ const EXEMPT = /\b(?:was|is|are|like) (?:child|kid)s? abuse\b/g; // "that river 
 /** True when the message should be rejected. */
 export function isBlocked(text: string): boolean {
   if (!text) return false;
-  const p = plain(text).replace(SPELLED, ' agekid ').replace(AGE, ' agekid ').replace(/\bunder age\b/g, 'underage').replace(/\bporn ?stars?\b/g, ' ');
+  const p = plain(text).replace(/(?<=[a-z1!|])99(?=[a-z3@])/g, 'gg').replace(SPELLED, ' agekid ').replace(AGE, ' agekid ').replace(/\bunder age\b/g, 'underage').replace(/\bporn ?stars?\b/g, ' ');
   for (const amb of ['i', 'l'] as const) {
     // "p e d o" or "p.e.d.o": runs of single letters are glued back into one word
     const words: string[] = [];
@@ -72,7 +90,7 @@ export function isBlocked(text: string): boolean {
       else { if (frag.length >= 3 && /pedo|paedo/.test(frag)) return true; frag = ''; }
     }
     const s = words.join(' ').replace(EXEMPT, ' ');
-    if (PATTERNS.some(r => r.test(s))) return true;
+    if (PATTERNS.some(r => r.test(s)) || ABUSE.some(r => r.test(s))) return true;
   }
   return false;
 }

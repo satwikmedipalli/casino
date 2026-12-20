@@ -4,7 +4,6 @@ import { HOUSE_ID } from '../shared/types';
 import type { BankChoice, HouseGameId } from '../shared/types';
 import type { BaccaratRound } from './baccarat';
 import type { CrapsRound } from './craps';
-import { netsToSettle, settleUp } from './settle';
 import { GameError } from './table';
 import { FastRoom as Room } from './fastRoom'; // poker dealing pauses skipped
 import { landDice } from './testDice';
@@ -283,17 +282,9 @@ test('no dealer: secret bets are paid by players, never the house', () => {
   room.endNight(ps[0].id);
   const s = room.summary!;
   assert.deepEqual(s.house, { net: -80 });
-  // The 0.80 from the house stays out of the transfers; the secret bet is between players.
-  assert.deepEqual(s.transfers.map(t => [t.toName, t.amount]), [['P0', 100], ['P0', 100]]);
+  // The 0.80 came from the house; the secret bet was between players.
+  assert.deepEqual(s.ranking.map(x => x.net - x.vsHouse), [200, -100, -100]);
   room.dispose();
-});
-
-test('netsToSettle: leaves exactly what players owe each other, always zero-sum', () => {
-  // A beat B for 500 at poker; then A lost 300 and C won 200 against the house.
-  const out = netsToSettle({ a: 200, b: -500, c: 200 }, { a: -300, c: 200 });
-  assert.deepEqual(out, { a: 500, b: -500, c: 0 });
-  assert.deepEqual(settleUp(out), [{ from: 'b', to: 'a', amount: 500 }]);
-  assert.deepEqual(netsToSettle({ a: 5, b: -5 }, {}), { a: 5, b: -5 }, 'no house: nothing changes');
 });
 
 test('end night: the house has its own line, standings plus the house are zero, a leaver and a rebuy included', () => {
@@ -323,10 +314,8 @@ test('end night: the house has its own line, standings plus the house are zero, 
   assert.equal(s.ranking.reduce((t, x) => t + x.vsHouse, 0) + s.house!.net, 0);
   assert.equal(s.ranking.find(x => x.id === ps[2].id)!.vsHouse, 165);
   assert.equal(s.awards.mostHands!.id === HOUSE_ID, false);
-  // The transfers square the poker hand and nothing else.
-  const bal = new Map(pokerNets);
-  for (const t of s.transfers) { bal.set(t.from, bal.get(t.from)! + t.amount); bal.set(t.to, bal.get(t.to)! - t.amount); }
-  assert.ok([...bal.values()].every(v => v === 0), 'players are even with each other');
+  // Take out what came from the house and the poker hand is left, chip for chip.
+  for (const x of s.ranking) assert.equal(x.net - x.vsHouse, pokerNets.get(x.id), x.name);
   room.playAgain(ps[0].id);
   assert.equal(room.stats.houseNet(), 0);
   assert.equal(room.stats.houseBanked, false);
@@ -343,7 +332,7 @@ test('end night: no house line when every game had a dealer', () => {
   landDice(room);
   room.endNight(ps[0].id);
   assert.equal(room.summary!.house, null);
-  assert.equal(room.summary!.transfers.length, 1);
+  assert.equal(room.summary!.ranking.reduce((t, x) => t + x.net, 0), 0);
   room.dispose();
 });
 
@@ -366,7 +355,7 @@ test('no dealer: leaving mid-round keeps the books straight, and a mid-round End
     if (room.phase !== 'night_over') room.endNight(ps[0].id);
     const s = room.summary!;
     assert.equal(s.ranking.reduce((t, x) => t + x.net, 0) + s.house!.net, 0, game);
-    assert.deepEqual(s.transfers, [], 'players owe each other nothing');
+    assert.ok(s.ranking.every(x => x.net === x.vsHouse), 'nothing moved between players');
     room.dispose();
   }
 });

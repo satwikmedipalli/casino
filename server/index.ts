@@ -38,9 +38,9 @@ function broadcast(room: Room) {
   }
 }
 
-/** A reaction pops for everyone in the room, right away (the state follows). */
+/** A reaction pops for everyone in the room (except who blocked the sender), right away (the state follows). */
 function fanOutReaction(room: Room, r: { from: string; kind: ReactKind; at: number }) {
-  for (const [ws, s] of sockets) if (s.code === room.code) send(ws, { t: 'reaction', ...r });
+  for (const [ws, s] of sockets) if (s.code === room.code && !room.hasBlocked(s.playerId, r.from)) send(ws, { t: 'reaction', ...r });
 }
 
 function newCode(): string {
@@ -131,6 +131,9 @@ function handle(ws: WebSocket, msg: ClientMsg) {
     case 'bj_turn': room.bjTurnCard(s.playerId, Number(msg.n)); break;
     case 'chat': room.sendChat(s.playerId, msg.text); break;
     case 'react': fanOutReaction(room, room.react(s.playerId, msg.kind)); break;
+    // One line in the host's log, as JSON so a message can't fake or split a line.
+    case 'report': console.log(`REPORT ${JSON.stringify(room.report(s.playerId, msg.id, msg.reason))}`); break;
+    case 'block': room.block(s.playerId, String(msg.id), msg.on === true); break;
     case 'end_night': room.endNight(s.playerId, msg.tz); break;
     case 'play_again': room.playAgain(s.playerId); break;
     case 'leave':

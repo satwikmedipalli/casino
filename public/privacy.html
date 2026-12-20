@@ -49,10 +49,12 @@
 
 <h2>Where it goes and how long it stays</h2>
 <ul>
-<li>Everything above is sent over an encrypted connection to the game server, which keeps each table in its memory only. There is no database and nothing is written to disk by the game.</li>
+<li>Everything above is sent over an encrypted connection to the game server, which keeps each table in its memory only. There is no database. The only chat that is written down is a message someone reports (see Reports below).</li>
 <li>Chat keeps only the last 50 lines of a table. A table, with its chat and results, is deleted when its last person leaves, when the host starts a new night with Play again (chat and results are wiped), or when nobody has been connected for an hour. Practice tables with bots are deleted as soon as you leave. A server restart also deletes every table.</li>
-<li>The game does not write chat or nicknames to logs. The server logs only its start-up and internal errors. The company that hosts the server may keep ordinary connection records such as IP addresses for a limited time; we do not control or use those records. <span class="todo">[OWNER: confirm the hosting provider's log retention before publishing]</span></li>
-<li>Messages that try to post sexual content involving children, or such nicknames, are refused by the server and are not stored or shown.</li>
+<li><strong>Reports.</strong> When someone reports a chat message, the server writes one line to its log: the table code, the time, the reason chosen, the nickname of the player who was reported, and the text of that message. It does not write who sent the report. The people who run the game read these lines to act on reports. They stay in the hosting company's log until that log expires, even after the table is deleted.</li>
+<li><strong>Blocks.</strong> Who you blocked is kept in the server's memory with the table, is shown only to you, and is deleted with the table.</li>
+<li>Apart from reports, the game does not write chat or nicknames to logs. The server logs its start-up, internal errors and reports. The company that hosts the server may keep ordinary connection records such as IP addresses for a limited time; we do not control or use those records. <span class="todo">[OWNER: confirm the hosting provider's log retention before publishing]</span></li>
+<li>Messages and nicknames with sexual content involving children, slurs or serious abuse are refused by the server when its filter finds them. They are not stored or shown.</li>
 <li>Other people at your table can see your nickname, chat, reactions and results while you are at the table. They could screenshot them; we cannot prevent that.</li>
 </ul>
 
@@ -66,7 +68,7 @@
 <p>Casino is a card and dice game that looks like a casino. It is not made for children. It has text chat between the people at a table. Parents can use Apple's Screen Time and age limits.</p>
 
 <h2>Deleting your information</h2>
-<p>There is no account to delete. Leave the table (or delete the app) and your nickname and chat disappear from the server as described above. To ask about anything else, contact us at <span class="todo">[CONTACT EMAIL: the owner must choose an address before submission]</span>.</p>
+<p>There is no account to delete. Leave the table (or delete the app) and your nickname and chat disappear from the server as described above. A reported message stays in the log until the log expires. To ask about anything else, contact us at <span class="todo">[CONTACT EMAIL: the owner must choose an address before submission]</span>.</p>
 
 <h2>Changes</h2>
 <p>If this changes, the date above changes. The app will not start collecting new kinds of information without this page saying so first.</p>

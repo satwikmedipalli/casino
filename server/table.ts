@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { CHAT_MAX, EXTENSIONS_PER_NIGHT, GAMES, HOUSE_ID, HOUSE_NAME, ROOM_NAME_MAX, SPLITS, TURN_SECS, fmt, isAK47Wild, isReactKind } from '../shared/types';
-import type { Action, BankChoice, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult, BacRoadCell, BacRules, BacSide, BacSpot, CrapsKey, LastResult, ReactKind, RoundEvent, Confirm, HouseGameId, HouseLimits, LastPick, PokerDealing, RoomSettings, TurnSecs, SecretHit } from '../shared/types';
+import { CHAT_MAX, EXTENSIONS_PER_NIGHT, GAMES, HOUSE_ID, HOUSE_NAME, REPORT_REASONS, ROOM_NAME_MAX, SPLITS, TURN_SECS, fmt, isAK47Wild, isReactKind } from '../shared/types';
+import type { Action, BankChoice, BJAction, BJResult, BJStep, BJView, Card, ChatMsg, GameId, Pending, Phase, PokerGameId, SeatView, SplitKind, Street, TableView, Target, BJRules, BJSide, BJSideResult, BacRoadCell, BacRules, BacSide, BacSpot, CrapsKey, LastResult, ReactKind, ReportReason, RoundEvent, Confirm, HouseGameId, HouseLimits, LastPick, PokerDealing, RoomSettings, TurnSecs, SecretHit } from '../shared/types';
 import { BaccaratRound, cleanBacRules } from './baccarat';
 import type { Host, HousePlayer } from './baccarat';
 import { CrapsRound } from './craps';
@@ -42,6 +42,8 @@ const MAX_LIMIT = 100_000_000; // house games: the biggest max bet, 1,000,000.00
 const CHAT_KEEP = 50;
 const CHAT_GAP_MS = 500;
 const REACT_MS = 1_200;     // bots react this long after a round
+const REPORT_GAP_MS = 2_000; // one report per player every 2s
+const REPORTS_MAX = 20; // and this many per player for the party
 const REACT_GAP_MS = 2_000; // one reaction per player every 2s (text has its own 0.5s)
 const BIG_WIN_X = 10;       // Big win: 10x the big blind (poker) or 10x the table min (house games)
 const BJ_SIDE_IDS: BJSide[] = ['pp', 't213', 'buster'];
@@ -237,6 +239,9 @@ export class Room {
   private chatSeq = 0;
   private lastChat = new Map<string, number>();
   private lastReact = new Map<string, number>();
+  /** Who each player has blocked (id -> name, so someone who left stays listed), and the messages they reported. */
+  private blocks = new Map<string, Map<string, string>>();
+  private reports = new Map<string, { ids: Set<number>; at: number }>();
   /** "This round" feed: the current poker street or house-game phase. */
   events: RoundEvent[] = [];
   /** The previous round's result; survives into the next round. */
@@ -491,6 +496,8 @@ export class Room {
     this.reactTimer = null;
     // The party is over: nothing said at this table is kept.
     this.chat = [];
+    this.blocks.clear();
+    this.reports.clear();
   }
 
   addBots(count: number) {
@@ -642,6 +649,40 @@ export class Room {
     this.postChat(p, { reaction: kind });
     return { from: id, kind, at: now };
   }
+
+  /** Report someone else's message. index.ts writes the returned facts to the server log; the table keeps only the id. */
+  report(id: string, msgId: number, reason: ReportReason): { table: string; time: string; reason: ReportReason; reported: string; message: string } {
+    if (!this.player(id)) throw new GameError('Not at this table');
+    if (typeof reason !== 'string' || !Object.hasOwn(REPORT_REASONS, reason)) throw new GameError('Pick a reason');
+    const m = this.chat.find(x => x.id === msgId);
+    if (!m || !m.text || m.system) throw new GameError('That message is gone');
+    if (m.from === id) throw new GameError('That message is yours');
+    const r = this.reports.get(id) ?? { ids: new Set<number>(), at: -Infinity };
+    if (r.ids.has(m.id)) throw new GameError('Already reported');
+    const now = Date.now();
+    if (now - r.at < REPORT_GAP_MS) throw new GameError('Slow down');
+    if (r.ids.size >= REPORTS_MAX) throw new GameError('No more reports at this table');
+    r.ids.add(m.id);
+    r.at = now;
+    this.reports.set(id, r);
+    return { table: this.code, time: new Date(now).toISOString(), reason, reported: m.name, message: m.text };
+  }
+
+  /** Block (or unblock) a player for the rest of the party. Only the blocker's own view changes. */
+  block(id: string, other: string, on: boolean) {
+    if (!this.player(id)) throw new GameError('Not at this table');
+    const mine = this.blocks.get(id) ?? new Map<string, string>();
+    if (!on) { mine.delete(other); return; }
+    if (other === id) throw new GameError("You can't block yourself");
+    // Someone who has left can still have messages in the log.
+    const name = this.player(other)?.name ?? this.chat.find(m => m.from && m.from === other)?.name;
+    if (!name) throw new GameError('That player is gone');
+    mine.set(other, name);
+    this.blocks.set(id, mine);
+  }
+
+  /** Has `id` blocked `other`? index.ts asks before it fans out a reaction. */
+  hasBlocked(id: string, other: string): boolean { return !!this.blocks.get(id)?.has(other); }
 
   private postChat(p: Player | null, body: { text?: string; reaction?: ReactKind; system?: boolean }) {
     this.chat.push({ id: ++this.chatSeq, from: p?.id ?? '', name: p?.name ?? '', ...body });
@@ -2512,7 +2553,9 @@ export class Room {
       startingChips: this.startingChips,
       winners: h?.winners ?? [],
       log: this.log.slice(-12),
-      chat: this.chat,
+      chat: this.chat.filter(m => !this.hasBlocked(forId, m.from)),
+      blocked: [...this.blocks.get(forId) ?? []].map(([id, name]) => ({ id, name })),
+      reported: [...this.reports.get(forId)?.ids ?? []],
       events: this.events,
       lastResult: this.lastResult,
       roomName: this.roomName,

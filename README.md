@@ -6,7 +6,7 @@
 
 ![Lobby, the game picker and a Hold'em hand](docs/screens.png)
 
-No app store, no accounts, no real money: everyone starts with play chips, and you settle up however your group likes.
+No app store, no accounts, no real money: everyone starts with the same play chips, and the night ends with the final chip standings.
 
 ## Games
 

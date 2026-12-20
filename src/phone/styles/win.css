@@ -46,9 +46,6 @@
 .night-rank { font-family: var(--font-pixel); font-size: var(--fs-min); width: 28px; }
 .night-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .night-row--first .px-gain, .night-row--first .px-loss, .night-row--first .px-even { color: var(--ink); }
-.night-panel { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-.night-pay { display: flex; align-items: center; gap: 8px; font-size: 22px; }
-.night-pay .px-num { margin-left: auto; color: var(--yellow); }
 .night-awards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .night-award { padding: 10px 6px; text-align: center; display: flex; flex-direction: column; gap: 4px; }
 .night-award b { font-weight: normal; font-size: 22px; line-height: 1; }
