@@ -1,3 +1,5 @@
+import { isNativeApp } from './device';
+
 /**
  * Tablets below the web breakpoint (iPad portrait: 744–834 wide) get the phone-size screens. Instead of
  * a phone layout stretched across a tablet, the page is laid out at a big-phone size (about 820 tall)
@@ -10,9 +12,10 @@ const LOGICAL_H = 820;
 
 function target(): string {
   if (typeof screen === 'undefined') return DEVICE;
-  const a = screen.width, b = screen.height;
+  // The app's window can be smaller than the iPad's screen; outerWidth/Height are the window's, whatever the scale.
+  const a = isNativeApp() ? outerWidth : screen.width, b = isNativeApp() ? outerHeight : screen.height;
   if (!a || !b || Math.min(a, b) < 600) return DEVICE;
-  const type = screen.orientation?.type;
+  const type = isNativeApp() ? (a > b ? 'landscape' : 'portrait') : screen.orientation?.type;
   const landscape = type ? type.startsWith('landscape') : matchMedia('(orientation: landscape)').matches;
   const w = landscape ? Math.max(a, b) : Math.min(a, b);
   const h = landscape ? Math.min(a, b) : Math.max(a, b);

@@ -19,5 +19,5 @@ export function isPhoneOrTablet(): boolean {
 
 /** iPhone, iPad (which can report itself as a Mac) or iPhone Duo: the devices the app is for. */
 export function isAppleMobile(): boolean {
-  return isPhoneOrTablet() && (/iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel');
+  return isPhoneOrTablet() && !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel');
 }
