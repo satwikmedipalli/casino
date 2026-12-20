@@ -530,6 +530,9 @@ export class Room {
   byToken(token: string) { return this.players.find(p => p.token === token); }
   player(id: string) { return this.players.find(p => p.id === id); }
 
+  /** Someone is here. Bots are always "connected", so they do not count. */
+  get occupied() { return this.players.some(p => p.connected && !p.bot); }
+
   setConnected(id: string, connected: boolean) {
     const p = this.player(id);
     if (!p) return;

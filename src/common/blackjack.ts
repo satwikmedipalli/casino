@@ -1,4 +1,4 @@
-// Blackjack client helpers shared by the web (src/web/screens/Blackjack.tsx) and phone (src/phone/screens/Blackjack.tsx) screens.
+// Blackjack client helpers for src/web/screens/Blackjack.tsx (the website and the app).
 import { useEffect, useRef, useState } from 'react';
 import { BJ_SIDES, HOUSE_ID, HOUSE_NAME, fmt } from '../../shared/types';
 import type { BJHandView, BJSeatView, BJSide, BJView, ClientMsg, RoundEvent, TableView } from '../../shared/types';

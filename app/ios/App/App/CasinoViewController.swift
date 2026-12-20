@@ -41,7 +41,7 @@ class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
 
     override func load() {
         NotificationCenter.default.addObserver(forName: .casinoShake, object: nil, queue: .main) { [weak self] _ in
-            self?.notifyListeners("shake", data: [:])
+            self?.notifyListeners("shake", data: ["at": Date().timeIntervalSince1970 * 1000])
         }
     }
 

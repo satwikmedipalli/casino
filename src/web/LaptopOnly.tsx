@@ -12,7 +12,8 @@ function goToStore(code: string) {
     if (code && sessionStorage.getItem(SENT_KEY) === code) return;
     sessionStorage.setItem(SENT_KEY, code);
   } catch { /* private mode */ }
-  location.assign(APP_STORE_URL);
+  // Replaces this page, so Back never lands here and bounces to the store again.
+  location.replace(APP_STORE_URL);
 }
 
 /** Shown in place of the game: on a phone or tablet browser ('device'), or in a laptop window too small for the table ('window'). */

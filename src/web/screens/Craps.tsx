@@ -69,9 +69,13 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
   const { s, send, talk, me } = core;
   const c = s.craps!;
   const t = useCrapsTable(s, c, me, send);
-  useShake(t.canRoll ? t.roll : null);
   const { who, y, bets, point, down } = t;
   const docked = useTalkDocked();
+  // Moving the phone while something covers the table (rules, host, chat, a sheet) or while typing is not a roll.
+  useShake(t.canRoll ? () => {
+    const covered = (talk.open && !docked) || document.querySelector('[role="dialog"], [role="alertdialog"], .w-shell--rail-open, .w-overlay:not(:empty)');
+    if (!covered && !document.activeElement?.matches('input, textarea')) t.roll();
+  } : null);
   const [help, setHelp] = useState(false);
   // App on a very short phone: the felt does not fit at a size a finger can use, so hard ways and one-roll bets
   // take the place of the line bets while their tab is on. Everywhere else the whole felt is on screen.

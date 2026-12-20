@@ -1,5 +1,5 @@
 // Web landing page: hero + Play panel side by side, the four games in a row underneath. Fills any desktop size.
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { fmt } from '../../../shared/types';
 import type { Poker } from '../../net';
 import {
@@ -62,9 +62,11 @@ function GameCards() {
 }
 
 /** Landing page (no table yet). */
-export function WebHome({ poker }: { poker: Poker }) {
+export function WebHome({ poker, invite = 0 }: { poker: Poker; invite?: number }) {
   const [name, setName] = useState(readName);
   const [code, setCode] = useState(codeFromLink);
+  // App: an invite link opened while this page is up fills in the code and touches nothing else.
+  useEffect(() => { if (invite) setCode(codeFromLink()); }, [invite]);
   const rejoining = poker.hasSession && !poker.state;
   const nameOk = name.trim().length > 0;
   const go = (bots?: number) => {
@@ -79,7 +81,7 @@ export function WebHome({ poker }: { poker: Poker }) {
   };
 
   return (
-    <WebPage label="Casino" right={<span className="wh-top-note">Play chips only · up to {MAX_PLAYERS} players</span>}>
+    <WebPage label="Casino" legal right={<span className="wh-top-note">Play chips only · up to {MAX_PLAYERS} players</span>}>
       <div className="wh">
         <Hero />
         <section className="wh-play px-panel" aria-label="Play">

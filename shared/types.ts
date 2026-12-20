@@ -410,12 +410,12 @@ export interface SecretHit {
 }
 
 export type ClientMsg =
-  | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number; weekday?: string } // any bots = practice with 4
+  | { t: 'create'; name: string; startingChips: number; bb: number; bots?: number; weekday?: string; ref?: string } // any bots = practice with 4; ref = this one tap, so asking again never makes a second party
   | { t: 'rename'; name: string }   // host only
   | { t: 'settings'; startingChips?: number; turnSecs?: number; bb?: number; secretBets?: { on: boolean; amount: number }; oneGame?: GameId | null } // host only
   | { t: 'limits'; keep: true } | ({ t: 'limits'; keep: false; bb?: number; min?: number; max?: number } & BankChoice) // the dealer, during confirm
   | { t: 'extend' }
-  | { t: 'join'; code: string; name: string; token?: string }
+  | { t: 'join'; code: string; name: string; token?: string; ref?: string }
   | { t: 'start' }
   | { t: 'choose'; game: GameId; target?: number; farthest?: boolean; bj?: { min: number; max: number; rules?: Partial<BJRules> } & BankChoice; bac?: { min: number; max: number; rules?: Partial<BacRules> } & BankChoice; craps?: { min: number; max: number } & BankChoice }
   | { t: 'act'; action: Action; amount?: number }

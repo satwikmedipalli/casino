@@ -90,12 +90,12 @@ export function installNative() {
   setTimeout(() => { void document.fonts.ready.then(() => requestAnimationFrame(() => call('Shell', 'ready'))); }, 50);
 }
 
-/** Shake to roll. iOS itself reports the shake, so nobody is asked for permission. */
+/** Shake to roll. iOS itself reports the shake, so nobody is asked for permission. One made while an alert was up arrives late and is ignored. */
 export function useShake(onShake: (() => void) | null) {
   const cb = useRef(onShake);
   cb.current = onShake;
   const on = !!onShake;
-  useEffect(() => (NATIVE && on ? listen('Shell', 'shake', () => cb.current?.()) : undefined), [on]);
+  useEffect(() => (NATIVE && on ? listen('Shell', 'shake', ({ at }: { at: number }) => { if (Date.now() - at < 500) cb.current?.(); }) : undefined), [on]);
 }
 
 /** Keep the screen on while `on`. */
@@ -113,26 +113,32 @@ const codeIn = (url: string): string => {
   const code = /[?&]code=([A-Za-z]{4})(?:&|#|$)/.exec(url)?.[1] ?? '';
   return code.toUpperCase();
 };
-/**
- * An invite link opened the app: put its code where Home looks for it (?code=). The number returned changes
- * so Home starts again with the code filled in. At a table nothing restarts: the code waits until you leave.
- */
-export function useInviteLink(tableCode: string | undefined): number {
-  const [n, setN] = useState(0);
-  const seated = useRef(false);
-  seated.current = !!tableCode;
+export interface Invite {
+  /** Goes up with every link opened: Home then takes the code from ?code=. */
+  n: number;
+  /** The party the link is for, while you sit at another one; '' otherwise. */
+  other: string;
+  /** Forget the link. */
+  drop: () => void;
+}
+/** An invite link opened the app: its code goes where Home looks for it (?code=). At another table the player is asked first. */
+export function useInviteLink(tableCode: string | undefined, atHome: boolean): Invite {
+  const [link, setLink] = useState({ n: 0, code: '' });
   useEffect(() => {
     if (!NATIVE) return;
     return listen('App', 'appUrlOpen', ({ url }: { url: string }) => {
       const code = codeIn(url);
       if (!code) return;
       history.replaceState(null, '', `/?code=${code}`);
-      if (!seated.current) setN(x => x + 1);
+      setLink(x => ({ n: x.n + 1, code }));
     });
   }, []);
+  const drop = () => { history.replaceState(null, '', '/'); setLink(x => ({ ...x, code: '' })); };
   // Used: the next visit to Home starts empty.
   useEffect(() => {
-    if (NATIVE && tableCode && codeIn(location.search) === tableCode) history.replaceState(null, '', '/');
-  }, [tableCode]);
-  return n;
+    if (NATIVE && tableCode && codeIn(location.search) === tableCode) drop();
+  }, [tableCode, link.n]);
+  // On Home the code is simply filled in: nothing left to ask about later.
+  useEffect(() => { if (atHome && link.code) setLink(x => ({ ...x, code: '' })); }, [atHome, link.code]);
+  return { n: link.n, other: tableCode && link.code !== tableCode ? link.code : '', drop };
 }

@@ -31,3 +31,4 @@ Everything the app adds to the game (haptics, sharing, keep awake, shake, reconn
 ## Before uploading
 
 Run `app/run.sh --build-only` with no `--server`, so the app inside Xcode talks to the live server, then Product > Archive.
+A Release build stops with an error if the game inside it was built for a local server.

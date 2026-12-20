@@ -4,12 +4,15 @@ import path from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { ClientMsg, ReactKind, ServerMsg } from '../shared/types';
 import { GameError, Room } from './table';
+import { forgetEmpty } from './forget';
 import { isBlocked } from './safety';
 import { appSiteAssociation } from './appLinks';
 
 const PORT = Number(process.env.PORT ?? 3001);
 const rooms = new Map<string, Room>();
 const sockets = new Map<WebSocket, { code: string; playerId: string }>();
+/** Seats given out, by the ref of the create or join that asked: a phone that lost the answer asks again and gets the same seat. */
+const answered = new Map<string, { code: string; playerId: string }>();
 
 const app = express();
 const dist = path.resolve(process.cwd(), 'dist');
@@ -58,7 +61,22 @@ function attach(ws: WebSocket, room: Room, playerId: string) {
   room.setConnected(playerId, true);
 }
 
+function remember(ref: unknown, code: string, playerId: string) {
+  if (typeof ref === 'string' && ref.length >= 16 && ref.length <= 64) answered.set(ref, { code, playerId });
+}
+
 function handle(ws: WebSocket, msg: ClientMsg) {
+  if ((msg.t === 'create' || msg.t === 'join') && typeof msg.ref === 'string') {
+    const a = answered.get(msg.ref);
+    const room = a && rooms.get(a.code);
+    const p = room?.player(a!.playerId);
+    if (room && p && !p.leaving) {
+      attach(ws, room, p.id);
+      send(ws, { t: 'joined', code: room.code, token: p.token });
+      broadcast(room);
+      return;
+    }
+  }
   if (msg.t === 'create') {
     const startingChips = Math.max(1, Math.min(1_000_000, Math.floor(msg.startingChips)));
     const bb = Math.max(2, Math.min(startingChips, Math.floor(msg.bb)));
@@ -77,6 +95,7 @@ function handle(ws: WebSocket, msg: ClientMsg) {
       room.addBots(4);
     }
     attach(ws, room, p.id);
+    remember(msg.ref, code, p.id);
     send(ws, { t: 'joined', code, token: p.token });
     if (room.practice) room.start(p.id);
     broadcast(room);
@@ -89,6 +108,7 @@ function handle(ws: WebSocket, msg: ClientMsg) {
     const existing = msg.token ? room.byToken(msg.token) : undefined;
     const p = existing ?? room.addPlayer(msg.name);
     attach(ws, room, p.id);
+    remember(msg.ref, room.code, p.id);
     send(ws, { t: 'joined', code: room.code, token: p.token });
     broadcast(room);
     return;
@@ -164,14 +184,10 @@ wss.on('connection', ws => {
   });
 });
 
-// Forget tables nobody has been connected to for an hour.
 const lastSeen = new Map<string, number>();
 setInterval(() => {
-  const now = Date.now();
-  for (const [code, room] of rooms) {
-    if (room.players.some(p => p.connected) || !lastSeen.has(code)) lastSeen.set(code, now);
-    else if (now - lastSeen.get(code)! > 60 * 60_000) { room.dispose(); rooms.delete(code); lastSeen.delete(code); }
-  }
+  forgetEmpty(rooms, lastSeen, Date.now());
+  for (const [ref, a] of answered) if (!rooms.has(a.code)) answered.delete(ref);
 }, 60_000);
 
 server.listen(PORT, () => console.log(`Poker server on http://localhost:${PORT}`));

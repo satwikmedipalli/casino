@@ -7,3 +7,10 @@ export const peelFeed = {
   push(p: PeelMsg) { for (const fn of listeners) fn(p); },
   on(fn: (p: PeelMsg) => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
 };
+
+/** The app lost a tap: a card you opened goes back face down unless the table has it open too. */
+const checks = new Set<() => void>();
+export const cardCheck = {
+  push() { for (const fn of checks) fn(); },
+  on(fn: () => void) { checks.add(fn); return () => { checks.delete(fn); }; },
+};

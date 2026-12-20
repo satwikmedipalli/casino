@@ -4,7 +4,10 @@ import { IN_APP, useFormFactor } from './common/formFactor';
 import { WebApp } from './web/WebApp';
 import { LaptopOnly } from './web/LaptopOnly';
 import { isPhoneOrTablet } from './common/device';
-import { useInviteLink, useKeepAwake } from './native';
+import { readName } from './common/lobby';
+import { useInviteLink, useKeepAwake, type Invite } from './native';
+import { Button } from './ui/Button';
+import { BottomSheet } from './ui/Sheet';
 
 const BLOCKED = !IN_APP && isPhoneOrTablet();
 
@@ -16,18 +19,44 @@ const BLOCKED = !IN_APP && isPhoneOrTablet();
 export function App() {
   const poker = usePoker();
   const ff = useFormFactor();
-  const invite = useInviteLink(poker.state?.code);
+  const invite = useInviteLink(poker.state?.code, !poker.state && !poker.hasSession);
   useKeepAwake(!!poker.state);
   if (IN_APP) {
     return (
       <>
-        <WebApp key={invite} poker={poker} />
+        <WebApp poker={poker} invite={invite.n} />
+        <OtherParty poker={poker} invite={invite} />
         {!poker.hasSession && !poker.state && <NoConnection connected={poker.connected} />}
       </>
     );
   }
   if (BLOCKED) return <LaptopOnly why="device" />;
   return ff === 'web' ? <WebApp poker={poker} /> : <LaptopOnly why="window" />;
+}
+
+/** An invite to another party while you sit at one: nothing happens until the player chooses. */
+function OtherParty({ poker, invite }: { poker: Poker; invite: Invite }) {
+  const s = poker.state;
+  const [going, setGoing] = useState<{ code: string; name: string } | null>(null);
+  const away = !s && !poker.hasSession;
+  useEffect(() => {
+    if (!going || !away) return;
+    setGoing(null);
+    poker.join(going.code, going.name);
+  }, [going, away]);
+  if (!s || !invite.other || going) return null;
+  return (
+    <BottomSheet open onClose={invite.drop} title={`Join party ${invite.other}?`}>
+      <div className="w-host-sheet">
+        <p style={{ margin: 0, font: 'var(--fs-body) / 1.3 var(--font-num)' }}>You are at {s.practice ? 'a practice table' : `party ${s.code}`}. Joining {invite.other} means leaving it.</p>
+        <Button block color="blue" onClick={() => {
+          setGoing({ code: invite.other, name: readName() || s.seats.find(x => x.id === s.you)?.name || 'Player' });
+          poker.send({ t: 'leave' });
+        }}>Leave and join {invite.other}</Button>
+        <Button block color="panel" onClick={invite.drop}>Stay here</Button>
+      </div>
+    </BottomSheet>
+  );
 }
 
 /** App home without the server: say so, instead of buttons that seem dead. Waits a moment so a normal start shows nothing. */
