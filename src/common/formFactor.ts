@@ -24,9 +24,10 @@ function mark() {
   c.add('app');
   c.toggle('app-phone', ff === 'phone');
   c.toggle('app-typing', typing());
-  // An iPad in a window has the system's window buttons top left. Windowed = smaller than the screen (a keyboard only shortens it).
-  const w = window.innerWidth, h = window.innerHeight, small = Math.min(w, h);
-  const windowed = w < screen.width - 8 && small >= 600;
+  // An iPad window has the system's window buttons top left. Full screen, the window is exactly as wide as one side of the screen
+  // (a keyboard only shortens it). iPads start at 744; iPhones, the open Duo (669) included, have no windows.
+  const is = (side: number) => Math.abs(window.outerWidth - side) <= 8;
+  const windowed = Math.min(screen.width, screen.height) >= 700 && !is(screen.width) && !is(screen.height);
   c.toggle('app-win', windowed);
 }
 
