@@ -5,6 +5,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import type { ClientMsg, ReactKind, ServerMsg } from '../shared/types';
 import { GameError, Room } from './table';
 import { isBlocked } from './safety';
+import { appSiteAssociation } from './appLinks';
 
 const PORT = Number(process.env.PORT ?? 3001);
 const rooms = new Map<string, Room>();
@@ -12,6 +13,10 @@ const sockets = new Map<WebSocket, { code: string; playerId: string }>();
 
 const app = express();
 const dist = path.resolve(process.cwd(), 'dist');
+app.get('/.well-known/apple-app-site-association', (_req, res) => {
+  const links = appSiteAssociation();
+  if (links) res.json(links); else res.sendStatus(404);
+});
 app.use(express.static(dist));
 app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 

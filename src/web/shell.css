@@ -130,6 +130,8 @@
 .lo-logo { margin: 0; font-family: var(--font-pixel); font-size: clamp(32px, 9vw, 56px); letter-spacing: 0.08em; color: var(--yellow); }
 .lo-title { margin: 0; font-family: var(--font-pixel); font-size: 20px; line-height: 1.3; }
 .lo-text { margin: 0; font-size: 18px; line-height: 1.45; }
+.lo-code { margin: 0; font-family: var(--font-pixel); font-size: 40px; letter-spacing: 0.15em; color: var(--yellow); user-select: text; -webkit-user-select: text; }
+.lo-link { display: inline-block; padding: 10px 4px; color: var(--yellow); }
 
 /* Room for the lifted player inside the scrolling lists, so the lift is never cut off. */
 .w-rail-players, .wb-players, .wcx-players, .bjw-players { padding: 6px 0 10px !important; margin-bottom: -10px !important; }

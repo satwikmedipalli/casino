@@ -16,3 +16,8 @@ export function isPhoneOrTablet(): boolean {
   if (/iPhone|iPad|iPod|Android|Mobi|Silk|Kindle|PlayBook|BlackBerry|Windows Phone/i.test(ua)) return true;
   return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
 }
+
+/** iPhone, iPad (which can report itself as a Mac) or iPhone Duo: the devices the app is for. */
+export function isAppleMobile(): boolean {
+  return isPhoneOrTablet() && (/iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel');
+}

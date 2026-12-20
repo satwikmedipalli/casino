@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { peelFeed } from './common/peelFeed';
+import { isNativeApp } from './common/device';
+import { onConnectionChange, socketUrl } from './native';
 import type { ClientMsg, ReactKind, SecretHit, ServerMsg, TableView } from '../shared/types';
 
 export interface ReactionEvent { from: string; kind: ReactKind; at: number }
@@ -13,6 +15,11 @@ export function loadSession(): Session | null {
 function saveSession(s: Session | null) {
   try { s ? localStorage.setItem(SESSION_KEY, JSON.stringify(s)) : localStorage.removeItem(SESSION_KEY); } catch { /* private mode */ }
 }
+
+/** In the app a tap made while the connection was down is only worth sending for this long: later it could land on another turn. */
+const STALE_MS = 3000;
+/** In the app, give up on a connection that never opens (a dead network) and try again. */
+const OPEN_MS = 15_000;
 
 export interface Poker {
   state: TableView | null;
@@ -37,7 +44,7 @@ export function usePoker(): Poker {
   const [error, setError] = useState<string | null>(null);
   const [hasSession, setHasSession] = useState(() => !!loadSession());
   const ws = useRef<WebSocket | null>(null);
-  const queue = useRef<ClientMsg[]>([]);
+  const queue = useRef<{ m: ClientMsg; at: number }[]>([]);
   const session = useRef<Session | null>(loadSession());
   const pendingName = useRef('');
   const reactionListeners = useRef(new Set<(r: ReactionEvent) => void>());
@@ -46,17 +53,21 @@ export function usePoker(): Poker {
   useEffect(() => {
     let stopped = false;
     let retry: number | undefined;
+    let giveUp: number | undefined;
+    const native = isNativeApp();
 
     const connect = () => {
       if (stopped) return;
-      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      const sock = new WebSocket(`${proto}://${location.host}/ws`);
+      const sock = new WebSocket(socketUrl());
       ws.current = sock;
+      if (native) giveUp = window.setTimeout(() => { if (sock.readyState === WebSocket.CONNECTING) renew(); }, OPEN_MS);
       sock.onopen = () => {
         setConnected(true);
         const s = session.current;
         if (s) sock.send(JSON.stringify({ t: 'join', code: s.code, name: s.name, token: s.token }));
-        for (const m of queue.current.splice(0)) sock.send(JSON.stringify(m));
+        for (const { m, at } of queue.current.splice(0)) {
+          if (!native || m.t === 'create' || m.t === 'join' || Date.now() - at < STALE_MS) sock.send(JSON.stringify(m));
+        }
       };
       sock.onmessage = e => {
         const msg: ServerMsg = JSON.parse(e.data);
@@ -88,6 +99,18 @@ export function usePoker(): Poker {
       };
     };
 
+    /** Let go of the socket without waiting for it to notice it is dead. */
+    const drop = () => {
+      const sock = ws.current;
+      clearTimeout(retry);
+      clearTimeout(giveUp);
+      if (sock) { sock.onopen = sock.onmessage = sock.onclose = null; sock.close(); }
+      ws.current = null;
+      setConnected(false);
+    };
+    const renew = () => { drop(); connect(); };
+    const offNative = onConnectionChange(renew, () => { drop(); retry = window.setTimeout(connect, 1000); });
+
     // iOS drops sockets when the app is backgrounded; reconnect as soon as it's visible again.
     const onVisible = () => {
       if (document.visibilityState === 'visible' && !ws.current) { clearTimeout(retry); connect(); }
@@ -97,6 +120,8 @@ export function usePoker(): Poker {
     return () => {
       stopped = true;
       clearTimeout(retry);
+      clearTimeout(giveUp);
+      offNative();
       document.removeEventListener('visibilitychange', onVisible);
       ws.current?.close();
     };
@@ -105,7 +130,11 @@ export function usePoker(): Poker {
   const send = useCallback((msg: ClientMsg) => {
     const sock = ws.current;
     if (sock && sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify(msg));
-    else queue.current.push(msg);
+    else {
+      // In the app, tapping Start or Join again while waiting replaces the first tap.
+      if (isNativeApp() && (msg.t === 'create' || msg.t === 'join')) queue.current = queue.current.filter(q => q.m.t !== 'create' && q.m.t !== 'join');
+      queue.current.push({ m: msg, at: Date.now() });
+    }
   }, []);
 
   const onReaction = useCallback((fn: (r: ReactionEvent) => void) => {
