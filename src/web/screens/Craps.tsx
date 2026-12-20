@@ -1,11 +1,12 @@
 // Web Craps: the whole layout on one felt inside WebShell. Every bet is on screen at once
 // (no "More bets" toggle); chips, Take down and Roll live in the dock.
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { CRAPS_HELP, CRAPS_POINTS, crapsName, fmt } from '../../../shared/types';
 import type { CrapsKey, CrapsView } from '../../../shared/types';
 import {
   HARD_WAYS, LAY_PAY, ODDS_PAY, ONE_ROLL, PLACE_PAY, feedLine, houseLabel, useCrapsTable, useDiceFaces, type Who,
 } from '../../common/craps';
+import { useShake } from '../../native';
 import { FeedBubble, TableTalk } from '../../TableTalk';
 import { AvatarTile } from '../../ui/Avatar';
 import { Button, IconButton } from '../../ui/Button';
@@ -16,7 +17,9 @@ import { Inset, Panel } from '../../ui/Panel';
 import { ResultsGrid } from '../../ui/ResultsGrid';
 import { Switch } from '../../ui/Switch';
 import { TurnBanner } from '../../ui/TurnBanner';
-import { WebShell, useTalkDocked } from '../WebShell';
+import { useCompact } from '../../common/formFactor';
+import { useBox } from '../../common/baccarat';
+import { WebShell, useTalkAs, useTalkDocked } from '../WebShell';
 import type { WebScreenProps } from '../types';
 import { WebHostMenu } from './Overlays';
 import '../craps.css';
@@ -66,9 +69,30 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
   const { s, send, talk, me } = core;
   const c = s.craps!;
   const t = useCrapsTable(s, c, me, send);
+  useShake(t.canRoll ? t.roll : null);
   const { who, y, bets, point, down } = t;
   const docked = useTalkDocked();
   const [help, setHelp] = useState(false);
+  // App on a very short phone: the felt does not fit at a size a finger can use, so hard ways and one-roll bets
+  // take the place of the line bets while their tab is on. Everywhere else the whole felt is on screen.
+  const compact = useCompact();
+  const [feltRef, felt] = useBox<HTMLDivElement>();
+  const [props, setProps] = useState(false);
+  const oddsRow = point !== null && CRAPS_POINTS.some(n => bets[`come${n}`] || bets[`dc${n}`]);
+  const [tight, setTight] = useState(false);
+  const chipsOn = c.seats.reduce((t, z) => t + Object.keys(z.bets).length, 0);
+  useLayoutEffect(() => {
+    const el = feltRef.current;
+    if (!el || !compact) { setTight(false); return; }
+    // Try the whole felt, see whether it fits, then put back what was there.
+    const was = el.className;
+    el.className = 'wcx-felt';
+    const main = el.querySelector('.wcx-main')!;
+    const over = main.scrollHeight > main.clientHeight + 2 || el.scrollHeight > el.clientHeight + 2
+      || [...el.querySelectorAll('.wcx-grid .wcx-spot-btn')].some(x => x.clientWidth < 43);
+    el.className = was;
+    setTight(over);
+  }, [compact, felt.w, felt.h, oddsRow, chipsOn > 0]);
 
   const spot = (k: CrapsKey, label: string, sub?: string, cls = '') => (
     <div key={k} className={`wcx-spot ${cls} ${bets[k] ? 'mine' : ''}`}>
@@ -134,7 +158,7 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
   );
 
   const stage = (
-    <div className="wcx-felt">
+    <div className={`wcx-felt ${tight ? `wcx-tight ${props ? 'wcx-tight--props' : ''}` : ''}`} ref={feltRef}>
       <div className="wcx-main">
         <div className="wcx-top" aria-live="polite">
           <Dice c={c} />
@@ -147,6 +171,7 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
             {t.done && c.ended && <div className="px-label">{c.ended}</div>}
             {!t.outcomeLine && !t.done && <div className="wcx-puckline px-label">{point === null ? 'Come-out roll · puck off' : `The point is ${point}`}</div>}
           </div>
+          {tight && <Button size="sm" color="panel" className="wcx-tab" aria-pressed={props} onClick={() => setProps(v => !v)}>{props ? 'Line bets' : 'Hard ways'}</Button>}
         </div>
 
         <div className="wcx-points">
@@ -249,7 +274,7 @@ export function WebCraps({ core, overlay, extras }: WebScreenProps) {
         <Button size="sm" color="panel" onClick={core.onLeave}>Leave</Button>
       </>}
       rail={rail} stage={stage} dock={dock}
-      talk={<TableTalk talk={talk} as="docked" />} talkOpen={talk.open} onTalkClose={() => talk.setOpen(false)}
+      talk={<TableTalk talk={talk} as={useTalkAs()} />} talkOpen={talk.open} onTalkClose={() => talk.setOpen(false)}
       overlay={overlay}>
       {extras}
     </WebShell>

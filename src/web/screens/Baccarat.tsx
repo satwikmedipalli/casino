@@ -13,7 +13,9 @@ import { useReducedMotion } from '../../ui/motion';
 import { FeedBubble, ReactionLayer, TableTalk } from '../../TableTalk';
 import { ROAD_ROWS, bacBanner, bacEventText, bacStake, bacSubtitle, sideGrid, spotBettors, spotInfo, useBaccarat, useBox, type Bac } from '../../common/baccarat';
 import { BacFocusStage } from '../../common/BaccaratSqueeze';
-import { WebShell, useTalkDocked } from '../WebShell';
+import { IN_APP, useCompact } from '../../common/formFactor';
+import { TapTip } from '../../ui/TapTip';
+import { WebShell, useTalkAs, useTalkDocked } from '../WebShell';
 import type { WebScreenProps } from '../types';
 import { WebHostMenu } from './Overlays';
 import '../baccarat.css';
@@ -53,7 +55,7 @@ export function WebBaccarat({ core, overlay, extras }: WebScreenProps) {
       rail={<Rail b={b} s={s} talk={talk} />}
       stage={<Felt b={b} handNo={s.handNo} send={send} />}
       dock={<Dock b={b} send={send} rebuy={s.startingChips} />}
-      talk={<TableTalk talk={talk} as="docked" />} talkOpen={talk.open} onTalkClose={() => talk.setOpen(false)}
+      talk={<TableTalk talk={talk} as={useTalkAs()} />} talkOpen={talk.open} onTalkClose={() => talk.setOpen(false)}
       overlay={overlay}>
       <ReactionLayer talk={talk} />
       {extras}
@@ -67,13 +69,19 @@ function Felt({ b, handNo, send }: { b: Bac; handNo: number; send: WebScreenProp
   const reduced = useReducedMotion();
   const [topRef, top] = useBox<HTMLDivElement>();
   const live = bac.step !== 'bet'; // bets are locked: the card being opened takes the middle
+  // App on a phone held upright: the card being opened goes under the two hands, as large as the felt allows.
+  const phone = useCompact();
+  const under = phone && live && window.innerHeight > window.innerWidth && window.innerHeight > 600;
 
   // Cards fill the hands band: two hands side by side, up to 3 cards each (2.6 card widths with the overlap).
   // The card in the middle: as tall as the band allows, a third of its width at most.
-  const focusW = Math.max(90, Math.min(380, Math.floor(Math.min(top.w * 0.32, (top.h - 64) / 1.4))));
-  const handW = live ? (top.w - focusW - 6 * 16) / 2 : (top.w - 3 * 16) / 2;
-  const cardH = top.h - 96; // hand header + padding
-  const cardW = Math.max(48, Math.min(220, Math.floor(Math.min(handW / 2.8, cardH / 1.4))));
+  const smallH = Math.round(Math.max(30, Math.min(44, top.h * 0.1)) * 1.4); // the hands above it
+  const focusW = under
+    ? Math.max(90, Math.min(380, Math.floor(Math.min(top.w * 0.8, (top.h - smallH - 98) / 1.4))))
+    : Math.max(90, Math.min(380, Math.floor(Math.min(top.w * 0.32, (top.h - (phone ? 34 : 64)) / 1.4))));
+  const handW = live && !under ? (top.w - focusW - 6 * 16) / 2 : (top.w - 3 * 16) / 2;
+  const cardH = under ? smallH : top.h - (phone ? 60 : 96); // hand header + padding
+  const cardW = Math.max(under ? 30 : phone ? 32 : 48, Math.min(220, Math.floor(Math.min(handW / 2.8, cardH / 1.4))));
   const hand = (side: 'player' | 'banker') => {
     const cards = bac[side];
     const tot = b.totalOf(side);
@@ -97,7 +105,7 @@ function Felt({ b, handNo, send }: { b: Bac; handNo: number; send: WebScreenProp
                     className={reduced ? '' : 'bac-deal'} style={tuck} />;
             })}
         </div>
-        {live && squeezer && <div className="wb-hand-note">{squeezer === b.me?.id ? 'You squeeze' : `${b.nameOf(squeezer)} squeezes`}</div>}
+        {live && squeezer && !under && <div className="wb-hand-note">{squeezer === b.me?.id ? 'You squeeze' : `${b.nameOf(squeezer)} squeezes`}</div>}
       </div>
     );
   };
@@ -106,11 +114,12 @@ function Felt({ b, handNo, send }: { b: Bac; handNo: number; send: WebScreenProp
   const tagsOn = (spot: BacSpot) => {
     // One tag and "+N" where two would not fit: the narrow Tie spot, and long amounts, below a big window.
     const long = bac.seats.some(y => fmt(y.bets[spot] ?? 0).length > 6);
-    const { shown, rest } = spotBettors(bac, spot, you, top.w < 1200 && (spot === 'tie' || long) ? 1 : 2);
+    const { shown, rest } = spotBettors(bac, spot, you, phone ? (b.mainSpots.length === 1 ? 3 : 1) : top.w < 1200 && (spot === 'tie' || long) ? 1 : 2);
     return (
       <>
         {shown.map(y => <ChipTag key={y.id} name={b.youOr(y.id)} seat={b.seatNo(y.id)} amount={y.bets[spot]!} className={y.id === you ? 'mine' : ''} />)}
-        {rest.length > 0 && (
+        {rest.length > 0 && IN_APP && <TapTip className="px-chiptag bac-more" tip={rest.map(y => `${b.youOr(y.id)} ${fmt(y.bets[spot]!)}`).join(', ')}><span className="px-num">+{rest.length}</span></TapTip>}
+        {rest.length > 0 && !IN_APP && (
           <span className="px-chiptag bac-more" title={rest.map(y => `${b.youOr(y.id)} ${fmt(y.bets[spot]!)}`).join(', ')}
             aria-label={rest.map(y => `${b.youOr(y.id)} ${fmt(y.bets[spot]!)}`).join(', ')}>
             <span className="px-num">+{rest.length}</span>
@@ -120,13 +129,13 @@ function Felt({ b, handNo, send }: { b: Bac; handNo: number; send: WebScreenProp
     );
   };
   const canBet = b.betting && !!b.chipNow;
-  const sides = sideGrid(b.sideSpots.length, b.sideSpots.length <= 5 ? 1 : 2); // one row up to 5, else two full rows
+  const sides = sideGrid(b.sideSpots.length, b.sideSpots.length <= (phone ? 4 : 5) ? 1 : 2); // one row up to 5, else two full rows
 
   return (
-    <div className={`wb-felt ${b.sideSpots.length ? 'has-sides' : ''} ${b.sideSpots.length > 5 ? 'two-rows' : ''} ${live ? 'live' : ''}`}>
-      <div className="wb-top" ref={topRef}>
+    <div className={`wb-felt ${b.sideSpots.length ? 'has-sides' : ''} ${b.sideSpots.length > 5 ? 'two-rows' : ''} ${live ? 'live' : ''} ${bac.step === 'done' ? 'settled' : ''}`}>
+      <div className={`wb-top ${under ? 'wb-top--under' : ''}`} ref={topRef}>
         {hand('player')}
-        {live && <BacFocusStage b={b} handNo={handNo} width={focusW} send={send} />}
+        {live && <BacFocusStage key="focus" b={b} handNo={handNo} width={focusW} send={send} />}
         {hand('banker')}
       </div>
       <div className={`wb-spots n${b.mainSpots.length}`}>

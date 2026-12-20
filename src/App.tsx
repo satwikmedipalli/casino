@@ -1,18 +1,16 @@
 import { useEffect, useState } from 'react';
 import { usePoker, type Poker } from './net';
-import { useFormFactor } from './common/formFactor';
-import { PhoneApp } from './phone/PhoneApp';
+import { IN_APP, useFormFactor } from './common/formFactor';
 import { WebApp } from './web/WebApp';
 import { LaptopOnly } from './web/LaptopOnly';
-import { isNativeApp, isPhoneOrTablet } from './common/device';
+import { isPhoneOrTablet } from './common/device';
 import { useInviteLink, useKeepAwake } from './native';
 
-const APP = isNativeApp();
-const BLOCKED = !APP && isPhoneOrTablet();
+const BLOCKED = !IN_APP && isPhoneOrTablet();
 
 /**
- * The website is for laptops only; the phone front end runs only inside the iPhone/iPad app, where a
- * screen wide enough for the laptop layout (iPad sideways, iPhone Duo open and sideways) shows that one.
+ * The website is for laptops only; phones and tablets use the app. Both run the same screens: in the app,
+ * web/app.css lays them out for a phone, a tablet or an open iPhone Duo, so turning or folding never loses a hand.
  * usePoker() lives above the switch so a resize never drops the socket or the session.
  */
 export function App() {
@@ -20,10 +18,10 @@ export function App() {
   const ff = useFormFactor();
   const invite = useInviteLink(poker.state?.code);
   useKeepAwake(!!poker.state);
-  if (APP) {
+  if (IN_APP) {
     return (
       <>
-        {ff === 'web' ? <WebApp key={invite} poker={poker} /> : <PhoneApp key={invite} poker={poker} />}
+        <WebApp key={invite} poker={poker} />
         {!poker.hasSession && !poker.state && <NoConnection connected={poker.connected} />}
       </>
     );

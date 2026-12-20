@@ -17,7 +17,8 @@ import { Inset } from '../../ui/Panel';
 import { TurnBanner } from '../../ui/TurnBanner';
 import { FeedBubble, ReactionLayer, TableTalk } from '../../TableTalk';
 import type { Talk } from '../../TableTalk';
-import { WebShell, useTalkDocked } from '../WebShell';
+import { CLICK, IN_APP, useCompact } from '../../common/formFactor';
+import { WebShell, useTalkAs, useTalkDocked } from '../WebShell';
 import type { WebScreenProps } from '../types';
 import { WebHostMenu } from './Overlays';
 import { isNightOver } from '../../common/nightApi';
@@ -51,7 +52,7 @@ export function WebPoker({ core, overlay, extras }: WebScreenProps) {
       rail={<PokerRail s={s} me={me} talk={talk} nameOf={nameOf} />}
       stage={<Felt core={core} swap={swap} opened={opened} />}
       dock={<Dock core={core} raising={raising} setRaising={setRaising} swap={canSwap ? swap : null} opened={opened} />}
-      talk={<TableTalk talk={talk} as="docked" />} talkOpen={talk.open} onTalkClose={() => talk.setOpen(false)}
+      talk={<TableTalk talk={talk} as={useTalkAs()} />} talkOpen={talk.open} onTalkClose={() => talk.setOpen(false)}
       overlay={overlay}>
       {extras}
     </WebShell>
@@ -164,21 +165,33 @@ function Felt({ core, swap, opened }: { core: TableCore; swap: Swap; opened: Ope
   const n = holeSlots(s, me);
   const split = !!s.split && n > 0;
   // Your cards are a touch bigger than the board; with two boards they match it so both boards stay big.
-  const HOLE_K = two ? 1 : 1.2;
+  const compact = useCompact(); // app on a phone: your cards are bigger, so a corner is easy to catch
+  const HOLE_K = two ? 1 : compact ? (n <= 3 ? 1.45 : 1.25) : 1.2;
   const hw = Math.round(bw * HOLE_K);
   const others = s.seats.filter(x => x.id !== s.you);
   const cardsH = rows * Math.round(bw * 1.4) + (n ? Math.round(hw * 1.4) : 0);
 
   // Widest the cards may be: 5 board cards across, your hand across, and a sane cap for huge screens.
   const gapPx = Math.max(6, Math.round(W / 140));
+  const across = compact ? 0.97 : 0.86;
   const maxByW = Math.min(
-    (W * 0.86 - 4 * gapPx - (two ? 2 * (H > 1000 ? 110 : 80) + 2 * gapPx : 0)) / 5,
-    n ? (W * 0.86) / (((split ? n + 0.7 : n) * 1.02 + 0.2) * HOLE_K) : Infinity,
-    W / 7.5,
+    (W * across - 4 * gapPx - (two && !compact ? 2 * (H > 1000 ? 110 : 80) + 2 * gapPx : 0)) / 5,
+    n ? (W * across) / (((split ? n + 0.7 : n) * 1.02 + 0.2) * HOLE_K) : Infinity,
+    compact ? Infinity : W / (IN_APP && H > W ? 6 : 7.5), // app: an iPad held upright has the height for bigger cards
   );
 
+  // App: the plates can change height on their own (two rows, or one that slides); the cards then fit again.
+  const [plates, setPlates] = useState(0);
+  useLayoutEffect(() => {
+    const el = compact ? colRef.current?.querySelector<HTMLElement>('.wpk-opps') : null;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setPlates(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [compact, others.length > 0]);
+
   // Loop guard: at most a few corrections per layout situation.
-  const key = `${W}x${H}|${s.handNo}|${s.street}|${s.pending?.kind}|${n}|${others.length}`;
+  const key = `${W}x${H}|${s.handNo}|${s.street}|${s.pending?.kind}|${n}|${others.length}|${plates}`;
   const guard = useRef({ key: '', count: 0 });
   useLayoutEffect(() => {
     const col = colRef.current;
@@ -192,7 +205,7 @@ function Felt({ core, swap, opened }: { core: TableCore; swap: Swap; opened: Ope
       + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     const overhead = natural - cardsH;
     const perBw = rows * 1.4 + (n ? 1.4 * HOLE_K : 0);
-    const fit = Math.floor(Math.max(30, Math.min(maxByW, (H - overhead - 6) / perBw)));
+    const fit = Math.floor(Math.max(compact ? 24 : 30, Math.min(maxByW, (H - overhead - 6) / perBw)));
     if (Math.abs(fit - bw) >= 2 || (natural > H && fit < bw)) { guard.current.count++; setBw(fit); }
   });
 
@@ -246,20 +259,28 @@ function Opponents({ s, others, H }: { s: TableView; others: SeatView[]; H: numb
   // Every chip at the table: no stack, bet or win is ever longer than this.
   const most = fmt(s.seats.reduce((t, x) => t + x.chips, 0) + (s.phase === 'playing' ? potTotalOf(s) : 0));
   const n = others.length;
+  // App on a phone: too many plates for the felt's height go on one row that slides to whoever is acting.
+  const compact = useCompact();
+  const strip = compact && H > 0 && H < (n > 6 ? 440 : n > 4 ? 380 : n > 2 ? (s.split ? 420 : 330) : 250);
+  const actingId = s.phase === 'playing' ? s.toAct : null;
+  useEffect(() => {
+    if (strip) list.current?.querySelector('.wpk-opp--acting')?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [strip, actingId]);
   const slotsMost = Math.max(0, ...others.map(x => holeSlots(s, x)));
   const need = textW + 2 * OPP_PAD;
-  const sideNeed = need + OPP_AVATAR + 2 * OPP_GAP + Math.max(2, slotsMost) * 26;
+  const sideNeed = need + (compact ? 24 : OPP_AVATAR) + 2 * OPP_GAP + Math.max(2, slotsMost) * 26;
   const perRow = Math.max(1, Math.floor((room + OPP_GAP) / (need + OPP_GAP)));
   const rows = n > perRow ? 2 : 1; // never more: the board needs the height, and a long status can wrap
   const cols = Math.ceil(n / rows);
-  const plateW = Math.floor(Math.min(room * 0.6, (room - (cols - 1) * OPP_GAP) / cols));
+  const plateW = strip ? Math.max(sideNeed, Math.floor((room - OPP_GAP) / 2.2)) : Math.floor(Math.min(room * (compact ? 1 : 0.6), (room - (cols - 1) * OPP_GAP) / cols));
   const cardW = Math.max(22, Math.round(H * (rows > 1 ? 0.045 : 0.06)));
+  const avatar = compact ? 24 : OPP_AVATAR;
   const side = plateW >= sideNeed;
-  const cardsRoom = plateW - 2 * OPP_PAD - OPP_AVATAR - OPP_GAP - (side ? textW + OPP_GAP : 0);
+  const cardsRoom = plateW - 2 * OPP_PAD - avatar - OPP_GAP - (side ? textW + OPP_GAP : 0);
   return (
-    <ul ref={list} className={`wpk-opps ${side ? '' : 'wpk-opps--stack'} ${s.split ? 'wpk-opps--split' : ''}`} aria-label="Players">
+    <ul ref={list} className={`wpk-opps ${side ? '' : 'wpk-opps--stack'} ${s.split ? 'wpk-opps--split' : ''} ${strip ? 'wpk-opps--strip' : ''}`} aria-label="Players">
       <li className="wpk-opp-probe" aria-hidden="true"><span ref={probe}>
-        {others.map(x => <span key={x.id} className="wpk-opp-name">{x.name}</span>)}
+        {others.map(x => <span key={x.id} className={`wpk-opp-name ${x.name.length > 11 ? 'long' : ''}`}>{x.name}</span>)}
         <span className="wpk-opp-sub"><b className="wpk-opp-chips px-num">{most}</b><span>Bet {most}</span></span>
       </span></li>
       {others.map(x => {
@@ -271,9 +292,9 @@ function Opponents({ s, others, H }: { s: TableView; others: SeatView[]; H: numb
         const cw = Math.max(16, Math.min(cardW, Math.floor(cardsRoom / Math.max(1, slots)) - 2));
         return (
           <li key={x.id} className={`wpk-opp px-panel ${acting ? 'wpk-opp--acting' : ''} ${x.folded ? 'wpk-opp--folded' : ''}`} style={{ width: plateW }}>
-            <AvatarTile name={x.name} seat={seat} size={32} />
+            <AvatarTile name={x.name} seat={seat} size={avatar} />
             <div className="wpk-opp-id">
-              <span className="wpk-opp-name">{x.name}</span>
+              <span className={`wpk-opp-name ${x.name.length > 11 ? 'long' : ''}`}>{x.name}</span>
               <div className="wpk-opp-sub">
                 <b className="wpk-opp-chips px-num">{fmt(x.chips)}</b>
                 <span className={`wpk-opp-tag ${x.won ? 'wpk-opp-tag--won' : ''}`} title={x.handName}>{x.won ? `+${fmt(x.won)}` : x.handName && !x.folded ? shortNames(x.handName).join('\n') : tag}</span>
@@ -395,7 +416,7 @@ function Dock({ core, raising, setRaising, swap, opened }: { core: TableCore; ra
     const need = kind === 'arrange' ? 4 : kind === 'drop_pair' ? 2 : s.pending!.count;
     return (
       <div className="wpk-dock">
-        <div className="w-dock-status wpk-dock-hint">{pendingTitle(kind, s.pending!.count).replace(/\btap\b/i, m => (m[0] === 'T' ? 'Click' : 'click'))} <b className="px-num">{Math.min(picked.length, need)}/{need}</b></div>
+        <div className="w-dock-status wpk-dock-hint">{pendingTitle(kind, s.pending!.count).replace(/\btap\b/i, m => (m[0] === 'T' ? CLICK : CLICK.toLowerCase()))} <b className="px-num">{Math.min(picked.length, need)}/{need}</b></div>
         {!opened.all && swapBtn}
         {kind === 'arrange' && <Button color="panel" className="wpk-act wpk-act--side" onClick={() => setPicked([])}>Reset</Button>}
         <Button color="blue" className="wpk-act" disabled={!ready} onClick={() => send(msg)}>{label}</Button>

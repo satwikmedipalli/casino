@@ -1,6 +1,6 @@
 // Everything the iPhone/iPad app adds on top of the game. On the website every function here does nothing.
 // The plugins come from the app's own project (app/), so the site needs no extra packages.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SITE_URL } from '../shared/app';
 import { isNativeApp } from './common/device';
 
@@ -86,12 +86,14 @@ export function installNative() {
   own('vibrate', () => { pulse('open'); return true; });
   // Closing the sheet is an answer too, so it is not an error.
   own('share', (d: ShareData) => plugin('Share')!.share({ title: d.title, text: d.text, url: d.url }).catch(() => {}));
-  // A shake is reported by iOS itself, so nobody is asked for permission; Craps listens for this event.
-  listen('Shell', 'shake', () => {
-    const e = new Event('devicemotion');
-    Object.defineProperty(e, 'accelerationIncludingGravity', { value: { x: 30, y: 0, z: 0 } });
-    window.dispatchEvent(e);
-  });
+}
+
+/** Shake to roll. iOS itself reports the shake, so nobody is asked for permission. */
+export function useShake(onShake: (() => void) | null) {
+  const cb = useRef(onShake);
+  cb.current = onShake;
+  const on = !!onShake;
+  useEffect(() => (NATIVE && on ? listen('Shell', 'shake', () => cb.current?.()) : undefined), [on]);
 }
 
 /** Keep the screen on while `on`. */
@@ -111,17 +113,19 @@ const codeIn = (url: string): string => {
 };
 /**
  * An invite link opened the app: put its code where Home looks for it (?code=). The number returned changes
- * so Home starts again with the code filled in. At a table it waits there until you leave.
+ * so Home starts again with the code filled in. At a table nothing restarts: the code waits until you leave.
  */
 export function useInviteLink(tableCode: string | undefined): number {
   const [n, setN] = useState(0);
+  const seated = useRef(false);
+  seated.current = !!tableCode;
   useEffect(() => {
     if (!NATIVE) return;
     return listen('App', 'appUrlOpen', ({ url }: { url: string }) => {
       const code = codeIn(url);
       if (!code) return;
       history.replaceState(null, '', `/?code=${code}`);
-      setN(x => x + 1);
+      if (!seated.current) setN(x => x + 1);
     });
   }, []);
   // Used: the next visit to Home starts empty.

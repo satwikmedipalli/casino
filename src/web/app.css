@@ -1,0 +1,692 @@
+/* The iPhone and iPad app. It shows the website's own screens; everything here hangs on html.app, a class the
+   website never has, so nothing in this file can change the site.
+   html.app        = any screen in the app: safe areas (notch, Dynamic Island, home bar, Duo camera), finger-sized targets.
+   html.app-phone  = below the site's 900x500 layout: the same parts stacked for a phone, upright or sideways. */
+
+.app {
+  --st: env(safe-area-inset-top, 0px);
+  --sr: env(safe-area-inset-right, 0px);
+  --sb: env(safe-area-inset-bottom, 0px);
+  --sl: env(safe-area-inset-left, 0px);
+}
+
+/* ==================== Every app screen ==================== */
+.app .w-shell { padding: max(var(--gap), var(--st)) max(var(--gap), var(--sr)) max(var(--gap), var(--sb)) max(var(--gap), var(--sl)); }
+.app .w-page { padding: max(var(--gap), var(--st)) max(calc(var(--gap) * 2), var(--sr)) max(var(--gap), var(--sb)) max(calc(var(--gap) * 2), var(--sl)); }
+.app .w-shell--talk-open > .w-talk { padding: max(var(--gap), var(--st)) max(var(--gap), var(--sr)) max(var(--gap), var(--sb)) var(--gap); }
+.app .wl-modal-wrap, .app .wset-wrap { padding: max(var(--gap), var(--st)) max(var(--gap), var(--sr)) max(var(--gap), var(--sb)) max(var(--gap), var(--sl)); }
+.app .px-panel.wl-modal { max-height: 100%; min-height: 0; }
+.app .wl-modal-wrap { grid-template-rows: minmax(0, 1fr); }
+.app .wset-wrap { grid-template-rows: minmax(0, 1fr); }
+.app .wset { max-height: 100%; width: min(100%, clamp(900px, 64vw, 1760px)); }
+.app .w-root .win-toast, .app .w-root .toast, .app .w-root .reconnecting { margin-top: max(0px, var(--st) - var(--gap)); }
+.app .m2-sitout { top: calc(var(--st) + 64px); }
+/* With Reduce Motion the site's catch-all gives every element a hair-thin transition; card sizes are measured straight after they change, so here there is none. */
+@media (prefers-reduced-motion: reduce) { .app body *, .app body *::before, .app body *::after { transition-duration: 0s !important; } }
+/* A finger has no hover: nothing stays lit or lifted after a tap. */
+.app .wpk-card:not(.wpk-card--picked):hover { transform: none; }
+.app .wl-option:not(.on):hover { background: var(--inset); }
+.app .px-range { min-height: 44px; }
+.app .w-head-banner .px-extend { min-height: 44px; }
+
+/* ==================== The website's layout on an iPad or an open Duo ==================== */
+.app:not(.app-phone) .w-root .px-btn { min-height: 44px; }
+.app:not(.app-phone) :is(.wp-seat-name) { white-space: normal; overflow-wrap: anywhere; max-width: 100%; line-height: 1.05; }
+.app:not(.app-phone) .w-rail :is(.wb-p-name, .bjw-pl-name, .wcx-pname, .wcx-pname > .px-label, .px-result-name) { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.05; letter-spacing: -1px; }
+.app:not(.app-phone) .wb-hand-note { white-space: normal; line-height: 1; }
+@media (max-width: 1400px) {
+  .app:not(.app-phone) .w-head-title .px-title { font-size: 14px; letter-spacing: -1px; }
+  .app:not(.app-phone) .w-head { grid-template-columns: max-content minmax(0, 1fr) auto; }
+  .app:not(.app-phone) .w-head-title { max-width: 190px; }
+  .app:not(.app-phone) .w-head-sub { font-family: var(--font-num); font-size: 17px; line-height: 1; white-space: normal; max-height: 2em; }
+  .app:not(.app-phone) .w-head-tools { gap: 6px; }
+  .app:not(.app-phone) .w-head-tools .px-btn { padding-left: 8px; padding-right: 8px; }
+  .app:not(.app-phone) .w-head-banner .px-banner-text { flex-direction: column; align-items: flex-start; gap: 0; white-space: normal; line-height: 1; }
+  .app:not(.app-phone) .w-head-banner .px-banner-title { letter-spacing: -.5px; line-height: 1.1; }
+  .app:not(.app-phone) .w-head-banner .px-banner-detail { line-height: 1; max-width: 100%; letter-spacing: -.3px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .app:not(.app-phone) .w-head-banner .wb-result { flex-direction: column; gap: 0; justify-content: center; }
+  .app:not(.app-phone) .wcx-point-odds { flex-direction: column; height: auto; }
+  .app:not(.app-phone) .wcx-main { grid-template-rows: auto minmax(min-content, 1.6fr) repeat(3, minmax(44px, 1fr)); }
+  .app:not(.app-phone) .wcx-points { min-height: auto; }
+  .app:not(.app-phone) .wcx-point { display: flex; flex-direction: column; }
+  .app:not(.app-phone) .wcx-point > .wcx-spot { flex: 1 0 44px; }
+  .app:not(.app-phone) .wcx-point-odds { flex: none; }
+  .app:not(.app-phone) .wcx-point-odds > .wcx-spot { flex: 0 0 44px; }
+  .app:not(.app-phone) .wcx-point-tags { flex: none; height: var(--tagh); }
+  .app:not(.app-phone) .wcx-point-odds:empty, .app:not(.app-phone) .wcx-point-tags:empty { display: none; }
+  .app:not(.app-phone) .wcx-dock-btn { flex: 1 1 96px; min-width: 0; }
+  .app:not(.app-phone) .wcx-chipbtn { flex: none; padding: 2px; gap: 3px; }
+  .app:not(.app-phone) .wcx-chipbtn .px-chip { width: 26px !important; height: 26px !important; }
+  .app:not(.app-phone) .wp-seat-name { letter-spacing: -1px; }
+  .app:not(.app-phone) .wen-rank .night-row { font-size: 20px; padding: 6px 10px; gap: 8px; }
+  .app:not(.app-phone) .wpk-opp-name.long { letter-spacing: -1px; }
+}
+
+/* ==================== Phones ==================== */
+.app-phone .w-root {
+  --gap: 8px; --h-head: 44px; --h-btn: 48px; --touch: 44px;
+  --fs-label: 14px; --fs-btn: 14px; --fs-title: 16px; --fs-body: 18px; --fs-num: 24px; --avatar: 24px; --chip-rack: 44px;
+}
+.app-phone .w-root .px-btn { padding: 0 8px 5px; }
+.app-phone .w-root .px-btn--sm { padding: 0 8px 4px; }
+
+/* ---------- Game frame, upright: name and tools, rules line, whose turn, the rail as one strip, felt, dock ---------- */
+.app-phone .w-shell {
+  grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 8px;
+  grid-template-areas: "head head" "rail more" "stage stage" "dock dock";
+  padding: max(6px, var(--st)) max(8px, var(--sr)) max(8px, var(--sb)) max(8px, var(--sl));
+}
+.app-phone .w-shell > .w-stage, .app-phone .w-shell > .w-dock { margin-left: 0; }
+.app-phone .w-head {
+  grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title tools" "sub sub" "banner banner"; gap: 4px 6px; padding: 0;
+}
+.app-phone .w-head-title { display: contents; }
+.app-phone .w-head-title .px-title { grid-area: title; align-self: center; white-space: normal; font-size: 15px; letter-spacing: -.5px; line-height: 1.1; overflow: visible; }
+.app-phone .w-head-sub { grid-area: sub; font-family: var(--font-num); font-size: 17px; line-height: 1; }
+.app-phone .w-head-sub .px-num { font-size: inherit; }
+.app-phone .w-head-tools { grid-area: tools; gap: 8px; }
+.app-phone .w-head-banner { grid-area: banner; }
+.app-phone .w-head-banner .px-banner { max-height: none; min-height: 56px; justify-content: center; padding: 3px 10px 6px; gap: 3px; }
+.app-phone .w-head-banner .px-banner-row { gap: 10px; }
+.app-phone .w-head-banner .px-banner-text { flex-direction: column; align-items: flex-start; gap: 1px; white-space: normal; line-height: 1.05; }
+.app-phone .w-head-banner .px-banner-title { font-size: 14px; line-height: 1.1; }
+.app-phone .w-head-banner .px-banner-detail { font-size: 18px; line-height: 1; max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.app-phone .w-head-banner .px-extend-chip { width: 44px; height: 44px; }
+.app-phone .w-head-banner .px-extend { gap: 6px; }
+
+.app-phone .w-shell:not(.w-shell--craps) > .w-rail { grid-column: 1 / -1; }
+.app-phone .w-rail { flex-direction: row; align-items: stretch; gap: 8px; height: 44px; margin: 0; }
+.w-rail-more {
+  grid-area: more; align-self: stretch; width: 44px; min-height: 44px; display: grid; place-items: center; padding: 0 0 4px; border: 0;
+  border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: var(--ring), var(--bevel-btn);
+}
+.w-rail-more:active { transform: translateY(2px); box-shadow: var(--ring), var(--bevel-btn-pressed); }
+
+.app-phone .w-shell--craps .w-head-tools > .w-rail-more { display: none; } /* Craps has it beside the players */
+
+/* The whole rail, as on the site, over the table. */
+.w-rail-backdrop { position: fixed; inset: 0; z-index: 110; background: rgba(0, 0, 0, .55); }
+.app-phone .w-shell--rail-open > .w-rail {
+  position: fixed; z-index: 120; inset: 0 max(44px, 12%, var(--sr)) 0 0; max-width: 420px; overflow: hidden auto; height: auto; flex-direction: column; gap: 10px;
+  padding: max(10px, var(--st)) 12px max(12px, var(--sb)) max(12px, var(--sl)); background: var(--bg); box-shadow: 0 0 0 3px var(--ink);
+}
+.app-phone .w-rail-title { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.app-phone .w-rail-title .w-head-sub { margin: 0; white-space: normal; }
+.w-rail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
+
+.app-phone .w-shell--rail-open > .w-rail > * { flex-shrink: 0; }
+.app-phone .w-shell--rail-open > .w-rail > :is(.wpk-feed, .px-inset.bjw-feed, .wcx-feed, .wb-feed) { flex: 1 0 auto; min-height: 130px; max-height: none; }
+.app-phone .px-sheet { padding-right: max(16px, var(--sr)); padding-left: max(16px, var(--sl)); }
+
+/* In the strip: only what you need at a glance. The button beside it opens the rest. */
+.app-phone .w-shell:not(.w-shell--rail-open) .w-rail > :is(.wpk-last, .bjw-players, .bjw-last, .wb-feed, .wb-road-panel, .wcx-results, .wcx-feed, .wcx-strip) { display: none; }
+.app-phone .w-shell:not(.w-shell--rail-open) :is(.wpk-stats) { display: flex; gap: 8px; }
+.app-phone .w-shell:not(.w-shell--rail-open) .wpk-stat { container-type: normal; padding: 3px 8px 4px; display: flex; flex-direction: column; justify-content: center; min-width: 64px; }
+.app-phone .w-shell:not(.w-shell--rail-open) .wpk-stat .px-label { line-height: 1; }
+.app-phone .w-shell:not(.w-shell--rail-open) .wpk-stat-num { font-size: 22px; margin-top: 1px; }
+/* This round: the newest line. */
+.app-phone .w-shell:not(.w-shell--rail-open) :is(.wpk-feed, .px-inset.bjw-feed) { flex: 1 1 0; min-width: 0; min-height: 0; height: 100%; padding: 2px 8px; gap: 0; flex-direction: row; align-items: center; }
+.app-phone .w-shell:not(.w-shell--rail-open) :is(.wpk-feed > .px-label, .bjw-feed > .px-label) { display: none; }
+.app-phone .w-shell:not(.w-shell--rail-open) :is(.wpk-feed-list, .bjw-feed-list) { overflow: visible; background: none; flex: 1; min-width: 0; justify-content: center; }
+.app-phone .w-shell:not(.w-shell--rail-open) :is(.wpk-feed-list, .bjw-feed-list) > li:not(:last-child) { display: none; }
+.app-phone .w-shell:not(.w-shell--rail-open) :is(.wpk-feed-list, .bjw-feed-list) > li { min-width: 0; min-height: 0; font-size: 18px; line-height: 1; max-height: 40px; overflow: hidden; }
+/* Everyone's chips in one sliding row. */
+.app-phone .w-shell:not(.w-shell--rail-open) :is(.wb-players, .wcx-players) {
+  flex: 1 1 0; min-width: 0; min-height: 0; flex-direction: row; gap: 8px; overflow: auto hidden; scrollbar-width: none; padding: 3px !important; margin: -3px !important;
+}
+.app-phone .w-shell:not(.w-shell--rail-open) :is(.wb-players, .wcx-players) > li { flex: none; gap: 6px; padding: 2px 8px 5px 6px; transform: none; max-width: none; }
+.app-phone .w-shell:not(.w-shell--rail-open) :is(.wb-p-name, .wcx-pname) { flex: none; gap: 0; line-height: 1.05; letter-spacing: -1px; overflow: visible; }
+.app-phone .w-shell:not(.w-shell--rail-open) .wcx-pname > .px-label { letter-spacing: -1px; overflow: visible; }
+.app-phone .w-shell:not(.w-shell--rail-open) .wb-p-tag { display: none; }
+.app-phone .w-shell:not(.w-shell--rail-open) .wb-p-right .px-num { font-size: 19px; }
+.app-phone .w-shell:not(.w-shell--rail-open) .wb-p-bet { font-size: 16px; }
+.app-phone .w-shell:not(.w-shell--rail-open) .wcx-status { padding: 2px 8px; gap: 8px; }
+.app-phone .w-shell:not(.w-shell--rail-open) .wcx-status .px-label { line-height: 1.05; max-width: 5.2em; }
+
+.app-phone .w-rail-more { flex: none; }
+.app-phone .w-dock { min-height: 0; padding: 8px; gap: 8px; flex-wrap: wrap; }
+.app-phone .w-dock-status { line-height: 1.05; }
+.app-phone .w-overlay { grid-area: 1 / 1 / -1 / -1; z-index: 60; }
+.app-phone .w-root .win-toast { top: calc(50px); }
+.app-phone .w-root:has(.wpk-felt) .win-toast { top: 50px; left: 50%; width: min(92vw, 380px); translate: -50% 0; }
+.app-phone .w-root .toast, .app-phone .w-root .reconnecting { top: calc(50px); }
+.w-host-sheet { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
+
+/* Table talk over the whole phone. */
+.app-phone .w-shell--talk-open > .w-talk { width: min(100%, 480px); padding-left: max(var(--gap), var(--sl)); }
+.app-phone .w-root .talk-docked { padding: 10px; gap: 8px; }
+.app-phone .w-root .talk-body { gap: 10px; }
+/* The keyboard is up: the messages and the line you are typing keep the room. */
+.app-typing .w-talk .talk-reacts, .app-typing .w-talk .talk-quick, .app-typing .w-talk .px-switch { display: none; }
+.app-typing.app-phone .w-talk .talk-body { display: flex; }
+
+/* ---------- Poker ---------- */
+.app-phone .wpk-col { padding: 8px 6px; }
+.app-phone .wpk-opp { padding: 4px 5px 6px; gap: 5px; }
+.app-phone .wpk-opp-sub { gap: 0 5px; }
+.app-phone .wpk-opps--stack .wpk-opp { gap: 2px 5px; }
+.app-phone .wpk-opp-name { line-height: 1.1; letter-spacing: -1.3px; }
+.app-phone .wpk-opp-name.long { max-width: none; overflow: visible; font-family: var(--font-num); font-size: 18px; line-height: .85; letter-spacing: -.5px; text-transform: uppercase; }
+.app-phone .wpk-opps--strip { flex-wrap: nowrap; justify-content: flex-start; overflow: auto hidden; scrollbar-width: none; padding: 6px 3px 8px; margin: -6px 0 -8px; }
+.app-phone .wpk-opps--strip .wpk-opp { flex: none; }
+.app-phone .wpk-opps--split .wpk-opp-tag { min-height: 0; }
+.app-phone .wpk-board { flex-direction: column; gap: 2px; }
+.app-phone .wpk-board-label { width: auto; text-align: center; line-height: 1; }
+.app-phone .wpk-board:has(.wpk-board-label)::after { content: none; }
+.app-phone .wpk-cards { padding-top: 10px; }
+.app-phone .wpk-split-hands { gap: 14px; }
+.app-phone .wpk-hand { gap: 4px; }
+.app-phone .wpk-dock { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px; min-height: 120px; align-content: center; }
+.app-phone .wpk-dock > * { min-width: 0; width: auto; }
+.app-phone .wpk-dock > .w-dock-status { grid-column: 1 / -1; text-align: center; }
+.app-phone .wpk-dock > .w-dock-status + .px-btn:last-child { grid-column: 1 / -1; }
+.app-phone .wpk-dock > .px-btn:nth-child(3):last-child:not(.w-dock-status ~ .px-btn, .wpk-raise-go) { grid-column: 1 / -1; }
+.app-phone .wpk-dock > .w-dock-status:first-child ~ .px-btn:last-child:nth-child(4) { grid-column: 1 / -1; }
+.app-phone .wpk-act { white-space: normal; line-height: 1.05; }
+.app-phone .wpk-raise { grid-template-columns: auto minmax(0, 1fr); }
+.app-phone .wpk-raise-mid { grid-column: 1 / -1; grid-row: 1; }
+.app-phone .wpk-raise-back, .app-phone .wpk-raise-go { min-width: 0; height: auto; min-height: 48px; }
+.app-phone .wpk-raise-back { min-width: 76px; }
+.app-phone .wpk-quick { gap: 6px; }
+.app-phone .wpk-quick .px-btn { padding: 0 2px 4px; letter-spacing: -.5px; }
+.app-phone .wpk-range-row { gap: 8px; }
+
+/* ---------- Blackjack ---------- */
+.app-phone .bjw-felt { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.app-phone .bjw-bank { flex: 0 0 24%; grid-template-rows: auto minmax(0, 1fr) auto; gap: 4px; }
+.app-phone .bjw-phone--watch .bjw-bank { flex-basis: 34%; }
+.app-phone .bjw-bank-who .px-avatar { width: 24px !important; height: 24px !important; font-size: 14px !important; }
+.app-phone .bjw-bank-who .px-label { line-height: 1; }
+.app-phone .bjw-box-chips { font-weight: 400; color: var(--yellow); font-size: 19px; line-height: 1; }
+.app-phone .bjw-bank-row { grid-template-columns: minmax(0, .8fr) minmax(0, 2fr) minmax(0, 1.2fr); gap: 6px; }
+.app-phone .bjw-badge { padding: 1px 8px 3px; font-size: 22px; }
+.app-phone .bjw-badge.big { font-size: 22px; }
+.app-phone .bjw-money .px-num { font-size: 20px; }
+.app-phone .bjw-money .px-label { line-height: 1; }
+.app-phone .bjw-felt-print { font-family: var(--font-num); font-size: 16px; letter-spacing: 0; line-height: 1; height: 20px; padding-top: 3px; border-top-width: 1px; }
+.app-phone .bjw-felt-print > span + span::before { margin: 0 .4em; }
+.app-phone .bjw-others { flex: 0 1 106px; min-height: 0; display: flex; gap: 8px; overflow: auto hidden; scrollbar-width: none; padding: 5px 2px 8px; margin: -5px -2px -8px; }
+.app-phone .bjw-others .bjw-box-cell { flex: 1 0 168px; max-width: 240px; }
+.app-phone .bjw-others .bjw-box { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); }
+.app-phone .bjw-others .bjw-box-head { grid-column: 1 / -1; }
+.app-phone .bjw-others .bjw-box-foot { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; min-width: 60px; }
+.app-phone .bjw-box { padding: 5px 6px; gap: 2px; }
+.app-phone .bjw-box-head { gap: 5px; }
+.app-phone .bjw-others .bjw-box-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 5px; }
+.app-phone .bjw-others .bjw-box-head .px-avatar { grid-row: 1 / 3; width: 24px !important; height: 24px !important; font-size: 14px !important; }
+.app-phone .bjw-others .bjw-side-dot + .bjw-side-dot { margin-left: -9px; }
+.app-phone .bjw-box-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1; letter-spacing: -1px; word-break: normal; overflow-wrap: normal; }
+.app-phone .bjw-others .bjw-hand { padding-bottom: 8px; }
+.app-phone .bjw-others .bjw-box-hands { overflow: visible; }
+.app-phone .bjw-others .bjw-badge { font-size: 18px; padding: 0 5px 1px; }
+.app-phone .bjw-others .bjw-hand-tags { gap: 2px; white-space: nowrap; letter-spacing: -.5px; }
+.app-phone .bjw-others .bjw-hand-tags .bjw-result { padding: 2px 3px; letter-spacing: -1px; }
+.app-phone .bjw-others .bjw-hand-tags .bjw-badge { font-size: 17px; padding: 0 3px 1px; }
+/* Before the deal there are no cards: the bank and the others need one line each. */
+.app-phone .bjw-phone--bet > .bjw-bank { flex: 0 0 auto; }
+.app-phone .bjw-phone--bet .bjw-bank-row { display: block; text-align: center; }
+.app-phone .bjw-phone--bet .bjw-box-hands { font-size: 16px; }
+.app-phone .bjw-box-foot { font-size: 17px; line-height: 1; gap: 3px 6px; }
+.app-phone .bjw-box-foot b { font-size: 20px; }
+.app-phone .bjw-others .bjw-spot { border: 0; gap: 4px; flex-direction: row; aspect-ratio: auto; }
+.app-phone .bjw-mine { flex: 1 1 0; min-height: 0; display: flex; }
+.app-phone .bjw-mine > * { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.app-phone .bjw-mine .bjw-box { transform: none; }
+.app-phone .bjw-side-dots { min-height: 22px; align-items: center; }
+.app-phone .bjw-dock-row { flex-wrap: wrap; gap: 8px; }
+.app-phone .bjw-dock-bet { gap: 8px; }
+.app-phone .bjw-dock-note { flex: 1 1 100%; text-align: center; }
+.app-phone .bjw-dock-row > .px-btn { flex: 1 1 0; }
+.app-phone .bjw-rack { flex: 1 1 100%; gap: 6px; }
+.app-phone .bjw-chip { flex: 1 1 0; padding: 0 2px; gap: 4px; }
+.app-phone .bjw-chip .px-chip { width: 22px !important; height: 22px !important; }
+.app-phone .bjw-sides { gap: 6px; }
+.app-phone .bjw-sides > .px-label { display: block; flex: 1 1 100%; line-height: 1; }
+.app-phone .bjw-side-btn { flex-direction: column; justify-content: center; gap: 0; padding: 2px; line-height: 1; }
+.app-phone .bjw-side-btn .bjw-side-name { max-width: 100%; letter-spacing: -.5px; overflow: visible; }
+.app-phone .bjw-others .bjw-box-name.long { font-family: var(--font-num); font-size: 18px; line-height: .85; letter-spacing: -.5px; }
+.app-phone .bjw-play { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.app-phone .bjw-play > .px-btn { grid-column: span 2; padding: 0 2px 5px; line-height: 1.05; }
+.app-phone .bjw-play > .px-btn:nth-child(n + 4), .app-phone .bjw-play--4 > .px-btn { grid-column: span 3; }
+
+/* Where height is short your name, bet and side bets sit beside your cards. */
+@media (max-height: 720px), (orientation: landscape) {
+  .app-phone .bjw-mine .bjw-box { grid-template-columns: minmax(84px, auto) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 3px 6px; }
+  .app-phone .bjw-mine .bjw-box-hands { grid-area: 1 / 2 / 3 / 3; }
+  .app-phone .bjw-mine .bjw-box-head { grid-area: 1 / 1; display: grid; grid-template-columns: auto 1fr; gap: 0 5px; }
+  .app-phone .bjw-mine .bjw-box-head .px-avatar { grid-row: 1 / 3; width: 28px !important; height: 28px !important; font-size: 14px !important; }
+  .app-phone .bjw-mine .bjw-box-foot { grid-area: 2 / 1; flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: flex-start; gap: 1px; overflow: hidden; font-size: 16px; }
+  .app-phone .bjw-mine .bjw-side .px-chip { width: 12px !important; height: 12px !important; }
+  .app-phone .bjw-mine .bjw-spot { aspect-ratio: auto; border: 0; flex-direction: row; }
+}
+
+/* Your card is in your hands: it gets the others' room. */
+.app-phone .bjw-phone--peel > .bjw-others { display: none; }
+.app-phone .bjw-phone--peel.bjw-phone--watch > .bjw-bank { flex: 1 1 0; }
+.app-phone .bjw-phone--peel .bjw-bank-row { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1fr); }
+
+/* ---------- Baccarat ---------- */
+.app-phone .w-head-banner .wb-result { flex-direction: column; align-items: center; gap: 2px; min-height: 56px; justify-content: center; padding: 4px 10px; white-space: normal; text-align: center; }
+.app-phone .wb-result-sub { line-height: 1.1; white-space: nowrap; max-width: 100%; }
+.app-phone .wb-result-line { line-height: 1.1; }
+.app-phone .wb-felt, .app-phone .wb-felt.has-sides { padding: 10px; gap: 8px; grid-template-rows: minmax(0, 1fr) minmax(64px, .62fr); }
+.app-phone .wb-felt.has-sides { grid-template-rows: minmax(0, 1fr) minmax(64px, .62fr) minmax(48px, .3fr); }
+.app-phone .wb-felt.has-sides.two-rows { grid-template-rows: minmax(0, 1fr) minmax(64px, .62fr) minmax(104px, .66fr); }
+.app-phone .wb-top { gap: 10px; }
+.app-phone .wb-hand { padding: 5px 6px 6px; gap: 4px; }
+.app-phone .wb-hand.won { box-shadow: var(--ring), 0 0 0 5px var(--yellow); }
+.app-phone .wb-side-tag { padding: 2px 6px 3px; }
+.app-phone .wb-points { font-size: 30px; }
+.app-phone .wb-hand-note { white-space: normal; line-height: .95; }
+.app-phone .wb-hand-cards { gap: 5px; }
+.app-phone .wb-spot { padding: 4px; gap: 1px; }
+.app-phone .wb-spot-pays { font-size: 20px; }
+.app-phone .wb-side { padding: 2px 3px 4px; gap: 0; }
+.app-phone .wb-side-name { letter-spacing: -.5px; line-height: 1; }
+.app-phone .wb-side-pays { font-size: 16px; letter-spacing: -.6px; white-space: nowrap; }
+.app-phone .wb-tags .px-chiptag { font-size: 17px; padding: 1px 4px 1px 2px; gap: 3px; }
+.app-phone .wb-tags .px-chiptag .px-chip { display: none; }
+.app-phone .wb-tags .px-avatar { width: 18px !important; height: 18px !important; font-size: 14px !important; }
+.app-phone .wb-felt.live, .app-phone .wb-felt.live.has-sides, .app-phone .wb-felt.live.has-sides.two-rows { grid-template-rows: minmax(0, 1fr) auto auto; gap: 6px; }
+.app-phone .wb-felt.live .wb-spot { min-height: 30px; padding: 3px 4px; gap: 2px 6px; justify-content: center; }
+.app-phone .wb-felt.live .wb-spot-name { font-size: 14px; }
+.app-phone .wb-felt.live .wb-side { min-height: 30px; gap: 1px 4px; padding: 2px; }
+.app-phone .wb-felt.live .wb-sides { gap: 6px; }
+.app-phone .wb-felt.live .wb-top.wb-top--under { grid-template-columns: 1fr 1fr; grid-template-rows: auto minmax(0, 1fr); gap: 8px 10px; }
+.app-phone .wb-top--under > .bac-focus { grid-area: 2 / 1 / 3 / 3; gap: 8px; }
+.app-phone .wb-chips { flex: 1 1 100%; margin: 0; gap: 6px; }
+.app-phone .wb-chip { flex: 1 1 0; min-width: 0; flex-direction: row; gap: 6px; padding: 0 2px; }
+.app-phone .wb-chip .px-num { font-size: 20px; }
+.app-phone .wb-dock-main { flex: 1 1 0; min-width: 0; }
+.app-phone .wb-dock-help { flex: 1 1 100%; text-align: center; }
+/* While the cards are opened the felt belongs to the card: the players' strip folds away, and only the side spots with
+   chips on them stay, in one sliding row, until the coup is settled. */
+.app-phone .w-shell--bac:not(.w-shell--rail-open):has(.wb-felt.live:not(.settled)) > .w-rail { display: none; }
+.app-phone .wb-felt.live:not(.settled) .wb-sides { display: flex; overflow: auto hidden; scrollbar-width: none; padding: 3px; margin: -3px; }
+.app-phone .wb-felt.live:not(.settled) .wb-side { flex: 1 0 auto; flex-wrap: nowrap; padding: 2px 6px; }
+.app-phone .wb-felt.live:not(.settled) .wb-side:not(:has(.wb-tags)), .app-phone .wb-felt.live:not(.settled) .wb-side-pays { display: none; }
+.app-phone .wb-top--under .wb-hand { padding: 4px 6px 5px; gap: 2px; }
+
+/* ---------- Craps ---------- */
+.app-phone .wcx-felt { --tagh: 22px; --die: 36px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 6px; padding: 8px; }
+.app-phone .wcx-main { gap: 6px; grid-template-rows: auto minmax(min-content, 1.5fr) repeat(3, minmax(44px, 1fr)); }
+.app-phone .wcx-top { gap: 10px; min-height: 44px; }
+.app-phone .wcx-roll-text { flex: 1; gap: 2px; }
+.app-phone .wcx-roller { gap: 6px; }
+.app-phone .wcx-roller .px-avatar { width: 20px !important; height: 20px !important; font-size: 14px !important; }
+.app-phone .wcx-roller .px-label { line-height: 1; }
+.app-phone .wcx-outcome { font-size: 14px; line-height: 1.05; letter-spacing: -.5px; }
+.app-phone .wcx-tight :is(.wcx-outcome, .wcx-puckline, .wcx-roller .px-label) { font-family: var(--font-num); font-size: 17px; line-height: .9; letter-spacing: -.3px; }
+.app-phone .wcx-tight .wcx-roll-text { gap: 0; }
+.app-phone .wcx-puckline { line-height: 1.1; }
+.app-phone .wcx-points { gap: 5px; min-height: auto; }
+.app-phone .wcx-point { display: flex; flex-direction: column; gap: 4px; }
+.app-phone .wcx-point > .wcx-spot { flex: 1 0 44px; }
+.app-phone .wcx-point-odds { flex: none; gap: 4px; height: auto; flex-direction: column; }
+.app-phone .wcx-point-odds > .wcx-spot { flex: none; height: 44px; }
+.app-phone .wcx-point-tags { flex: none; height: var(--tagh); }
+.app-phone .wcx-point-odds:empty, .app-phone .wcx-point-tags:empty { display: none; }
+.app-phone .wcx-puck { top: -7px; right: -4px; padding: 5px 3px; }
+.app-phone .wcx-row { gap: 6px; }
+.app-phone .wcx-row--come { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.app-phone .wcx-row--line { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+.app-phone .wcx-spot-btn { min-height: 44px; padding: 2px; gap: 0; }
+.app-phone .wcx-spot-label { font-size: 14px; line-height: 1; letter-spacing: -.5px; }
+.app-phone .wcx-spot-sub { font-size: 16px; line-height: .95; }
+.app-phone .wcx-spot.num .wcx-spot-label { font-size: 18px; letter-spacing: 0; }
+.app-phone .wcx-spot.pass .wcx-spot-label, .app-phone .wcx-spot.field .wcx-spot-label, .app-phone .wcx-spot.come .wcx-spot-label { font-size: 15px; letter-spacing: 0; }
+.app-phone .wcx-spot.field .wcx-spot-btn, .app-phone .wcx-spot.come .wcx-spot-btn { flex-direction: row; align-items: center; gap: 10px; }
+.app-phone .wcx-spot:has(> .wcx-tags) .wcx-spot-btn { padding-top: 3px; padding-bottom: 22px; }
+.app-phone .wcx-spot.mini .wcx-spot-label, .app-phone .wcx-spot.mini .wcx-spot-sub { font-size: 16px; }
+.app-phone .wcx-tags .px-chiptag, .app-phone .wcx-spot > .wcx-tags .px-chiptag { font-size: 16px !important; height: 20px; padding: 0 3px 0 1px !important; gap: 2px !important; }
+.app-phone .wcx-tags .px-avatar { width: 18px !important; height: 18px !important; font-size: 14px !important; }
+.app-phone .wcx-spot > .wcx-tags { bottom: 2px; left: 2px; right: 2px; }
+.app-phone .wcx-spot > .wcx-tags.one .wcx-more.px-chiptag { right: -4px; bottom: 22px; padding: 0 3px !important; }
+.app-phone .wcx-side { padding: 0; border: 0; grid-template-rows: auto auto; grid-template-columns: auto; gap: 4px; }
+.app-phone .wcx-side > h2 { line-height: 1; }
+.app-phone .wcx-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; grid-auto-rows: minmax(44px, auto); }
+.app-phone .wcx-grid .wcx-spot-btn { min-height: 44px; }
+.app-phone .wcx-rack { display: contents; }
+.app-phone .wcx-chipbtn { flex: 1 1 calc(25% - 8px); justify-content: center; gap: 4px; padding: 2px; min-width: 0; }
+.app-phone .wcx-chipbtn .px-chip { width: 26px !important; height: 26px !important; }
+.app-phone .wcx-down { margin: 0; }
+.app-phone .wcx-down .px-switch { gap: 5px; }
+.app-phone .wcx-down .px-switch .px-label { line-height: 1; width: 3.4em; text-align: left; }
+.app-phone .wcx-dock-btn { flex: 1 1 0; min-width: 0; min-height: 48px; }
+.app-phone .wcx-help { inset: 4px; padding: 10px; gap: 8px; }
+.app-phone .wcx-help-body { columns: 1; }
+.app-phone .wcx-tab { flex: none; max-width: 92px; line-height: 1.05; }
+.app-phone .wcx-tight { grid-template-rows: minmax(0, 1fr); }
+.app-phone .wcx-tight .wcx-side { display: none; }
+.app-phone .wcx-tight--props { grid-template-rows: auto minmax(0, 1fr); }
+.app-phone .wcx-tight--props .wcx-main { display: block; }
+.app-phone .wcx-tight--props .wcx-main > :not(.wcx-top) { display: none; }
+.app-phone .wcx-tight--props .wcx-side { display: grid; grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr); }
+
+/* The puck sits over the number, never on it. */
+.app-phone .wcx-point.on > .wcx-spot .wcx-spot-btn { padding-top: 14px; }
+
+/* ---------- Big win and End of the night ---------- */
+.app-phone .w-overlay > .wo-fill { border-radius: 0; margin: calc(-1 * max(6px, var(--st))) calc(-1 * max(8px, var(--sr))) calc(-1 * max(8px, var(--sb))) calc(-1 * max(8px, var(--sl))); }
+.app-phone .w-overlay { overflow: visible; }
+.app-phone .wo-fill > .px-swirl-content { padding: max(12px, var(--st)) max(12px, var(--sr)) max(12px, var(--sb)) max(12px, var(--sl)); }
+.app-phone .wbw-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 12px; }
+.app-phone .wbw-main { padding: 12px 8px; overflow: hidden; }
+.app-phone .wbw-title { font-size: clamp(22px, 7.4vw, 34px); }
+.app-phone .wbw-hand { font-size: clamp(24px, 9vw, 44px); }
+.app-phone .wbw-total { font-size: 64px; }
+.app-phone .wbw-side { padding: 12px; gap: 8px; }
+.app-phone .wbw-actions { margin-top: 0; gap: 10px; }
+.app-phone .wen-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; overflow: hidden; }
+.app-phone .wen-grid { display: flex; flex-direction: column; }
+.app-phone .wen-title { font-size: 26px; }
+.app-phone .wen-rank { flex: 1 1 auto; min-height: 120px; padding: 8px; }
+.app-phone .wen-rank .night-row { font-size: 20px; padding: 4px 10px; gap: 8px; }
+.app-phone .wen-rank .night-row .px-avatar { width: 26px !important; height: 26px !important; font-size: 14px !important; }
+.app-phone .wen-side { flex: 0 1 auto; gap: 10px; }
+.app-phone .wen-settle { flex: 0 1 auto; padding: 8px 10px; gap: 6px; }
+.app-phone .wen-settle-list { grid-auto-rows: auto; gap: 5px; max-height: 108px; }
+.app-phone .wen-side .night-pay { font-size: 19px; padding: 2px 10px 3px; }
+.app-phone .wen-settle-list > .night-wait { font-size: 20px; }
+.app-phone .wen-side .night-award { padding: 6px 4px 8px; gap: 3px; min-width: 0; }
+.app-phone .wen-side .night-award b { font-size: 18px; overflow-wrap: anywhere; }
+.app-phone .wen-side .night-award span:last-child { font-size: 16px; }
+.app-phone .wen-actions { gap: 10px; }
+
+/* ---------- Lobby ---------- */
+.app-phone .w-page {
+  display: flex; flex-direction: column; overflow: hidden auto; gap: 10px;
+  padding: max(8px, var(--st)) max(12px, var(--sr)) max(10px, var(--sb)) max(12px, var(--sl));
+}
+.app-phone .w-page-top { flex: none; min-height: 44px; }
+.app-phone .w-page-top-right { gap: 8px; }
+.app-phone .w-page-main { flex: 1 0 auto; }
+.app-phone .w-page-foot { flex: none; justify-content: center; text-align: center; gap: 0 16px; }
+.app-phone .w-page-foot nav { gap: 16px; }
+
+/* Home */
+.app-phone .wh-top-note { white-space: normal; line-height: 1.15; }
+.app-phone .wh { display: flex; flex-direction: column; gap: 12px; }
+.app-phone .px-panel.wh-hero { display: contents; }
+.app-phone .wh-hero-text { order: 0; overflow: visible; align-items: center; text-align: center; gap: 8px; }
+.app-phone .wh-hero-art { order: 1; align-self: center; margin: 2px 0; flex: none; }
+.app-phone .wh-logo { font-size: 48px; }
+.app-phone .wh-tagline { font-size: 14px; }
+.app-phone .wh-lede { display: block; max-width: none; }
+.app-phone .px-panel.wh-play { order: 2; padding: 12px; overflow: visible; }
+.app-phone .w-page:has(.wh) > .w-page-top { justify-content: center; text-align: center; min-height: 0; padding-top: 8px; }
+.app-phone .w-page:has(.wh) > .w-page-top .w-wordmark { display: none; }
+.app-phone .wh-play-title { display: none; }
+.app-phone .wh-steps { order: 3; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.app-phone .wh-games { order: 4; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.app-phone .px-panel.wh-game { grid-template-columns: minmax(0, 1fr); grid-template-rows: 64px auto; gap: 8px; padding: 8px 8px 12px; }
+.app-phone .wh-game-text { justify-content: flex-start; gap: 4px; }
+.app-phone .wh-split { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.app-phone .wh-play-body { gap: 10px; }
+
+/* Party room: the invite, seats and settings scroll; Change settings and Deal stay put. */
+.app-phone .wp-room-btn { max-width: 100%; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; line-height: 1.1; }
+.app-phone .wp-room-name { max-width: 100%; white-space: normal; }
+.app-phone .w-page:has(.wp) .w-wordmark, .app-phone .w-page:has(.wk) .w-wordmark { display: none; }
+.app-phone .w-page:has(.wp) .w-page-top-right, .app-phone .w-page:has(.wk) .w-page-top-right { flex: 1; justify-content: flex-end; }
+.app-phone .wp-room, .app-phone .wk-room { flex: 1; min-width: 0; max-width: none; }
+.app-phone .wk-room { color: var(--text); white-space: normal; line-height: 1.05; }
+.app-phone .w-root input.wp-room-input { width: 100%; }
+.app-phone .wp { display: flex; flex-direction: column; gap: 12px; }
+.app-phone .wp > .px-panel { padding: 12px 12px 14px; gap: 10px; overflow: visible; }
+.app-phone .wp-tile { width: 54px; height: 62px; font-size: 34px; }
+.app-phone .wp-codes { gap: 8px; }
+.app-phone .wp-seats { grid-template-rows: none; grid-auto-rows: minmax(74px, auto); gap: 8px; }
+.app-phone .wp-seat { padding: 5px 3px; gap: 3px; }
+.app-phone .wp-seat .px-avatar { width: 26px !important; height: 26px !important; font-size: 14px !important; }
+.app-phone .wp-seat-name { max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1; letter-spacing: -.5px; }
+.app-phone .wp-seat-text { width: 100%; }
+.app-phone .wp-seat-chips { font-size: 20px; }
+.app-phone .wp-tag { white-space: normal; line-height: 1; }
+.app-phone .wp-row dd { font-size: 22px; }
+.app-phone .wp-row dt { font-size: 14px; }
+.app-phone .w-page:has(.wp) { padding-bottom: calc(max(10px, var(--sb)) + 68px); }
+.app-phone .wp-go {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; flex-direction: row; gap: 10px;
+  padding: 10px max(12px, var(--sr)) max(10px, var(--sb)) max(12px, var(--sl)); background: var(--inset); box-shadow: 0 -3px 0 var(--ink);
+}
+.app-phone .wp-go > * { flex: 1 1 0; min-width: 0; line-height: 1.05; }
+
+/* Picker */
+.app-phone .w-page:has(.wk) { overflow: hidden; }
+.app-phone .w-page:has(.wk) .w-page-main { flex: 1 1 0; min-height: 0; }
+.app-phone .w-page:has(.wk) .w-page-foot { display: none; }
+.app-phone .wk { gap: 10px; }
+.app-phone .px-panel.wk-band { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 12px 14px; }
+.app-phone .wk-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.app-phone .wk-tile { gap: 6px; padding: 8px 8px 12px; }
+.app-phone .wk-line { font-size: 17px; line-height: 1; }
+.app-phone .wk-foot { flex-wrap: wrap; gap: 6px 10px; min-height: 0; }
+.app-phone .wk-foot > .px-btn { min-width: 84px; }
+.app-phone .wk-foot > .px-btn:first-child:not(:has(~ .wl-grow)):not(:has(~ .wk-foot-note)) { flex: 1; }
+.app-phone .wk-foot-note { flex: 1 1 160px; text-align: center; line-height: 1.05; }
+.app-phone .wk-variants { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(min-content, 1fr); gap: 6px 8px; overflow: hidden auto; scrollbar-width: none; padding: 3px; margin: -3px; }
+.app-phone .wk-variant.pk-variant { padding: 9px 7px 4px; gap: 1px; justify-content: space-evenly; }
+.app-phone .wk-variant.pk-variant strong { font-size: 14px; line-height: 1; }
+.app-phone .wk-variant.pk-variant span { font-size: 16px; line-height: .95; }
+.app-phone .wk-variant.pk-variant .wk-v-meta { font-family: var(--font-num); font-size: 16px; line-height: 1; padding: 1px 4px 2px; text-transform: none; letter-spacing: -.5px; line-height: .9; }
+.app-phone .wk-v-cards > .px-card { width: 14px !important; height: 20px !important; }
+.app-phone .wk-custom { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1.2fr); gap: 10px; }
+.app-phone .px-panel.wk-custom-panel { padding: 12px; gap: 10px; }
+.app-phone .w-root input.wk-target { font-size: 56px; min-height: 76px; }
+
+/* Setup, limits, leave, settings: a full-width sheet with its actions pinned. */
+.app-phone .wl-modal--lg, .app-phone .wl-modal--sm { width: min(100%, 560px); }
+.app-phone .wl-modal-head { padding: 12px 14px 8px; }
+.app-phone .wl-modal-body { padding: 12px 14px; }
+.app-phone .wl-modal-foot { padding: 10px 14px; flex-wrap: wrap; }
+.app-phone .wl-modal-foot > .wl-problem { flex: 1 1 100%; }
+.app-phone .wl-modal-foot > .wl-foot-fill { display: none; }
+.app-phone .wl-modal-foot .px-btn { min-width: 96px; }
+.app-phone .wl-modal-foot .wl-deal { flex: 1; min-width: 0; }
+.app-phone .wl-cols { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.app-phone .wl-cols > .wl-block + .wl-block::before { left: 0; right: 0; top: -10px; bottom: auto; width: auto; height: 2px; }
+.app-phone .wl-cols--4 .wl-options, .app-phone .wl-cols--3 .wl-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.app-phone .wl-option { padding: 4px 8px; line-height: 1.05; }
+.app-phone .wset { width: min(100%, 560px); padding: 12px; gap: 10px; }
+.app-phone .wset-wrap.w-root { font-size: 18px; }
+.app-phone .wset-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.app-phone .wset-muted { padding-bottom: 0; }
+.app-phone .wset-foot { flex-wrap: wrap; }
+.app-phone .wset-foot > span { display: none; }
+.app-phone .wset-foot > .px-btn { flex: 1 0 100%; }
+
+/* ==================== Short phones held upright (iPhone SE) ==================== */
+@media (orientation: portrait) and (max-height: 720px) {
+  /* Blackjack and Craps fold the strip away: its button moves up into the header. */
+  .app-phone .w-shell--bj:not(.w-shell--rail-open) > .w-rail, .app-phone .w-shell--craps:not(.w-shell--rail-open) > .w-rail, .app-phone .w-shell--craps > .w-rail-more { display: none; }
+  .app-phone .w-shell--craps .w-head-tools > .w-rail-more { display: grid; }
+  .app-phone .wpk-board { flex-direction: row; gap: var(--wpk-gap); }
+  .app-phone .wpk-board-label { width: 58px; text-align: right; white-space: nowrap; letter-spacing: -1px; }
+  .app-phone .wpk-board:has(.wpk-board-label)::after { content: ''; width: 58px; }
+  .app-phone .bjw-felt-print, .app-phone .wk-v-cards { display: none; }
+  .app-phone .bjw-others { flex-basis: 102px; }
+  .app-phone .bjw-bank { flex-basis: 23%; }
+  .app-phone .wcx-tight .wcx-main { overflow: hidden auto; padding: 3px; margin: -3px; }
+}
+@media (orientation: portrait) and (max-height: 600px) {
+  .app-phone .wpk-dock { min-height: 0; }
+  .app-phone .wk-v-cards { display: none; }
+  .app-phone .wk-variant.pk-variant .wk-v-meta { white-space: normal; line-height: .9; }
+  .app-phone .wpk-col { padding: 4px 6px; }
+  .app-phone .bjw-phone--bet > .bjw-others { flex-basis: 66px; }
+  .app-phone .bjw-phone--bet .bjw-box-hands { display: none; }
+  .app-phone .wcx-top { gap: 6px; --die: 30px; }
+  .app-phone .w-dock { padding: 6px 8px; gap: 6px; }
+  .app-phone .w-shell { gap: 6px; }
+  .app-phone .wcx-felt { padding: 5px; --tagh: 20px; }
+  .app-phone .w-shell--craps:has(.wcx-point-odds > :nth-child(2)) .w-head-title { display: none; }
+  .app-phone .wcx-point:has(.wcx-point-odds > :nth-child(2)) { gap: 2px; }
+  .app-phone .wcx-point:has(.wcx-point-odds > :nth-child(2)) > .wcx-spot { flex-basis: 40px; }
+  .app-phone .wcx-point:has(.wcx-point-odds > :nth-child(2)) > .wcx-spot .wcx-spot-btn { min-height: 40px; }
+  .app-phone .wb-felt.live .wb-top { gap: 6px; }
+  .app-phone .wb-felt.live .wb-top .wb-hand-head { flex-wrap: wrap; justify-content: center; gap: 0 4px; }
+  .app-phone .wb-felt.live .wb-top { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .app-phone .wb-felt.live .wb-hand { padding: 4px 2px; min-width: 0; }
+  .app-phone .wb-felt.live .wb-side-tag { font-family: var(--font-num); font-size: 17px; line-height: 1; padding: 0 5px 2px; }
+  .app-phone .wb-felt.live .wb-hand-cards { gap: 0; }
+  .app-phone .wb-felt.live .wb-hand-cards > * + * { margin-left: -6px; }
+  .app-phone .wb-felt.live .wb-hand-note { display: none; } /* the line above says who squeezes */
+  .app-phone .wb-felt.live .bac-focus-name { font-family: var(--font-num); font-size: 17px; line-height: 1; }
+  /* Come, Don't come and Field share one row. */
+  .app-phone .wcx-tight:not(.wcx-tight--props) .wcx-main { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); grid-template-rows: auto minmax(min-content, 1.5fr) repeat(2, minmax(44px, 1fr)); gap: 4px; }
+  .app-phone .wcx-tight :is(.wcx-top, .wcx-points, .wcx-row--line) { grid-column: 1 / -1; }
+  .app-phone .wcx-tight .wcx-spot.field .wcx-spot-btn { flex-direction: column; gap: 0; }
+  .app-phone .wcx-tight .wcx-spot.field .wcx-spot-sub { letter-spacing: -1px; white-space: nowrap; }
+  .app-phone .wcx-tight .wcx-row--come { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .app-phone .bjw-mine .bjw-box { padding: 3px 6px; }
+  .app-phone .bjw-mine .bjw-box-foot { font-size: 15px; line-height: .85; gap: 0; }
+  .app-phone .bjw-others { flex-basis: 96px; }
+  .app-phone .bjw-bank { flex-basis: 21%; }
+  .app-phone .wb-felt.has-sides:not(.live) .wb-spot { padding: 2px; line-height: 1; }
+  .app-phone .wb-felt.has-sides:not(.live) .wb-spot-pays { font-size: 16px; line-height: .8; }
+  .app-phone .wpk-hand-name:has(.wpk-hand-hint) { display: none; }
+  .app-phone .wb-felt, .app-phone .wb-felt.has-sides, .app-phone .wb-felt.has-sides.two-rows { padding: 6px; }
+  .app-phone .wb-felt.has-sides:not(.live) { grid-template-rows: auto minmax(52px, 1fr) minmax(44px, .7fr); }
+  .app-phone .wb-felt.has-sides.two-rows:not(.live) { grid-template-rows: auto minmax(52px, 1fr) minmax(96px, 1.6fr); }
+  .app-phone .wb-felt.has-sides:not(.live) .wb-hand-cards { display: none; }
+}
+/* Narrow (up to 385): the tools get the first row, the game's name moves beside its rules line. */
+@media (orientation: portrait) and (max-width: 385px) {
+  .app-phone .w-head { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "tools tools" "title sub" "banner banner"; }
+  .app-phone .w-head-title .px-title { font-size: 14px; white-space: nowrap; letter-spacing: -.5px; }
+  .app-phone .w-head-sub { letter-spacing: -.3px; }
+}
+@media (orientation: portrait) and (max-width: 345px) {
+  .app-phone .w-head-sub { font-size: 16px; letter-spacing: -.6px; }
+  .app-phone .w-head-banner .px-banner-title { letter-spacing: -1px; }
+  .app-phone .w-head-tools { gap: 7px; }
+  .app-phone .wb-side-name { font-family: var(--font-num); font-size: 17px; line-height: .9; letter-spacing: 0; }
+  .app-phone .wb-side-pays { font-size: 15px; line-height: .9; letter-spacing: -1px; }
+  .app-phone .wp-seat--empty, .app-phone .wp-seat-name { letter-spacing: -1.5px; }
+  .app-phone .wcx-chipbtn { font-size: 17px; }
+  .app-phone .wcx-tight .wcx-roller { gap: 3px; }
+  .app-phone .wcx-tight .wcx-roller .px-label { font-size: 16px; letter-spacing: -1px; white-space: normal; line-height: .8; }
+  .app-phone .bjw-mine .bjw-box-foot { letter-spacing: -.8px; line-height: .78; }
+  .app-phone .bjw-mine .bjw-box-foot > span { white-space: nowrap; }
+}
+
+/* ==================== Phones held sideways ==================== */
+@media (orientation: landscape) {
+  /* Felt left, buttons right, full height. The strip folds away (its button is in the header); Poker keeps chips and pot. */
+  .app-phone .w-shell {
+    grid-template-columns: minmax(0, 1fr) clamp(172px, 27vw, 236px); grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: "head head" "stage rail" "stage dock"; gap: 6px 8px;
+  }
+  .app-phone .w-shell:not(.w-shell--rail-open) > .w-rail { display: none; }
+  .app-phone .w-shell--poker:not(.w-shell--rail-open) > .w-rail { display: flex; grid-column: auto; height: 40px; }
+  .app-phone .w-shell--poker:not(.w-shell--rail-open) .w-rail > .wpk-feed { display: none; }
+  .app-phone .w-shell--poker:not(.w-shell--rail-open) .wpk-stats { flex: 1; }
+  .app-phone .w-shell--poker:not(.w-shell--rail-open) .wpk-stat { flex: 1 1 auto; min-width: 0; padding: 2px 7px; }
+  .app-phone .w-shell--poker:not(.w-shell--rail-open) .wpk-stat-num { font-size: 20px; margin: 0; line-height: .9; }
+  .app-phone .wpk-hand-name:has(.wpk-hand-hint) { display: none; }
+  .app-phone .wpk-col { padding: 4px 6px; }
+  .app-phone .w-shell--craps > .w-rail-more { display: none; }
+  .app-phone .w-shell--craps .w-head-tools > .w-rail-more { display: grid; }
+  .app-phone .wk-v-cards { display: none; }
+  .app-phone .wk-variant.pk-variant .wk-v-meta { white-space: normal; line-height: .9; }
+  .app-phone .wpk-raise-back { min-width: 56px; }
+  .app-phone .wpk-raise-go { white-space: normal; line-height: 1.05; }
+  .app-phone .w-head { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "title banner tools" "sub banner tools"; gap: 0 10px; grid-template-rows: minmax(0, 1fr) auto; }
+  .app-phone .w-head-title .px-title { font-size: 14px; align-self: end; max-width: 190px; }
+  .app-phone .w-head-sub { max-width: 190px; }
+  .app-phone .w-head-banner .px-banner { min-height: 44px; padding: 1px 8px 4px; gap: 1px; }
+  .app-phone .w-head-banner .px-banner-title { letter-spacing: -.5px; line-height: 1; }
+  .app-phone .w-head-banner .px-banner-detail { font-size: 17px; line-height: .95; }
+  .app-phone .w-head-banner .wb-result { min-height: 44px; padding: 2px 8px; }
+  .app-phone .w-dock { align-items: stretch; align-content: center; justify-content: center; overflow: hidden; }
+  .app-phone .w-dock > .w-dock-status { flex: 1 1 100%; text-align: center; }
+  .app-phone .wpk-dock { grid-template-columns: minmax(0, 1fr); min-height: 0; gap: 6px; }
+  .app-phone .wpk-dock > * { grid-column: auto !important; }
+  .app-phone .wpk-raise { grid-template-columns: auto minmax(0, 1fr); align-content: center; }
+  .app-phone .wpk-raise > .wpk-raise-mid { grid-column: 1 / -1 !important; }
+  .app-phone .wpk-quick { flex-wrap: wrap; }
+  .app-phone .wpk-quick .px-btn { flex: 1 0 44%; }
+  .app-phone .bjw-dock-bet, .app-phone .bjw-dock-row { flex: 1 1 100%; }
+  .app-phone .bjw-rack, .app-phone .wb-chips { display: grid; grid-template-columns: 1fr 1fr; flex: 1 1 100%; }
+  .app-phone .bjw-chip, .app-phone .wb-chip { min-height: 44px; height: 44px; }
+  .app-phone .bjw-play { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app-phone .bjw-play > .px-btn, .app-phone .bjw-play > .px-btn:nth-child(n + 4) { grid-column: auto; }
+  .app-phone .bjw-play > .px-btn:nth-child(5) { grid-column: 1 / -1; }
+  .app-phone .wcx-chipbtn { flex: 1 1 calc(50% - 8px); min-height: 44px; }
+  .app-phone .wcx-down { flex: 1 1 100%; display: flex; justify-content: center; }
+  .app-phone .wcx-dock-btn { padding: 0 4px 4px; }
+  /* Blackjack sideways: bank over your box, the others down the right side. */
+  .app-phone .bjw-phone { display: grid; grid-template-columns: minmax(0, 1fr) clamp(140px, 30%, 190px); grid-template-rows: minmax(0, .85fr) minmax(0, 1fr); gap: 6px 8px; }
+  .app-phone .bjw-phone > .bjw-bank { grid-area: 1 / 1; }
+  .app-phone .bjw-phone > .bjw-mine { grid-area: 2 / 1; }
+  .app-phone .bjw-phone > .bjw-others { grid-area: 1 / 2 / 3 / 3; flex-direction: column; overflow: hidden auto; padding: 5px 4px 8px; margin: -5px -4px -8px; }
+  .app-phone .bjw-phone > .bjw-others .bjw-box-cell { flex: 1 0 96px; max-width: none; }
+  .app-phone .bjw-phone--watch > .bjw-bank { grid-area: 1 / 1 / 3 / 2; }
+  .app-phone .bjw-phone:not(:has(.bjw-others)) > *, .app-phone .bjw-phone--peel > * { grid-column: 1 / -1; }
+  .app-phone .bjw-phone--bet { grid-template-rows: auto minmax(0, 1fr); }
+  .app-phone .bjw-phone--bet > .bjw-others .bjw-box-cell { flex: 0 0 66px; }
+  .app-phone .bjw-phone--bet .bjw-others .bjw-box-hands { display: none; }
+  .app-phone .bjw-side-btn .bjw-side-name { font-family: var(--font-num); font-size: 17px; line-height: .9; letter-spacing: 0; }
+  .app-phone .bjw-felt-print { display: none; }
+  /* Baccarat sideways */
+  .app-phone .wb-felt { grid-template-rows: minmax(0, 1fr) minmax(52px, .6fr); padding: 8px; gap: 6px; }
+  .app-phone .wb-felt.has-sides:not(.live) { grid-template-rows: minmax(0, 1fr) minmax(52px, .8fr) minmax(44px, .6fr); }
+  .app-phone .wb-felt.has-sides.two-rows:not(.live) { grid-template-rows: auto minmax(52px, 1fr) minmax(94px, 1.7fr); }
+  .app-phone .wb-felt.two-rows:not(.live) .wb-hand-cards { display: none; }
+  .app-phone .wb-felt:not(.live) .wb-hand { flex-direction: row; align-items: center; }
+  .app-phone .wb-felt:not(.live) .wb-hand-head { flex: 1; }
+  .app-phone .wb-felt:not(.live) .wb-spot { flex-direction: row; flex-wrap: wrap; align-content: center; justify-content: center; align-items: center; gap: 1px 8px; }
+  .app-phone .wb-felt:not(.live) .wb-spot .wb-tags { flex: 1 1 100%; justify-content: center; }
+  .app-phone .wb-side-name { font-family: var(--font-num); font-size: 17px; line-height: .9; letter-spacing: 0; }
+  .app-phone .wb-side-pays { line-height: .9; }
+  /* Craps sideways: the hard ways beside the felt, as on the site. */
+  .app-phone .wcx-felt { grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .app-phone .wcx-main { grid-template-rows: auto minmax(min-content, 1.4fr) repeat(3, minmax(44px, 1fr)); gap: 4px; overflow: hidden auto; padding: 3px; margin: -3px; }
+  .app-phone .wcx-felt { padding: 6px; }
+  .app-phone .wcx-top { min-height: 0; --die: 28px; }
+  .app-phone .wcx-tight:not(.wcx-tight--props) .wcx-main { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); grid-template-rows: auto minmax(min-content, 1.5fr) repeat(2, minmax(44px, 1fr)); }
+  .app-phone .wcx-tight :is(.wcx-top, .wcx-points, .wcx-row--line) { grid-column: 1 / -1; }
+  .app-phone .wcx-tight .wcx-spot.field .wcx-spot-btn { flex-direction: column; gap: 0; }
+  .app-phone .wcx-side { grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr); }
+  .app-phone .wcx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 4px; }
+  .app-phone .wcx-tight { grid-template-columns: minmax(0, 1fr); }
+  .app-phone .wcx-tight--props { grid-template-rows: auto minmax(0, 1fr); }
+  .app-phone .wcx-tight .wcx-side { grid-template-rows: auto minmax(0, 1fr); grid-template-columns: 1fr 1fr; grid-auto-flow: column; }
+  /* Overlays and lobby sideways: two columns again. */
+  .app-phone .wbw-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .app-phone .wbw-main { gap: 4px; }
+  .app-phone .wbw-title { font-size: 24px; }
+  .app-phone .wbw-hand { font-size: 28px; }
+  .app-phone .wbw-total { font-size: 52px; }
+  .app-phone .wen-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .app-phone .wen-title { margin: 0; font-size: 20px; }
+  .app-phone .wen-rank { min-height: 0; }
+  .app-phone .wen-rank .night-row { font-size: 18px; padding: 3px 8px; gap: 6px; }
+  .app-phone .wen-settle { flex: 1 1 0; }
+  .app-phone .wen-settle-list { max-height: none; }
+  .app-phone .wh { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .app-phone .wh-hero-text { grid-area: 1 / 1; }
+  .app-phone .wh-hero-art { grid-area: 2 / 1; justify-self: center; }
+  .app-phone .px-panel.wh-play { grid-area: 1 / 2 / 3 / 3; }
+  .app-phone .wh-steps { grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .app-phone .wh-games { grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .app-phone .wp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .app-phone .wp-settings { grid-column: 1 / -1; }
+  .app-phone .px-panel.wk-band { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 5px 12px 9px; }
+  .app-phone .wk-band .px-label { line-height: 1; }
+  .app-phone .wk-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .app-phone .wk-variants { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .app-phone .wk-custom { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); }
+  .app-phone .wl-modal--lg, .app-phone .wset { width: min(100%, 860px); }
+  .app-phone .wl-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px 22px; }
+  .app-phone .wl-cols > .wl-block + .wl-block::before { content: none; }
+  .app-phone .wset-grid { grid-template-columns: 1fr 1fr; }
+  .app-phone .wl-modal-head { padding: 8px 14px 6px; }
+  .app-phone .wl-modal-foot { padding: 7px 14px 9px; }
+}
+/* Sideways and narrow: the banner gets the name's room (the name is in the table panel). */
+@media (orientation: landscape) and (max-width: 860px) {
+  .app-phone .w-head { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "banner tools"; }
+  .app-phone .w-head-title { display: none; }
+}

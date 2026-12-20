@@ -1,8 +1,8 @@
 /**
- * Tablets below the web breakpoint (iPad portrait: 744–834 wide) get the phone front end. Instead of
+ * Tablets below the web breakpoint (iPad portrait: 744–834 wide) get the phone-size screens. Instead of
  * a phone layout stretched across a tablet, the page is laid out at a big-phone size (about 820 tall)
  * and the browser scales it up to fill the screen: cards, buttons and text all grow with the screen.
- * Phones (shorter side under 700), and anything 900+ wide (web front end), stay at device-width.
+ * The unfolded iPhone Duo (669 wide) counts as a tablet. Phones (shorter side under 600), and anything 900+ wide (web front end), stay at device-width.
  * Driven by the viewport meta tag, so dvh, fixed sheets and touch all keep working unscaled in CSS.
  */
 const DEVICE = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
@@ -11,7 +11,7 @@ const LOGICAL_H = 820;
 function target(): string {
   if (typeof screen === 'undefined') return DEVICE;
   const a = screen.width, b = screen.height;
-  if (!a || !b || Math.min(a, b) < 700) return DEVICE;
+  if (!a || !b || Math.min(a, b) < 600) return DEVICE;
   const type = screen.orientation?.type;
   const landscape = type ? type.startsWith('landscape') : matchMedia('(orientation: landscape)').matches;
   const w = landscape ? Math.max(a, b) : Math.min(a, b);
