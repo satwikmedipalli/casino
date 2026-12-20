@@ -18,6 +18,9 @@ app.get('/.well-known/apple-app-site-association', (_req, res) => {
   if (links) res.json(links); else res.sendStatus(404);
 });
 app.use(express.static(dist));
+// App Store pages: plain files built from public/.
+app.get('/privacy', (_req, res) => res.sendFile(path.join(dist, 'privacy.html')));
+app.get('/support', (_req, res) => res.sendFile(path.join(dist, 'support.html')));
 app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 
 const server = createServer(app);
