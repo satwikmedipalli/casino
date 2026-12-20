@@ -338,7 +338,9 @@ export interface TableView {
   startingChips: number;
   winners: { id: string; amount: number; handName?: string }[];
   log: string[];
-  chat: ChatMsg[];
+  chat: ChatMsg[]; // without the messages of people you blocked
+  blocked: { id: string; name: string }[]; // only yours: nobody else is told
+  reported: number[]; // ids of the messages you reported
   events: RoundEvent[];          // this street / phase, in order
   lastResult: LastResult | null; // the previous round; null only before the first one ends
   bj: BJView | null;
@@ -398,6 +400,8 @@ export interface ChatMsg { id: number; from: string; name: string; text?: string
 
 export const QUICK_CHAT = ['Nice hand', 'Hurry up', 'All in?', 'GG'];
 export const CHAT_MAX = 120;
+export const REPORT_REASONS = { hate: 'Hate or slurs', bullying: 'Bullying or threats', sexual: 'Sexual content', spam: 'Spam or other' } as const;
+export type ReportReason = keyof typeof REPORT_REASONS;
 
 /** A secret bet someone just hit (the live set itself is never sent). Filled in by Secret bets. */
 export interface SecretHit {
@@ -440,6 +444,8 @@ export type ClientMsg =
   | { t: 'craps_stop' }
   | { t: 'chat'; text: string }
   | { t: 'react'; kind: ReactKind }
+  | { t: 'report'; id: number; reason: ReportReason } // a chat message from someone else
+  | { t: 'block'; id: string; on: boolean }            // a player: hide (or show again) what they say
   | { t: 'end_night'; tz?: number }  // host only; tz = the host's Date.getTimezoneOffset(), for "Friday at …"
   | { t: 'play_again' } // host only
   | { t: 'leave' };
@@ -453,7 +459,7 @@ export type ServerMsg =
   | { t: 'secret'; hit: SecretHit }
   | ({ t: 'peel' } & PeelMsg);
 
-/** Chips as dollars and cents, always two decimals, so 10, 9.80 and 1 read as 10.00, 9.80 and 1.00. */
+/** Chips, always with two decimals, so 10, 9.80 and 1 read as 10.00, 9.80 and 1.00. */
 export function fmt(cents: number): string {
   return (cents / 100).toFixed(2);
 }
@@ -465,8 +471,6 @@ export interface NightRank {
   /** The part of net won from (+) or lost to (-) the house in no-dealer rounds. */
   vsHouse: number;
 }
-/** "from pays to amount" (cents). */
-export interface NightTransfer { from: string; fromName: string; to: string; toName: string; amount: number }
 export interface NightAwards {
   /** Highest high 5-card poker hand (wilds count); tie → reached first. */
   best: { id: string; name: string; handName: string; cards: Card[]; handNo: number } | null;
@@ -483,7 +487,6 @@ export interface NightSummary {
   ms: number;         // endedAt − startedAt
   hands: number;
   ranking: NightRank[];       // best net first
-  transfers: NightTransfer[]; // greedy settle-up of what players owe each other; house money is not in it
   /** The table's own result in no-dealer rounds, or null when there were none. ranking nets + house.net = 0. */
   house: { net: number } | null;
   awards: NightAwards;

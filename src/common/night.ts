@@ -1,4 +1,4 @@
-import { HOUSE_NAME, fmt } from '../../shared/types';
+import { HOUSE_NAME } from '../../shared/types';
 import type { ClientMsg, NightRank, NightSummary, TableView } from '../../shared/types';
 import { fmtNet } from '../ui/format';
 import { isNightOver } from './nightApi';
@@ -9,18 +9,18 @@ export const duration = (ms: number) => {
   return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`;
 };
 
-/** Shown with the house line: its chips are not part of the transfers. */
-export const HOUSE_NOTE = 'Unlimited bank. Nobody pays it back.';
-/** "incl. +1.65 from the house": how much of a net isn't in the transfers, or '' when nothing. */
+/** Shown with the house line. */
+export const HOUSE_NOTE = 'Unlimited play chips';
+/** "incl. +1.65 from the house": how much of a net came from no-dealer rounds, or '' when nothing. */
 export const houseShare = (r: NightRank) => (r.vsHouse ? `incl. ${fmtNet(r.vsHouse).text} vs the house` : '');
 
 /** The plain-text results the Share button sends or copies. */
 export function shareText(sm: NightSummary): string {
   return [
     `${sm.roomName} · ${sm.hands} ${sm.hands === 1 ? 'hand' : 'hands'} · ${duration(sm.ms)}`,
+    'Final chip standings',
     ...sm.ranking.map((r, i) => `${i + 1}. ${r.name} ${fmtNet(r.net).text}${r.vsHouse ? ` (${houseShare(r)})` : ''}`),
-    ...(sm.house ? [`${HOUSE_NAME} ${fmtNet(sm.house.net).text} (not settled)`] : []),
-    ...(sm.transfers.length ? [sm.house ? 'Settle up between players:' : 'Settle up:', ...sm.transfers.map(t => `${t.fromName} → ${t.toName} ${fmt(t.amount)}`)] : []),
+    ...(sm.house ? [`${HOUSE_NAME} ${fmtNet(sm.house.net).text}`] : []),
   ].join('\n');
 }
 

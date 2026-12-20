@@ -1,7 +1,6 @@
 import type { NightAwards, NightRank, NightSummary } from '../shared/types';
 import { SessionStats } from './session';
 import type { PlayerStats } from './session';
-import { netsToSettle, settleUp } from './settle';
 
 /**
  * Session stats that also remember *when* each player reached their current streak and
@@ -107,14 +106,6 @@ export function ranking(stats: NightStats, chipsNow: Map<string, number>): Night
 
 export function buildSummary({ stats, chipsNow, hostName, endedAt, tz }: SummaryInput): NightSummary {
   const startedAt = stats.startedAt ?? endedAt;
-  const rank = ranking(stats, chipsNow);
-  const names = new Map(rank.map(r => [r.id, r.name]));
-  const transfers = settleUp(netsToSettle(
-    Object.fromEntries(rank.map(r => [r.id, r.net])),
-    Object.fromEntries(rank.map(r => [r.id, r.vsHouse])),
-  )).map(t => ({
-    from: t.from, fromName: names.get(t.from) ?? '?', to: t.to, toName: names.get(t.to) ?? '?', amount: t.amount,
-  }));
   return {
     roomName: roomName(hostName, startedAt, tz),
     hostName,
@@ -122,8 +113,7 @@ export function buildSummary({ stats, chipsNow, hostName, endedAt, tz }: Summary
     endedAt,
     ms: Math.max(0, endedAt - startedAt),
     hands: stats.hands,
-    ranking: rank,
-    transfers,
+    ranking: ranking(stats, chipsNow),
     house: stats.houseBanked ? { net: stats.houseNet() } : null,
     awards: awards(stats),
   };

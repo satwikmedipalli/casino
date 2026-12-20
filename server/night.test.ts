@@ -1,63 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { settleUp } from './settle';
 import { NightStats, awards, bestTonight, ranking, roomName } from './night';
 import { FastRoom as Room } from './fastRoom'; // poker dealing pauses skipped
-
-// ---------- settle up ----------
-
-/** A tiny seeded PRNG so a failure is reproducible. */
-function rng(seed: number) {
-  let s = seed >>> 0;
-  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32; };
-}
-
-test('settleUp: random zero-sum nets always balance to zero in at most n-1 transfers', () => {
-  const rand = rng(42);
-  for (let trial = 0; trial < 5000; trial++) {
-    const n = 1 + Math.floor(rand() * 10);
-    const ids = Array.from({ length: n }, (_, i) => `p${i}`);
-    const nets: Record<string, number> = {};
-    let sum = 0;
-    for (const id of ids.slice(0, -1)) {
-      // mix of small, big, zero and repeated amounts so ties come up
-      const r = rand();
-      const v = r < 0.15 ? 0 : r < 0.35 ? (rand() < 0.5 ? -700 : 700) : Math.floor((rand() - 0.5) * 200_000);
-      nets[id] = v;
-      sum += v;
-    }
-    nets[ids[n - 1]] = 0 - sum;
-
-    const out = settleUp(nets);
-    const bal = { ...nets };
-    for (const t of out) {
-      assert.ok(Number.isInteger(t.amount) && t.amount > 0, 'positive whole cents');
-      assert.notEqual(t.from, t.to);
-      assert.ok(nets[t.from] < 0 && nets[t.to] > 0, 'only losers pay, only winners get paid');
-      bal[t.from] += t.amount;
-      bal[t.to] -= t.amount;
-    }
-    for (const id of ids) assert.equal(bal[id], 0, `trial ${trial}: ${id} is even`);
-    assert.equal(out.reduce((t, x) => t + x.amount, 0), Object.values(nets).filter(v => v > 0).reduce((t, v) => t + v, 0));
-    const nonZero = ids.filter(id => nets[id] !== 0).length;
-    assert.ok(out.length <= Math.max(0, nonZero - 1), `trial ${trial}: ${out.length} transfers for ${nonZero} people`);
-    assert.deepEqual(settleUp(nets), out, 'stable output');
-  }
-});
-
-test('settleUp: biggest loser pays biggest winner first, ties by id', () => {
-  assert.deepEqual(settleUp({ satwik: 700, rohan: -700 }), [{ from: 'rohan', to: 'satwik', amount: 700 }]);
-  assert.deepEqual(settleUp({ a: 1000, b: -600, c: -400 }), [
-    { from: 'b', to: 'a', amount: 600 },
-    { from: 'c', to: 'a', amount: 400 },
-  ]);
-  assert.deepEqual(settleUp({ z: 500, y: 500, x: -500, w: -500 }), [
-    { from: 'w', to: 'y', amount: 500 },
-    { from: 'x', to: 'z', amount: 500 },
-  ]);
-  assert.deepEqual(settleUp({}), []);
-  assert.deepEqual(settleUp({ a: 0, b: 0 }), []);
-});
 
 // ---------- ranking and awards ----------
 
@@ -183,15 +127,11 @@ test('end night mid-hand: the hand finishes, then the table freezes instead of d
   const s = room.summary!;
   const winner = s.ranking[0];
   assert.equal(winner.net, room.sb); // the big blind won the small blind
-  // transfers bring everyone to zero
-  const bal = Object.fromEntries(s.ranking.map(x => [x.id, x.net]));
-  for (const t of s.transfers) { bal[t.from] += t.amount; bal[t.to] -= t.amount; }
-  assert.ok(Object.values(bal).every(v => v === 0));
-  assert.ok(s.transfers.every(t => t.fromName && t.toName));
+  assert.equal(s.ranking.reduce((t, x) => t + x.net, 0), 0, 'chips balance');
   room.dispose();
 });
 
-test('end night: rebuys and leavers count in nets; settle-up balances', () => {
+test('end night: rebuys and leavers count in nets, and the nets balance', () => {
   const { room, ps } = party(4);
   room.start(ps[0].id);
   // P3 goes bust and rebuys, P2 leaves with what they had.
@@ -207,7 +147,6 @@ test('end night: rebuys and leavers count in nets; settle-up balances', () => {
   assert.equal(by[ps[2].id].net, 0);
   assert.equal(by[ps[3].id].buyIn, 2000);
   assert.equal(s.ranking.reduce((t, x) => t + x.net, 0), 0);
-  assert.equal(s.transfers.reduce((t, x) => t + x.amount, 0), s.ranking.filter(x => x.net > 0).reduce((t, x) => t + x.net, 0));
   assert.throws(() => room.rebuy(ps[0].id), /night is over/);
   room.dispose();
 });

@@ -21,8 +21,8 @@
 .wbw-now b { color: var(--yellow); font-weight: normal; }
 .wbw-actions { width: 100%; display: flex; flex-direction: column; gap: var(--gap); margin-top: var(--gap); }
 
-/* ---- End of the night: ranking | settle + awards, actions pinned along the bottom ---- */
-.wen-grid { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--gap); }
+/* ---- End of the night: final chip standings | awards, actions pinned along the bottom ---- */
+.wen-grid { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--gap); }
 .wen-head { grid-column: 1 / 3; text-align: center; }
 .wen-title { margin: 4px 0 0; font-size: clamp(28px, 5vmin, 72px); }
 /* Rows share the panel height (a long list still scrolls), and the type grows with the window, so a
@@ -34,21 +34,31 @@
 .wen-rank .night-row { font-size: clamp(var(--fs-body), 4.4vmin, 64px); padding: calc(var(--gap) * .6) calc(var(--gap) * 1.4); gap: calc(var(--gap) * 1.2); }
 .wen-rank .night-row .px-num { font-size: inherit; }
 .wen-rank .night-rank { font-size: clamp(var(--fs-label), 2.4vmin, 32px); width: 1.6em; }
+/* The note sits beside the name when there is room, so more players fit without scrolling. */
+.wen-rank .night-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 calc(var(--gap) * 1.2); line-height: 1; }
 .wen-side { min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
-.wen-settle { flex: 1; min-height: 0; }
-.wen-settle-list { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-auto-rows: minmax(min-content, 1fr); gap: calc(var(--gap) * 0.8); }
-.wen-side .night-pay {
-  font-size: clamp(var(--fs-body), 4vmin, 56px); padding: calc(var(--gap) * .6) calc(var(--gap) * 1.4);
-  border-radius: var(--radius); background: var(--inset); box-shadow: var(--ring);
-}
-.wen-side .night-wait, .wen-wait { font-size: var(--fs-body); }
-.wen-settle-list > .night-wait { display: grid; place-items: center; font-size: clamp(var(--fs-body), 4vmin, 56px); }
+.wen-wait { font-size: var(--fs-body); }
+/* The awards fill the side, one above the other; on an upright phone they are one row under the standings. */
+.wen-side .night-awards { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); gap: var(--gap); }
 .wen-side .night-award { justify-content: center; gap: calc(var(--gap) * 0.5); padding: var(--gap); }
 .wen-side .night-award b { font-size: clamp(var(--fs-body), 3.2vmin, 48px); }
 .wen-side .night-award span:last-child { font-size: clamp(var(--fs-body), 2.6vmin, 40px); }
+@media (orientation: portrait) { .app-phone .wen-side .night-awards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } }
 .wen-actions { grid-column: 1 / 3; display: flex; align-items: center; justify-content: center; gap: var(--gap); }
 .wen-actions .px-btn { flex: 1; }
 .wen-wait { flex: 1; }
+/* Small phones: the standings keep one line for the note, and the awards are never squeezed. */
+.wen-rank { grid-template-columns: minmax(0, 1fr); }
+.wen-rank .night-row .px-num { flex: none; }
+@media (orientation: portrait) { .app-phone .wen-grid > .wen-side { flex-shrink: 0; } }
+@media (max-width: 360px) {
+  .app-phone .wen-head .wen-title { font-size: 22px; }
+}
+@media (max-width: 360px), (orientation: landscape) and (max-width: 700px) {
+  .app-phone .wen-grid .wen-rank .night-row { padding: 3px 7px; gap: 5px; }
+  .app-phone .wen-rank .night-rank { width: 15px; }
+}
+@media (orientation: landscape) { .app-phone .wen .wen-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } }
 
 /* ---- Settings modal (centred, two columns so Save is always visible) ---- */
 .wset-wrap { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: transparent; }
