@@ -1,0 +1,17 @@
+{
+  "appId": "dev.satwikmedipalli.casino",
+  "appName": "Casino",
+  "webDir": "www",
+  "backgroundColor": "#1b2b34",
+  "initialFocus": false,
+  "ios": {
+    "path": "ios",
+    "contentInset": "never",
+    "allowsLinkPreview": false,
+    "appendUserAgent": "CasinoApp",
+    "preferredContentMode": "mobile"
+  },
+  "plugins": {
+    "Keyboard": { "resize": "native", "style": "DARK", "autoBackdropColor": "auto" }
+  }
+}

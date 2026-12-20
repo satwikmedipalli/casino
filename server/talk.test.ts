@@ -52,6 +52,24 @@ test('safety: child abuse, trafficking and pedophilia text is blocked', () => {
   for (const m of BLOCKED) assert.equal(isBlocked(m), true, `should block: ${m}`);
 });
 
+const ABUSE = [
+  'nigger', 'n1gg3r', 'n i g g e r', 'N.I.G.G.E.R', 'niggas', 'xXniggerXx', 'ni99er', 'niiigggger', 'what a faggot', 'f4gg0t', 'fags', 'wetbacks go home',
+  'you chink', 'dirty kike', 'stupid tranny', 'kikes', 'retard', 'are you retarded', 'kys', 'K Y S', 'k.y.s', 'kill yourself', 'just kill yourself already', 'go hang yourself',
+  'I hope you get cancer', 'hope you die', 'im gonna rape you', 'gas the jews', 'kill all muslims', 'Heil Hitler', 'sieg heil',
+];
+const INNOCENT = [
+  'he sniggered at my bluff', 'snigger', 'niggardly bet', 'Nigeria', 'Niger', 'Nigel', 'in 1994', 'n1994', 'John 1994', 'the Scunthorpe game', 'a chink in the armor', 'chinks in his game',
+  'spic and span', 'Maine coon', 'Kike', 'Paki', 'Van Dyke', 'tycoon', 'raccoon', 'gobbledygook', 'despicable', 'spicy', 'conspicuous', 'flame retardant', 'je suis en retard',
+  'Fagin', 'Dick', 'Wang', 'assassin', 'class pass', 'cocktail', 'Essex', 'sixty', 'grape you glad', 'therapist', 'drapes', 'skyscraper', 'whiskys', 'keys please',
+  "I'm gonna kill you on the river", 'you killed me that hand', 'kill the pot', "don't kill yourself over one hand", 'hope you win', 'hang in there', 'n, i gg', 'ni, gg all', 'gg', 'KKK beats QQQ',
+  'shoot the dice', 'gas money', 'white chips', 'trans am', 'black people poker night', 'fuck you', 'you bastard', 'suck it',
+];
+
+test('safety: slurs and serious abuse are blocked, innocent words that contain them are not', () => {
+  for (const m of ABUSE) assert.equal(isBlocked(m), true, `should block: ${m}`);
+  for (const m of INNOCENT) assert.equal(isBlocked(m), false, `should allow: ${m}`);
+});
+
 test('safety: swearing and ordinary talk passes', () => {
   for (const m of ALLOWED) assert.equal(isBlocked(m), false, `should allow: ${m}`);
 });
@@ -113,4 +131,90 @@ test('chat: a blocked retry is still rate limited; blocked names are refused', t
   assert.throws(() => room.addPlayer('pedophile'), /not allowed/);
   assert.throws(() => room.sendChat(a.id, 'child porn'), /not allowed/);
   assert.throws(() => room.sendChat(a.id, 'child porn'), /Slow down/);
+});
+
+function trio(t: { after: (f: () => void) => void; mock: { method: Function } }) {
+  const clock = { now: Date.now() };
+  t.mock.method(Date, 'now', () => clock.now);
+  const room = new Room('TALK', 1000, 20, () => {});
+  t.after(() => room.dispose());
+  const [a, b, c] = ['Ann', 'Ben', 'Cat'].map(n => room.addPlayer(n));
+  return { room, a, b, c, clock };
+}
+
+test('slurs: a message and a nickname are refused and nothing is kept', t => {
+  const { room, a } = trio(t);
+  assert.throws(() => room.sendChat(a.id, 'n1gger'), /Message not allowed/);
+  assert.equal(room.chat.length, 0);
+  assert.throws(() => room.addPlayer('xXn1ggerXx'), /not allowed/);
+  assert.equal(room.players.length, 3);
+});
+
+test('report: the log facts, only a real text message from someone else, no repeats', t => {
+  const { room, a, b, clock } = trio(t);
+  room.sendChat(b.id, 'mean\nREPORT words');
+  const id = room.chat[0].id;
+  assert.throws(() => room.report(a.id, 999, 'hate'), /gone/);
+  assert.throws(() => room.report(b.id, id, 'hate'), /yours/);
+  assert.throws(() => room.report('nobody', id, 'hate'), /Not at this table/);
+  for (const bad of ['', 'toString', undefined, ['hate']]) assert.throws(() => room.report(a.id, id, bad as any), /Pick a reason/);
+  assert.deepEqual(room.report(a.id, id, 'hate'), { table: 'TALK', time: new Date(clock.now).toISOString(), reason: 'hate', reported: 'Ben', message: 'mean REPORT words' });
+  assert.deepEqual(room.view(a.id).reported, [id]);
+  assert.deepEqual(room.view(b.id).reported, [], 'the reported player is not told');
+  clock.now += 5000;
+  assert.throws(() => room.report(a.id, id, 'spam'), /Already reported/);
+  room.react(b.id, 'fish');
+  assert.throws(() => room.report(a.id, room.chat.at(-1)!.id, 'spam'), /gone/, 'a reaction has no words to report');
+});
+
+test('report: one every 2 seconds, 20 for the party', t => {
+  const { room, a, b, clock } = trio(t);
+  for (let i = 0; i < 22; i++) { room.sendChat(b.id, `line ${i}`); clock.now += 1000; }
+  const ids = room.chat.map(m => m.id);
+  room.report(a.id, ids[0], 'spam');
+  assert.throws(() => room.report(a.id, ids[1], 'spam'), /Slow down/);
+  for (let i = 1; i < 20; i++) { clock.now += 2000; room.report(a.id, ids[i], 'spam'); }
+  clock.now += 2000;
+  assert.throws(() => room.report(a.id, ids[20], 'spam'), /No more reports/);
+});
+
+test('block: hides messages and reactions for the blocker only, and unblock brings them back', t => {
+  const { room, a, b, c } = trio(t);
+  room.sendChat(b.id, 'before');
+  room.sendChat(c.id, 'hello');
+  room.block(a.id, b.id, true);
+  room.react(b.id, 'bluff');
+  const seen = (id: string) => room.view(id).chat.map(m => m.text ?? m.reaction);
+  assert.deepEqual(seen(a.id), ['hello']);
+  assert.deepEqual(seen(b.id), ['before', 'hello', 'bluff']);
+  assert.deepEqual(seen(c.id), ['before', 'hello', 'bluff']);
+  assert.equal(room.hasBlocked(a.id, b.id), true, 'live reactions are kept back too');
+  assert.equal(room.hasBlocked(b.id, a.id), false);
+  assert.deepEqual(room.view(a.id).blocked, [{ id: b.id, name: 'Ben' }]);
+  for (const x of [b, c]) assert.deepEqual(room.view(x.id).blocked, [], 'nobody else is told');
+  assert.throws(() => room.block(a.id, a.id, true), /yourself/);
+  assert.throws(() => room.block(a.id, 'nobody', true), /gone/);
+  room.block(a.id, b.id, false);
+  assert.deepEqual(seen(a.id), ['before', 'hello', 'bluff']);
+  assert.deepEqual(room.view(a.id).blocked, []);
+});
+
+test('block: lasts through a reconnect, Play again and the blocked player leaving', t => {
+  const { room, a, b, clock } = trio(t);
+  room.sendChat(b.id, 'one');
+  room.block(a.id, b.id, true);
+  room.setConnected(a.id, false);
+  clock.now += 1000;
+  room.sendChat(b.id, 'two');
+  const back = room.byToken(a.token)!;
+  room.setConnected(back.id, true);
+  assert.deepEqual(room.view(back.id).chat, []);
+  assert.equal(room.view(back.id).blocked.length, 1);
+  room.resetNight();
+  room.sendChat(b.id, 'three');
+  assert.deepEqual(room.view(a.id).chat, []);
+  room.leave(b.id);
+  assert.deepEqual(room.view(a.id).blocked, [{ id: b.id, name: 'Ben' }], 'still listed, so it can be undone');
+  room.block(a.id, b.id, false);
+  assert.equal(room.view(a.id).chat[0].text, 'three');
 });

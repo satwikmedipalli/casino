@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BacFocus, Card, ClientMsg } from '../../shared/types';
 import { PeelCard, type PeelProgress } from '../ui/PeelCard';
-import { peelFeed } from './peelFeed';
+import { cardCheck, peelFeed } from './peelFeed';
 import { focusName, isSlowTurn, type Bac } from './baccarat';
 
 /*
@@ -32,10 +32,17 @@ function FocusCard({ f, card, mine, width, send }: { f: BacFocus; card: Card | n
   useEffect(() => peelFeed.on(p => { if (p.side === f.side && p.i === f.i) setAt({ edge: p.edge, amt: p.amt }); }), [f.side, f.i]);
   const onPeel = usePeelSender(send);
   const label = focusName(f);
+  const opened = useRef(0);
+  const [again, setAgain] = useState(0);
+  useEffect(() => cardCheck.on(() => {
+    if (f.open || !opened.current || Date.now() - opened.current < 1000) return;
+    opened.current = 0;
+    setAgain(n => n + 1);
+  }), [f.open]);
   // Keep the same element from face down to open, so the card turns from however it was bent.
   return mine
-    ? <PeelCard card={card} width={width} revealed={f.open} label={label} onPeel={onPeel}
-        onReveal={() => { if (!f.open) send({ t: 'bac_open', side: f.side, i: f.i }); }} />
+    ? <PeelCard key={again} card={card} width={width} revealed={f.open} label={label} onPeel={onPeel}
+        onReveal={() => { opened.current = Date.now(); if (!f.open) send({ t: 'bac_open', side: f.side, i: f.i }); }} />
     : <PeelCard card={card} width={width} revealed={f.open} label={label} watch={f.by ? at : undefined} slow={isSlowTurn(f)} />;
 }
 

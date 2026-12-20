@@ -1,11 +1,12 @@
 // Blackjack cards on the table, for the web and phone screens. BlackjackCard is one card in a hand: it slides
 // in, lies face down while it is the card in play, and turns over slowly when the server says so.
 // PeelSpot is the large copy of your own card in play, set apart so the hand and its total stay in sight.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { BJTurnView, Card } from '../../shared/types';
 import { CardBack, CardView } from '../ui/Card';
 import { PeelCard } from '../ui/PeelCard';
+import { cardCheck } from './peelFeed';
 import './blackjackCard.css';
 
 /** Ends exactly as the landed card will lie (same tilt), so nothing jumps when it lands. */
@@ -49,11 +50,19 @@ export function PeelSpot({ turn, face, width, onTurn, label, className = '' }: {
 }) {
   const [peeled, setPeeled] = useState<Card | null>(null);
   const card = peeled ?? turn.card;
+  const opened = useRef(0);
+  const [again, setAgain] = useState(0);
+  useEffect(() => cardCheck.on(() => {
+    if (turn.turning || !opened.current || Date.now() - opened.current < 1000) return;
+    opened.current = 0;
+    setPeeled(null);
+    setAgain(n => n + 1);
+  }), [turn.turning]);
   return (
     <span className={`bjc bjc--spot ${turn.turning && !peeled ? 'bjc--turning' : ''} ${className}`} style={boxOf(width, turn)}>
       {turn.turning && !peeled && face
         ? <Turning card={face} width={width} />
-        : card && <PeelCard card={card} width={width} label={label} revealed={!!peeled} onReveal={() => { setPeeled(card); onTurn(turn.n); }} />}
+        : card && <PeelCard key={again} card={card} width={width} label={label} revealed={!!peeled} onReveal={() => { opened.current = Date.now(); setPeeled(card); onTurn(turn.n); }} />}
     </span>
   );
 }

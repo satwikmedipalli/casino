@@ -1,10 +1,12 @@
 // Table sounds synthesized with Web Audio, so there are no sound files to ship.
+import { pulse } from './native';
+
 let ctx: AudioContext | null = null;
 
 function audio(): AudioContext | null {
   try {
     if (!ctx) ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-    if (ctx.state === 'suspended') void ctx.resume();
+    if (ctx.state !== 'running') void ctx.resume();
     return ctx;
   } catch { return null; }
 }
@@ -49,13 +51,14 @@ function tone(at: number, freq: number, dur: number, gain: number) {
 
 export const sfx = {
   chip(count = 3) {
+    pulse('chip');
     for (let i = 0; i < count; i++) burst(i * 0.045 + Math.random() * 0.01, 0.035, 3200 + Math.random() * 900, 6, 0.9);
   },
-  card(at = 0) { burst(at, 0.09, 1800, 0.8, 0.6); },
+  card(at = 0) { pulse('card', at); burst(at, 0.09, 1800, 0.8, 0.6); },
   deal(cards: number) { for (let i = 0; i < cards; i++) this.card(i * 0.08); },
   flip(count = 1) { for (let i = 0; i < count; i++) this.card(i * 0.14); },
-  turn() { tone(0, 660, 0.18, 0.15); tone(0.12, 990, 0.25, 0.12); },
-  win() { this.chip(10); },
+  turn() { pulse('turn'); tone(0, 660, 0.18, 0.15); tone(0.12, 990, 0.25, 0.12); },
+  win() { pulse('win'); this.chip(10); },
   emote() { tone(0, 520, 0.12, 0.12); tone(0.08, 780, 0.16, 0.1); },
   message() { tone(0, 880, 0.1, 0.06); },
 };

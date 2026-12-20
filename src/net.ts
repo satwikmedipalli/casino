@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { peelFeed } from './common/peelFeed';
+import { cardCheck, peelFeed } from './common/peelFeed';
+import { isNativeApp } from './common/device';
+import { openConnection, type Connection } from './connection';
+import { onConnectionChange, socketUrl } from './native';
 import type { ClientMsg, ReactKind, SecretHit, ServerMsg, TableView } from '../shared/types';
 
 export interface ReactionEvent { from: string; kind: ReactKind; at: number }
@@ -36,30 +39,30 @@ export function usePoker(): Poker {
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasSession, setHasSession] = useState(() => !!loadSession());
-  const ws = useRef<WebSocket | null>(null);
-  const queue = useRef<ClientMsg[]>([]);
+  const conn = useRef<Connection | null>(null);
   const session = useRef<Session | null>(loadSession());
   const pendingName = useRef('');
   const reactionListeners = useRef(new Set<(r: ReactionEvent) => void>());
   const secretListeners = useRef(new Set<(hit: SecretHit) => void>());
 
   useEffect(() => {
-    let stopped = false;
-    let retry: number | undefined;
-
-    const connect = () => {
-      if (stopped) return;
-      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      const sock = new WebSocket(`${proto}://${location.host}/ws`);
-      ws.current = sock;
-      sock.onopen = () => {
-        setConnected(true);
-        const s = session.current;
-        if (s) sock.send(JSON.stringify({ t: 'join', code: s.code, name: s.name, token: s.token }));
-        for (const m of queue.current.splice(0)) sock.send(JSON.stringify(m));
-      };
-      sock.onmessage = e => {
-        const msg: ServerMsg = JSON.parse(e.data);
+    let check: number | undefined;
+    const c = openConnection({
+      url: socketUrl,
+      native: isNativeApp(),
+      rejoin: () => {
+        const x = session.current;
+        return x && { t: 'join', code: x.code, name: x.name, token: x.token };
+      },
+      onConnected: setConnected,
+      onLost: m => {
+        if (m.t === 'bac_peel') return; // only the bend the others watch
+        setError('No connection: your last tap did not go through');
+        cardCheck.push();
+      },
+      // A card opened just before the drop gets a moment to reach the server; then the table's own state counts.
+      onBack: () => { clearTimeout(check); if (isNativeApp()) check = window.setTimeout(cardCheck.push, 1500); },
+      onMessage: msg => {
         if (msg.t === 'joined') {
           session.current = { code: msg.code, token: msg.token, name: pendingName.current || session.current?.name || '' };
           saveSession(session.current);
@@ -80,33 +83,23 @@ export function usePoker(): Poker {
         } else if (msg.t === 'left') {
           session.current = null; saveSession(null); setHasSession(false); setState(null);
         }
-      };
-      sock.onclose = () => {
-        if (ws.current === sock) ws.current = null;
-        setConnected(false);
-        if (!stopped) retry = window.setTimeout(connect, 1000);
-      };
-    };
+      },
+    });
+    conn.current = c;
+    const offNative = onConnectionChange(c.renew, c.lost);
 
     // iOS drops sockets when the app is backgrounded; reconnect as soon as it's visible again.
-    const onVisible = () => {
-      if (document.visibilityState === 'visible' && !ws.current) { clearTimeout(retry); connect(); }
-    };
+    const onVisible = () => { if (document.visibilityState === 'visible') c.wake(); };
     document.addEventListener('visibilitychange', onVisible);
-    connect();
     return () => {
-      stopped = true;
-      clearTimeout(retry);
+      clearTimeout(check);
+      offNative();
       document.removeEventListener('visibilitychange', onVisible);
-      ws.current?.close();
+      c.close();
     };
   }, []);
 
-  const send = useCallback((msg: ClientMsg) => {
-    const sock = ws.current;
-    if (sock && sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify(msg));
-    else queue.current.push(msg);
-  }, []);
+  const send = useCallback((msg: ClientMsg) => conn.current?.send(msg), []);
 
   const onReaction = useCallback((fn: (r: ReactionEvent) => void) => {
     reactionListeners.current.add(fn);

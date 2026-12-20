@@ -16,7 +16,9 @@ import { Chip } from '../../ui/Chip';
 import { fmtNet } from '../../ui/format';
 import { Inset } from '../../ui/Panel';
 import { TurnBanner } from '../../ui/TurnBanner';
-import { WebShell, useTalkDocked } from '../WebShell';
+import { useCompact } from '../../common/formFactor';
+import { TapTip } from '../../ui/TapTip';
+import { WebShell, useTalkAs, useTalkDocked } from '../WebShell';
 import type { WebScreenProps } from '../types';
 import { WebHostMenu } from './Overlays';
 import '../blackjack.css';
@@ -92,11 +94,14 @@ function BankZone({ s, bj, v, talk, onTurn }: { s: TableView; bj: BJView; v: Vie
   const name = v.nameOf(bj.bankerId);
   const cw = cardWidthFor([Math.max(2, bj.dealer.length)], box.w * 0.7, box.h, 0, 140);
   const peel = v.iAmBank ? peelOf(bj, s.you) : null;
+  const compact = useCompact(); // app on a phone: chips sit by the name, the rail is folded away
+  const bankSeat = s.seats.find(x => x.id === bj.bankerId);
   return (
     <section className={`bjw-bank ${v.iAmBank ? 'bjw-bank--me' : ''}`} aria-label="The bank">
       <div className="bjw-bank-who">
         <AvatarTile name={name} seat={v.seatOf(bj.bankerId)} size={36} house />
         <span className="px-label">{bankLabel(bj, s.you, name)}</span>
+        {compact && bankSeat && <b className="px-num bjw-box-chips">{fmt(bankSeat.chips)}</b>}
         {bj.botBank && <span className="bjw-tag">bot</span>}
         <FeedBubble talk={talk} playerId={bj.bankerId} />
       </div>
@@ -130,6 +135,7 @@ const PEEL_MIN = 84; // a narrower card is too small to peel
 function PlayerBox({ s, bj, y, v, talk, compact, onTurn, out }: { s: TableView; bj: BJView; y: BJSeatView; v: View; talk: Talk; compact: boolean; onTurn: (n: number) => void; out: 'up' | 'down' }) {
   const [ref, box] = useBox<HTMLDivElement>();
   const you = y.id === s.you;
+  const phone = useCompact();
   const status = statusOf(bj, y, v.next);
   const hands = y.hands.filter(h => h.cards.length);
   const active = bj.active?.id === y.id;
@@ -149,11 +155,13 @@ function PlayerBox({ s, bj, y, v, talk, compact, onTurn, out }: { s: TableView; 
   const stacked = col > row;
   const cw = stacked ? col : row;
   const name = you ? 'You' : v.nameOf(y.id);
+  const dots = sides.map(x => <span key={x.key} className={`bjw-side-dot ${x.cls}`}><Chip cents={x.cents} size={18} /></span>);
   return (
     <article className={`bjw-box ${you ? 'bjw-box--you' : ''} ${active ? 'bjw-box--active' : ''} ${peel ? `bjw-box--peel ${inside ? 'bjw-box--in' : ''}` : ''}`} aria-label={name}>
       <header className="bjw-box-head">
         <AvatarTile name={v.nameOf(y.id)} seat={v.seatOf(y.id)} size={32} />
-        <span className="px-label bjw-box-name">{name}</span>
+        <span className={`px-label bjw-box-name ${name.length > 11 ? 'long' : ''}`}>{name}</span>
+        {phone && <b className="px-num bjw-box-chips">{fmt(s.seats.find(x => x.id === y.id)?.chips ?? 0)}</b>}
         <FeedBubble talk={talk} playerId={y.id} below />
       </header>
       <div className={`bjw-box-hands ${stacked ? 'bjw-box-hands--col' : ''}`} ref={ref}>
@@ -169,9 +177,9 @@ function PlayerBox({ s, bj, y, v, talk, compact, onTurn, out }: { s: TableView; 
           ? <b className={`px-num ${fmtNet(y.net).cls}`}>{fmtNet(y.net).text}</b>
           : stake > 0 && hands.length > 0 && <span className="px-num">bet {fmt(stake)}{y.insurance ? ` · ins ${fmt(y.insurance)}` : ''}</span>}
         {compact
-          ? sides.length > 0 && <span className="bjw-side-dots" role="img" aria-label={sides.map(x => x.text).join(', ')} title={sides.map(x => x.text).join(' · ')}>
-              {sides.map(x => <span key={x.key} className={`bjw-side-dot ${x.cls}`}><Chip cents={x.cents} size={18} /></span>)}
-            </span>
+          ? sides.length > 0 && (phone ? <TapTip className="bjw-side-dots" tip={sides.map(x => x.text).join(' · ')}>{dots}</TapTip> : <span className="bjw-side-dots" role="img" aria-label={sides.map(x => x.text).join(', ')} title={sides.map(x => x.text).join(' · ')}>
+              {dots}
+            </span>)
           : sides.map(x => <span key={x.key} className={`bjw-side ${x.cls}`}><Chip cents={x.cents} size={16} /><span className="px-num">{x.text}</span></span>)}
       </footer>
     </article>
@@ -183,6 +191,27 @@ function Felt({ s, bj, v, talk, send }: { s: TableView; bj: BJView; v: View; tal
   const n = bj.players.length;
   const rows = n > 5 ? 2 : 1;
   const cols = Math.max(1, Math.ceil(n / rows));
+  const phone = useCompact();
+  const others = useRef<HTMLDivElement>(null);
+  const on = bj.active?.id;
+  useEffect(() => {
+    if (phone && on) others.current?.querySelector(`[data-id="${on}"]`)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [phone, on]);
+  if (phone) {
+    // App on a phone: the bank, the others in one row that slides to whoever is playing, then your own box, large.
+    const box = (y: BJSeatView, compact: boolean) =>
+      <div key={y.id} role="listitem" data-id={y.id} className="bjw-box-cell"><PlayerBox s={s} bj={bj} y={y} v={v} talk={talk} compact={compact} onTurn={onTurn} out="up" /></div>;
+    const mine = bj.players.find(y => y.id === s.you);
+    const rest = bj.players.filter(y => y !== mine);
+    return (
+      <div className={`bjw-felt bjw-phone ${mine ? '' : 'bjw-phone--watch'} ${bj.turn?.by === s.you ? 'bjw-phone--peel' : ''} ${bj.players.some(y => y.hands.length) ? '' : 'bjw-phone--bet'}`}>
+        <BankZone s={s} bj={bj} v={v} talk={talk} onTurn={onTurn} />
+        {rest.length > 0 && <div className="bjw-boxes bjw-others" ref={others} role="list" aria-label="Players">{rest.map(y => box(y, true))}</div>}
+        {mine && <div className="bjw-mine" role="list" aria-label="You">{box(mine, false)}</div>}
+        {n === 0 && <p className="bjw-muted bjw-center">Nobody is betting this round</p>}
+      </div>
+    );
+  }
   return (
     <div className={`bjw-felt bjw-felt--rows${rows}`}>
       <BankZone s={s} bj={bj} v={v} talk={talk} onTurn={onTurn} />
@@ -331,7 +360,7 @@ function Dock({ s, bj, v, send }: { s: TableView; bj: BJView; v: View; send: (m:
   if (v.myTurn) {
     const act = (a: Parameters<typeof bjAct>[1]) => bjAct(send, a);
     return (
-      <div className="bjw-dock-row bjw-play">
+      <div className={`bjw-dock-row bjw-play bjw-play--${bj.rules.surrender ? 5 : 4}`}>
         <Button color="blue" onClick={() => act('hit')}>Hit</Button>
         <Button color="red" onClick={() => act('stand')}>Stand</Button>
         <Button color={bj.freeDouble ? 'yellow' : 'orange'} disabled={!bj.canDouble} onClick={() => act('double')}>{bj.freeDouble ? 'Free double' : 'Double'}</Button>
@@ -360,7 +389,6 @@ export function WebBlackjack({ core, overlay, extras }: WebScreenProps) {
   const { s, send, talk, deadline } = core;
   const bj = s.bj!;
   const v = useBlackjackView(s, bj);
-  const docked = useTalkDocked();
   const timed = deadline !== undefined && (bj.step === 'bet' || bj.step === 'insurance' || bj.step === 'play');
   return (
     <WebShell game="bj" title="Blackjack"
@@ -372,7 +400,7 @@ export function WebBlackjack({ core, overlay, extras }: WebScreenProps) {
       rail={<Rail s={s} bj={bj} v={v} talk={talk} />}
       stage={<Felt s={s} bj={bj} v={v} talk={talk} send={send} />}
       dock={<Dock s={s} bj={bj} v={v} send={send} />}
-      talk={<TableTalk talk={talk} as={docked ? 'docked' : 'slideover'} />} talkOpen={talk.open} onTalkClose={() => talk.setOpen(false)}
+      talk={<TableTalk talk={talk} as={useTalkAs('slideover')} />} talkOpen={talk.open} onTalkClose={() => talk.setOpen(false)}
       overlay={overlay}>
       {extras}
     </WebShell>

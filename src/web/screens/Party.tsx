@@ -5,6 +5,7 @@ import { MAX_PLAYERS } from '../../common/lobby';
 import { shareTable } from '../../util';
 import { AvatarTile } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
+import { CLICK } from '../../common/formFactor';
 import { WebPage } from '../WebPage';
 import type { WebScreenProps } from '../types';
 import { WebSettings } from './Overlays';
@@ -48,7 +49,7 @@ export function WebParty({ core, overlay, extras }: WebScreenProps) {
             onChange={e => setDraft(e.target.value)} onBlur={commitName}
             onKeyDown={e => { if (e.key === 'Enter') commitName(); if (e.key === 'Escape') { setDraft(s.roomName); setRenaming(false); } }} />
         ) : isHost ? (
-          <button className="wp-room-name wp-room-btn" aria-label={`Room name ${s.roomName}. Click to rename`} onClick={() => { setDraft(s.roomName); setRenaming(true); }}>
+          <button className="wp-room-name wp-room-btn" aria-label={`Room name ${s.roomName}. ${CLICK} to rename`} onClick={() => { setDraft(s.roomName); setRenaming(true); }}>
             {s.roomName}<span className="wp-room-edit">Rename</span>
           </button>
         ) : <span className="wp-room-name">{s.roomName}</span>}
@@ -63,7 +64,7 @@ export function WebParty({ core, overlay, extras }: WebScreenProps) {
         <div className="wp">
           <section className="wp-invite px-panel" aria-label="Invite">
             <span className="px-label">Friends join with this code</span>
-            <div className="pr-codes wp-codes" aria-label={`Party code ${s.code.split('').join(' ')}`} role="img">
+            <div className="wp-codes" aria-label={`Party code ${s.code.split('').join(' ')}`} role="img">
               {s.code.split('').map((ch, i) => <span key={i} className="wp-tile" aria-hidden="true">{ch}</span>)}
             </div>
             <Button color="orange" block icon="chat" onClick={() => shareTable(s.code, toast)}>Send invite link</Button>

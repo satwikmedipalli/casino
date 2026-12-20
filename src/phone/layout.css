@@ -1,3 +1,0 @@
-/* Phone game shell (layout.tsx): one full-height column. */
-.l-shell > .l-center { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
-.l-page480 { width: 100%; max-width: 480px; margin: 0 auto; }

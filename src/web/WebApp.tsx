@@ -11,8 +11,8 @@ import { WebExtras, WebOverlay, useHouseSounds } from './screens/Overlays';
 import type { WebScreenProps } from './types';
 
 /** The web front end (>= 900px). No table yet: the landing page. */
-export function WebApp({ poker }: { poker: Poker }) {
-  return poker.state ? <WebTable poker={poker} /> : <WebHome poker={poker} />;
+export function WebApp({ poker, invite }: { poker: Poker; invite?: number }) {
+  return poker.state ? <WebTable poker={poker} /> : <WebHome poker={poker} invite={invite} />;
 }
 
 /** State router: bj / bac / craps → their screens; lobby → Party; choosing → Picker; else → Poker. */

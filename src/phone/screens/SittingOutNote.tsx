@@ -1,5 +1,6 @@
 import type { TableView } from '../../../shared/types';
 import { Panel } from '../../ui/Panel';
+import './sittingOut.css';
 
 /** Drop this into any game screen: tells a player who joined mid-round that they are dealt in next round. */
 export function SittingOutNote({ s }: { s: TableView }) {

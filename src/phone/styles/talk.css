@@ -81,3 +81,42 @@
   .talk-quick > * { flex: none; }
   .talk-input { grid-area: input; }
 }
+
+/* ---- Report and block ---- */
+.talk-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
+.talk-top .px-btn { flex: none; white-space: nowrap; }
+.talk-top > .px-switch { flex: 1; min-width: 0; }
+/* Someone else's message is a button; the three dots say so. */
+.talk-msg--theirs { min-height: 44px; border: 0; color: inherit; text-align: left; align-items: stretch; cursor: pointer; }
+.talk-msg--theirs .talk-mini { align-self: flex-start; cursor: pointer; }
+.talk-msg--theirs:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.talk-from { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.talk-from .px-label { min-width: 0; overflow-wrap: anywhere; }
+.talk-more { flex: none; width: 4px; height: 4px; margin-right: 14px; background: var(--muted); box-shadow: 6px 0 var(--muted), 12px 0 var(--muted); }
+.talk-page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; outline: 0; }
+.talk-page-head { flex: none; padding: 3px 4px 0; display: flex; align-items: center; gap: 10px; }
+.talk-page-head h3 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.talk-page-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 4px 10px; }
+.talk-page-body > * { flex: none; }
+.talk-page-body > .talk-mini { align-self: flex-start; }
+.talk-page .px-btn--block { min-height: max(48px, var(--touch)); }
+.talk-quote { margin: 0; padding: 10px 12px; border-radius: var(--radius); font: var(--fs-body, 22px)/1.1 var(--font-num); overflow-wrap: anywhere; }
+.talk-note { margin: 0; font: var(--fs-body, 22px)/1.1 var(--font-num); overflow-wrap: anywhere; }
+.talk-blocked { display: flex; align-items: center; gap: 8px; font: var(--fs-body, 22px)/1.1 var(--font-num); }
+.talk-blocked > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.app-typing .w-talk .talk-top { display: none; }
+/* Landscape phones: the two choices sit side by side, so both are on screen. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .app .talk-page-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; }
+  .app .talk-page-body > :is(.talk-quote, .talk-note, .talk-blocked) { grid-column: 1 / -1; }
+}
+/* There is no room beside Mute, so Blocked sits in the panel's title row (next to Close when there is one). */
+.talk-docked { position: relative; }
+.talk-docked:has(.talk-top > .px-btn) .talk-docked-head { min-height: var(--touch); }
+.talk-docked .talk-top > .px-btn { position: absolute; top: var(--gap, 12px); right: var(--gap, 12px); }
+.talk-slideover .talk-top > .px-btn { right: calc(var(--gap, 12px) + var(--touch) + 10px); }
+.talk-slideover:has(.talk-top > .px-btn) .talk-docked-head .talk-docked-title { font-size: 14px; letter-spacing: -1px; }
+.app-phone .talk-slideover .talk-top > .px-btn { top: 10px; right: 70px; }
+@media (max-width: 360px) {
+  .app-phone .talk-top > .px-btn { padding: 0 8px; letter-spacing: -.5px; }
+}

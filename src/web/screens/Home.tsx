@@ -1,5 +1,5 @@
 // Web landing page: hero + Play panel side by side, the four games in a row underneath. Fills any desktop size.
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { fmt } from '../../../shared/types';
 import type { Poker } from '../../net';
 import {
@@ -10,6 +10,7 @@ import { Button } from '../../ui/Button';
 import { CardView } from '../../ui/Card';
 import { Chip } from '../../ui/Chip';
 import { Icon, iconScaleFor } from '../../ui/Icon';
+import { IN_APP } from '../../common/formFactor';
 import { WebPage } from '../WebPage';
 import { useViewport } from './lobbyKit';
 
@@ -25,7 +26,7 @@ function Hero() {
       <div className="wh-hero-text">
         <h1 className="wh-logo">CASINO</h1>
         <p className="wh-tagline">Cards and dice with your crew</p>
-        <p className="wh-lede">Start a party, send the code, and play Poker, Blackjack, Baccarat and Craps together in the browser. No sign-up.</p>
+        <p className="wh-lede">Start a party, send the code, and play Poker, Blackjack, Baccarat and Craps together{IN_APP ? '' : ' in the browser'}. No sign-up.</p>
       </div>
       <div className="wh-hero-art" aria-hidden="true" style={{ '--hc': `${card}px` } as CSSProperties}>
         <CardView card="As" width={card} className="h1" tilt={false} />
@@ -61,9 +62,11 @@ function GameCards() {
 }
 
 /** Landing page (no table yet). */
-export function WebHome({ poker }: { poker: Poker }) {
+export function WebHome({ poker, invite = 0 }: { poker: Poker; invite?: number }) {
   const [name, setName] = useState(readName);
   const [code, setCode] = useState(codeFromLink);
+  // App: an invite link opened while this page is up fills in the code and touches nothing else.
+  useEffect(() => { if (invite) setCode(codeFromLink()); }, [invite]);
   const rejoining = poker.hasSession && !poker.state;
   const nameOk = name.trim().length > 0;
   const go = (bots?: number) => {
@@ -78,7 +81,7 @@ export function WebHome({ poker }: { poker: Poker }) {
   };
 
   return (
-    <WebPage label="Casino" right={<span className="wh-top-note">Play chips only · up to {MAX_PLAYERS} players</span>}>
+    <WebPage label="Casino" legal right={<span className="wh-top-note">Play chips only · up to {MAX_PLAYERS} players</span>}>
       <div className="wh">
         <Hero />
         <section className="wh-play px-panel" aria-label="Play">
@@ -98,7 +101,7 @@ export function WebHome({ poker }: { poker: Poker }) {
               <div className="wh-split">
                 <Button color="blue" block disabled={!nameOk} onClick={() => go()}>Start a party</Button>
                 <div className="wh-join">
-                  <input className="px-inset m2-code-input wh-code" aria-label="Party code" value={code} maxLength={4} placeholder="CODE"
+                  <input className="px-inset wh-code" aria-label="Party code" value={code} maxLength={4} placeholder="CODE"
                     autoCapitalize="characters" autoComplete="off"
                     onChange={e => setCode(cleanCode(e.target.value))} onKeyDown={e => { if (e.key === 'Enter') join(); }} />
                   <Button color="orange" disabled={!nameOk || code.length !== 4} onClick={join}>Join</Button>

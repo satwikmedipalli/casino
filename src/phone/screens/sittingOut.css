@@ -1,0 +1,1 @@
+.m2-sitout { display: flex; flex-direction: column; gap: 4px; position: fixed; left: 50%; transform: translateX(-50%); top: 64px; z-index: 150; width: min(92%, 420px); box-sizing: border-box; }
