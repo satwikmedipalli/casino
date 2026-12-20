@@ -86,6 +86,8 @@ export function installNative() {
   own('vibrate', () => { pulse('open'); return true; });
   // Closing the sheet is an answer too, so it is not an error.
   own('share', (d: ShareData) => plugin('Share')!.share({ title: d.title, text: d.text, url: d.url }).catch(() => {}));
+  // The first screen is drawn, pixel font and all: take the launch picture away.
+  setTimeout(() => { void document.fonts.ready.then(() => requestAnimationFrame(() => call('Shell', 'ready'))); }, 50);
 }
 
 /** Shake to roll. iOS itself reports the shake, so nobody is asked for permission. */

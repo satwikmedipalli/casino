@@ -159,6 +159,11 @@
 /* The keyboard is up: the messages and the line you are typing keep the room. */
 .app-typing .w-talk .talk-reacts, .app-typing .w-talk .talk-quick, .app-typing .w-talk .px-switch { display: none; }
 .app-typing.app-phone .w-talk .talk-body { display: flex; }
+/* Sideways with the keyboard up there is a strip left: messages and the line you are typing. */
+@media (max-height: 260px) {
+  .app-typing .w-talk .talk-docked-head { display: none; }
+  .app-typing .w-talk .talk-log { min-height: 0; }
+}
 
 /* ---------- Poker ---------- */
 .app-phone .wpk-col { padding: 8px 6px; }

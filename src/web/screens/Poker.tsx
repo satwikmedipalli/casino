@@ -174,9 +174,11 @@ function Felt({ core, swap, opened }: { core: TableCore; swap: Swap; opened: Ope
   // Widest the cards may be: 5 board cards across, your hand across, and a sane cap for huge screens.
   const gapPx = Math.max(6, Math.round(W / 140));
   const across = compact ? 0.97 : 0.86;
+  // App: locked pairs stand apart, so a narrow felt keeps room for the gaps between them.
+  const pairGaps = compact && s.pairs && n > 2 ? (Math.ceil(n / 2) - 1) * 2 * gapPx : 0;
   const maxByW = Math.min(
     (W * across - 4 * gapPx - (two && !compact ? 2 * (H > 1000 ? 110 : 80) + 2 * gapPx : 0)) / 5,
-    n ? (W * across) / (((split ? n + 0.7 : n) * 1.02 + 0.2) * HOLE_K) : Infinity,
+    n ? (W * across - pairGaps) / (((split ? n + 0.7 : n) * 1.02 + 0.2) * HOLE_K) : Infinity,
     compact ? Infinity : W / (IN_APP && H > W ? 6 : 7.5), // app: an iPad held upright has the height for bigger cards
   );
 

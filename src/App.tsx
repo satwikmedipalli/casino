@@ -40,5 +40,5 @@ function NoConnection({ connected }: Pick<Poker, 'connected'>) {
     return () => clearTimeout(t);
   }, [connected]);
   if (connected || !late) return null;
-  return <div className="reconnecting" role="status">{navigator.onLine ? 'Connecting…' : 'No internet connection'}</div>;
+  return <div className="reconnecting" role="status" style={{ top: 'calc(env(safe-area-inset-top) + 2px)' }}>{navigator.onLine ? 'Connecting…' : 'No internet connection'}</div>;
 }
