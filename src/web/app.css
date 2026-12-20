@@ -150,6 +150,7 @@
 .app-phone .w-root .win-toast { top: calc(50px); }
 .app-phone .w-root:has(.wpk-felt) .win-toast { top: 50px; left: 50%; width: min(92vw, 380px); translate: -50% 0; }
 .app-phone .w-root .toast, .app-phone .w-root .reconnecting { top: calc(50px); }
+.app .w-root .reconnecting { max-width: min(92vw, 420px); white-space: normal; text-align: center; line-height: 1.1; }
 .w-host-sheet { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
 
 /* Table talk over the whole phone. */
@@ -307,8 +308,16 @@
 /* While the cards are opened the felt belongs to the card: the players' strip folds away, and only the side spots with
    chips on them stay, in one sliding row, until the coup is settled. */
 .app-phone .w-shell--bac:not(.w-shell--rail-open):has(.wb-felt.live:not(.settled)) > .w-rail { display: none; }
-.app-phone .wb-felt.live:not(.settled) .wb-sides { display: flex; overflow: auto hidden; scrollbar-width: none; padding: 3px; margin: -3px; }
-.app-phone .wb-felt.live:not(.settled) .wb-side { flex: 1 0 auto; flex-wrap: nowrap; padding: 2px 6px; }
+@media (min-height: 500px) {
+.app-phone .wb-felt.live:not(.settled) .wb-sides { display: flex; flex-wrap: wrap; overflow: visible; padding: 0; margin: 0; }
+.app-phone .wb-felt.live:not(.settled) .wb-side { flex: 1 1 calc(33.3% - 6px); min-width: 0; min-height: 44px; flex-direction: column; flex-wrap: nowrap; justify-content: center; gap: 2px; padding: 2px 4px 3px; }
+.app-phone .wb-felt.live:not(.settled) .wb-side-name { white-space: normal; overflow-wrap: normal; letter-spacing: -1px; }
+.app-phone .wb-felt.live:not(.settled) .wb-side .wb-tags { flex-wrap: wrap; max-width: 100%; overflow: visible; }
+}
+@media (max-height: 499px) { /* sideways: one sliding row, its end fading into the next */
+  .app-phone .wb-felt.live:not(.settled) .wb-sides { display: flex; overflow: auto hidden; scrollbar-width: none; padding: 3px 24px 3px 3px; margin: -3px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
+  .app-phone .wb-felt.live:not(.settled) .wb-side { flex: 1 0 auto; flex-wrap: nowrap; padding: 2px 6px; }
+}
 .app-phone .wb-felt.live:not(.settled) .wb-side:not(:has(.wb-tags)), .app-phone .wb-felt.live:not(.settled) .wb-side-pays { display: none; }
 .app-phone .wb-top--under .wb-hand { padding: 4px 6px 5px; gap: 2px; }
 
@@ -695,3 +704,42 @@
   .app-phone .w-head { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "banner tools"; }
   .app-phone .w-head-title { display: none; }
 }
+
+/* ==================== Final polish ==================== */
+/* Rows that slide show it: the next player peeks in from the edge and fades, and rests snap to a whole player. */
+.app-phone .w-shell:not(.w-shell--rail-open) :is(.wb-players, .wcx-players):has(> li:nth-child(2)),
+.app-phone .wpk-opps--strip:has(> li:nth-child(2)) {
+  scroll-snap-type: x proximity;
+  scroll-padding-left: 3px;
+  padding-right: 24px !important;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+}
+.app-phone .w-shell:not(.w-shell--rail-open) :is(.wb-players, .wcx-players) > li, .app-phone .wpk-opps--strip > li { scroll-snap-align: start; }
+/* Craps: the point keeps its room; the first player always shows whole, the second peeks. */
+.app-phone .w-shell:not(.w-shell--rail-open) .wcx-status { flex: none; }
+.app-phone .w-shell:not(.w-shell--rail-open) .wcx-players > li { flex: 0 0 auto; max-width: calc(100% - 22px); min-width: 0; }
+.app-phone .w-shell:not(.w-shell--rail-open) .wcx-players > li > .wcx-pname { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.app-phone .w-shell:not(.w-shell--rail-open) .wcx-players > li > .wcx-pname > .px-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-phone .w-shell:not(.w-shell--rail-open) .wcx-players > li > .px-num { flex: none; }
+
+/* An iPad window: the system's window buttons sit top left, so the title starts to their right. */
+.app-win .w-head-title, .app-win .w-page-top { padding-left: 72px; }
+/* The game's name always keeps its room; with four buttons (practice) they tighten, and at the narrowest they wrap under it. */
+.app-phone .w-head { grid-template-columns: minmax(5.6em, 1fr) minmax(0, auto); }
+.app-phone .w-head-tools { min-width: 0; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.app-phone .w-head-tools > .px-btn { padding-left: 6px; padding-right: 6px; letter-spacing: -.5px; }
+.app-phone .w-head-title .px-title { min-width: 0; }
+/* Craps: where chips sit on a tile their stack takes the bottom, so the line bets, which have two lines of name, give up the odds line under it rather than being covered. */
+.app-phone .wcx-row--line .wcx-spot:has(> .wcx-tags) .wcx-spot-sub { display: none; }
+.app-phone .wcx-row--line .wcx-spot:has(> .wcx-tags) .wcx-spot-btn { padding-bottom: 24px; }
+/* Poker, many opponents: the card backs narrow to the room beside the initial tile and never run over it. */
+.app .wpk-opp-cards { min-width: 0; flex: 0 1 auto; max-width: 100%; overflow: hidden; }
+.app .wpk-opp-cards > * { flex: 0 1 auto; min-width: 6px; }
+/* Baccarat, side bets before the deal: a tile with chips on it keeps its name and its chips, with room to show both. */
+.app-phone .wb-felt.has-sides:not(.live), .app-phone .wb-felt.has-sides.two-rows:not(.live) { grid-template-rows: minmax(0, 1fr) minmax(64px, .62fr) auto; }
+.app-phone .wb-felt:not(.live) .wb-sides { grid-auto-rows: auto; }
+.app-phone .wb-felt:not(.live) .wb-side { min-height: 44px; justify-content: center; padding: 2px 3px 3px; }
+.app-phone .wb-felt:not(.live) .wb-side-name { white-space: normal; overflow-wrap: normal; letter-spacing: -1px; }
+.app-phone .wb-felt:not(.live) .wb-side:has(.wb-tags) .wb-side-pays { display: none; }
+.app-phone .wb-felt:not(.live) .wb-side .wb-tags { flex-wrap: wrap; overflow: visible; }

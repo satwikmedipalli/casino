@@ -33,12 +33,17 @@ export function App() {
 /** App home without the server: say so, instead of buttons that seem dead. Waits a moment so a normal start shows nothing. */
 function NoConnection({ connected }: Pick<Poker, 'connected'>) {
   const [late, setLate] = useState(false);
+  const [waking, setWaking] = useState(false);
   useEffect(() => {
     setLate(false);
+    setWaking(false);
     if (connected) return;
     const t = setTimeout(() => setLate(true), 1500);
-    return () => clearTimeout(t);
+    // The free server sleeps when nobody plays; waking it can take a minute. Said only once it is clearly not a quick start.
+    const w = setTimeout(() => setWaking(true), 4000);
+    return () => { clearTimeout(t); clearTimeout(w); };
   }, [connected]);
   if (connected || !late) return null;
-  return <div className="reconnecting" role="status" style={{ top: 'calc(env(safe-area-inset-top) + 2px)' }}>{navigator.onLine ? 'Connecting…' : 'No internet connection'}</div>;
+  const text = !navigator.onLine ? 'No internet connection' : waking ? 'The table server is waking up. This can take up to a minute.' : 'Connecting…';
+  return <div className="reconnecting" role="status" style={{ top: 'calc(env(safe-area-inset-top) + 2px)' }}>{text}</div>;
 }

@@ -24,6 +24,10 @@ function mark() {
   c.add('app');
   c.toggle('app-phone', ff === 'phone');
   c.toggle('app-typing', typing());
+  // An iPad in a window has the system's window buttons top left. Windowed = smaller than the screen (a keyboard only shortens it).
+  const w = window.innerWidth, h = window.innerHeight, small = Math.min(w, h);
+  const windowed = w < screen.width - 8 && small >= 600;
+  c.toggle('app-win', windowed);
 }
 
 if (typeof window !== 'undefined') {
