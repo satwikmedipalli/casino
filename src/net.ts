@@ -3,7 +3,8 @@ import { cardCheck, peelFeed } from './common/peelFeed';
 import { isNativeApp } from './common/device';
 import { openConnection, type Connection } from './connection';
 import { onConnectionChange, socketUrl } from './native';
-import type { ClientMsg, ReactKind, SecretHit, ServerMsg, TableView } from '../shared/types';
+import type { ClientMsg, LeagueView, ReactKind, SecretHit, ServerMsg, TableView } from '../shared/types';
+import { rememberLeague, updateLeagueName } from './common/leagues';
 
 export interface ReactionEvent { from: string; kind: ReactKind; at: number }
 
@@ -31,6 +32,10 @@ export interface Poker {
   onReaction: (fn: (r: ReactionEvent) => void) => () => void;
   /** Listen for secret-bet hits (the reveal banner). Returns an unsubscribe. */
   onSecret: (fn: (hit: SecretHit) => void) => () => void;
+  /** The league last opened, created or joined (standings come back from the server). */
+  league: LeagueView | null;
+  /** Bumps each time a league answer arrives, so screens can stop showing "Loading". */
+  leagueAt: number;
 }
 
 export function usePoker(): Poker {
@@ -39,6 +44,8 @@ export function usePoker(): Poker {
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasSession, setHasSession] = useState(() => !!loadSession());
+  const [league, setLeague] = useState<LeagueView | null>(null);
+  const [leagueAt, setLeagueAt] = useState(0);
   const conn = useRef<Connection | null>(null);
   const session = useRef<Session | null>(loadSession());
   const pendingName = useRef('');
@@ -78,6 +85,12 @@ export function usePoker(): Poker {
           for (const fn of reactionListeners.current) fn(r);
         } else if (msg.t === 'secret') {
           for (const fn of secretListeners.current) fn(msg.hit);
+        } else if (msg.t === 'league') {
+          // A key comes only with create or join: keep it, it's how this phone is you in the league.
+          if (msg.token) rememberLeague({ code: msg.league.code, token: msg.token, name: msg.league.name });
+          else updateLeagueName(msg.league.code, msg.league.name);
+          setLeague(msg.league);
+          setLeagueAt(Date.now());
         } else if (msg.t === 'peel') {
           peelFeed.push(msg);
         } else if (msg.t === 'left') {
@@ -114,6 +127,7 @@ export function usePoker(): Poker {
   return {
     onReaction,
     onSecret,
+    league, leagueAt,
     state, receivedAt, connected, hasSession, error,
     clearError: () => setError(null),
     send,

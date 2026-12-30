@@ -8,3 +8,8 @@ services:
     healthCheckPath: /
     domains:
       - casino.satwikmedipalli.dev
+    envVars:
+      - key: SUPABASE_URL              # leagues are saved here (see README)
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY # server only: never put this in the app
+        sync: false

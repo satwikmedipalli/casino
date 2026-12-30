@@ -353,6 +353,8 @@ export interface TableView {
   lastPick: LastPick | null;
   confirm: Confirm | null;
   canExtend: boolean; // you can buy +30s right now
+  league: TableLeague | null;         // this table plays for a league
+  tournament: TournamentView | null;  // tournament mode is on
 }
 
 // ---------- Round feed, last result, reactions (shared by every game) ----------
@@ -448,7 +450,15 @@ export type ClientMsg =
   | { t: 'block'; id: string; on: boolean }            // a player: hide (or show again) what they say
   | { t: 'end_night'; tz?: number }  // host only; tz = the host's Date.getTimezoneOffset(), for "Friday at …"
   | { t: 'play_again' } // host only
-  | { t: 'leave' };
+  | { t: 'leave' }
+  // ---- Leagues (no table needed) ----
+  | { t: 'league_create'; name: string; you: string; tz?: number }       // answers with { t: 'league', token }
+  | { t: 'league_join'; code: string; you: string; tz?: number }         // answers with { t: 'league', token }
+  | { t: 'league_get'; code: string; token: string; tz?: number }        // answers with { t: 'league' }
+  // ---- Leagues and tournaments at a table ----
+  | { t: 'league_table'; code: string | null; token?: string } // host, in the lobby: this table plays for a league (null = none)
+  | { t: 'league_link'; code: string; token: string }          // count me in this table's league night
+  | { t: 'tournament'; on: boolean; levelMins?: number };      // host, in the lobby
 
 export type ServerMsg =
   | { t: 'joined'; code: string; token: string }
@@ -457,7 +467,73 @@ export type ServerMsg =
   | { t: 'left' }
   | { t: 'reaction'; from: string; kind: ReactKind; at: number }
   | { t: 'secret'; hit: SecretHit }
-  | ({ t: 'peel' } & PeelMsg);
+  | ({ t: 'peel' } & PeelMsg)
+  /** A league's standings. token comes only with create/join: this phone's private key for the league. */
+  | { t: 'league'; league: LeagueView; token?: string };
+
+// ---- Leagues: a friend group's season across nights ----
+
+/** One member's line in a season table. net counts cash nights only; tournaments give trophies. */
+export interface LeagueRow {
+  memberId: string;
+  name: string;
+  nights: number;   // nights played this season (cash and tournament)
+  net: number;      // chips won (+) or lost (-) across this season's cash nights
+  wins: number;     // cash nights finished first
+  trophies: number; // tournaments won
+  best: number;     // best single cash night
+}
+export interface LeagueNightView {
+  id: string;
+  at: number;              // ms epoch, when the night ended
+  roomName: string;
+  tournament: boolean;
+  results: { memberId: string; name: string; net: number; place: number }[]; // place 1 first
+}
+export interface LeagueRecap {
+  month: string;   // "2026-12"
+  label: string;   // "December 2026"
+  rows: LeagueRow[];
+  champion: { name: string; net: number } | null;
+  biggestNight: { name: string; net: number; roomName: string } | null;
+  mostNights: { name: string; nights: number } | null;
+  trophies: { name: string; count: number }[];
+}
+export interface LeagueView {
+  code: string;
+  name: string;
+  you: string;                         // your memberId
+  members: { id: string; name: string }[];
+  season: LeagueRecap;                 // this month so far
+  lastSeason: LeagueRecap | null;      // last month, when anyone played
+  trophyCase: { name: string; count: number }[]; // every tournament win, all time
+  nights: LeagueNightView[];           // most recent first
+}
+
+/** The table's league night, as each player sees it. */
+export interface TableLeague {
+  code: string;
+  name: string;
+  linked: boolean;  // you count in this league night
+  members: number;  // how many at the table count
+  saved: 'saving' | 'saved' | 'failed' | 'too_few' | null; // after the night ends (too_few: fewer than 2 members played)
+}
+
+/** Tournament mode: everyone starts even, poker only, no rebuys, blinds rise on a clock. */
+export const TOURNAMENT_LEVEL_MINS = [5, 10, 15, 20] as const;
+export interface TournamentView {
+  levelMins: number;
+  running: boolean;          // the first hand has been dealt
+  level: number;             // 1 = the starting blinds
+  bb: number;                // big blind now
+  nextBb: number;            // big blind at the next level
+  nextInMs: number | null;   // until the blinds go up (null before it starts)
+  out: string[];             // player ids, in the order they went out
+}
+export interface TournamentResult {
+  winner: { id: string; name: string } | null; // null: the host ended it early
+  places: { id: string; name: string; place: number }[];
+}
 
 /** Chips, always with two decimals, so 10, 9.80 and 1 read as 10.00, 9.80 and 1.00. */
 export function fmt(cents: number): string {
@@ -490,4 +566,6 @@ export interface NightSummary {
   /** The table's own result in no-dealer rounds, or null when there were none. ranking nets + house.net = 0. */
   house: { net: number } | null;
   awards: NightAwards;
+  /** Set when the night was a tournament. */
+  tournament?: TournamentResult | null;
 }

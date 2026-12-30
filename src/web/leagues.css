@@ -1,0 +1,75 @@
+/* Leagues (lg-): the Leagues modal, the league/tournament block in the party lobby, the tournament badge
+   and the league lines on End of the night. Same tokens as the lobby (web/type.css). */
+
+.lg-cols { align-items: start; }
+.lg-mine { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--gap) * 0.5); }
+.lg-mine .wl-option { width: 100%; justify-content: space-between; }
+.lg-mine-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-mine-code { font-family: var(--font-num); font-size: var(--fs-body); opacity: 0.8; letter-spacing: 0.08em; }
+.lg-form { display: flex; gap: calc(var(--gap) * 0.6); }
+.lg-form .px-inset { flex: 1 1 auto; min-width: 0; }
+.lg-code { max-width: 9ch; text-transform: uppercase; letter-spacing: 0.15em; text-align: center; }
+
+.lg-detail { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+.lg-code-row { display: flex; align-items: center; gap: calc(var(--gap) * 0.7); flex-wrap: wrap; }
+.lg-tiles { display: flex; gap: 4px; }
+.lg-tiles .wp-tile { width: 1.6em; height: 1.9em; font-size: var(--fs-label); display: grid; place-items: center; }
+.lg-section { display: flex; flex-direction: column; gap: calc(var(--gap) * 0.5); min-width: 0; }
+.lg-section h4 { margin: 0; }
+
+.lg-table { width: 100%; border-collapse: collapse; font-family: var(--font-num); font-size: var(--fs-body); }
+.lg-table th { text-align: left; font-family: var(--font-pixel); font-size: calc(var(--fs-body) * 0.85); color: var(--muted); padding: 4px 6px; font-weight: normal; }
+.lg-table td { padding: 5px 6px; border-top: 2px solid var(--inset); }
+.lg-table td:last-child, .lg-table th:last-child { text-align: right; }
+.lg-table .lg-name { max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-table tr.lg-you td { background: color-mix(in srgb, var(--pick) 18%, transparent); }
+
+/* A small pixel trophy cup drawn in CSS (no emoji, matches the pixel font). */
+.lg-cup { display: inline-block; width: 14px; height: 16px; margin-right: 6px; vertical-align: -2px; background:
+  linear-gradient(var(--gold, #f4c542), var(--gold, #f4c542)) 2px 0 / 10px 8px no-repeat,
+  linear-gradient(var(--gold, #f4c542), var(--gold, #f4c542)) 6px 8px / 2px 4px no-repeat,
+  linear-gradient(var(--gold, #f4c542), var(--gold, #f4c542)) 3px 12px / 8px 4px no-repeat; }
+.lg-cup--big { transform: scale(2.2); transform-origin: left center; margin: 0 26px 0 4px; }
+
+.lg-trophies { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-family: var(--font-num); font-size: var(--fs-body); }
+.lg-trophies b { margin-left: 6px; }
+.lg-nights { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-family: var(--font-num); font-size: var(--fs-body); }
+.lg-nights li { display: flex; flex-direction: column; gap: 2px; }
+.lg-night-head { color: var(--muted); }
+.lg-forget { all: unset; cursor: pointer; align-self: flex-start; font-family: var(--font-num); font-size: var(--fs-body); color: var(--muted); text-decoration: underline; }
+.lg-forget:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+.lg-recap { display: flex; flex-direction: column; gap: calc(var(--gap) * 0.7); padding: var(--gap); background: var(--inset); }
+.lg-champ { display: flex; align-items: center; }
+.lg-champ > div { display: flex; flex-direction: column; gap: 2px; }
+.lg-champ-name { font-family: var(--font-pixel); font-size: var(--fs-label); color: var(--text); }
+.lg-high { margin: 0; display: flex; flex-direction: column; gap: 4px; font-family: var(--font-num); font-size: var(--fs-body); }
+.lg-high div { display: flex; justify-content: space-between; gap: var(--gap); }
+.lg-high dt { color: var(--muted); }
+.lg-high dd { margin: 0; text-align: right; }
+.lg-recap-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-family: var(--font-num); font-size: var(--fs-body); }
+.lg-recap-rows li { display: flex; justify-content: space-between; }
+.lg-recap-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
+.lg-brand { font-family: var(--font-pixel); font-size: calc(var(--fs-body) * 0.85); color: var(--muted); letter-spacing: 0.06em; }
+
+/* Party lobby: league and tournament. */
+.lg-lobby { display: flex; flex-direction: column; gap: calc(var(--gap) * 0.6); padding-top: calc(var(--gap) * 0.6); border-top: 3px solid var(--inset); }
+.lg-lobby select { font: inherit; font-family: var(--font-num); font-size: var(--fs-body); }
+.lg-lobby .px-seg button { font-size: var(--fs-body); min-height: calc(var(--touch) * 0.85); }
+.lg-join-note { margin: 0; font-family: var(--font-num); font-size: var(--fs-body); line-height: 1.15; }
+
+/* Tournament badge during play. */
+.lg-badge {
+  position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 50%; transform: translateX(-50%); z-index: 150;
+  padding: 4px 12px; border-radius: var(--radius); background: var(--panel, #22233a); box-shadow: var(--ring);
+  font-family: var(--font-num); font-size: var(--fs-body); color: var(--text); white-space: nowrap; pointer-events: none;
+}
+.lg-badge b { font-family: var(--font-pixel); font-weight: normal; margin-right: 6px; }
+
+/* End of the night. */
+.lg-end { margin: 0; font-family: var(--font-num); font-size: var(--fs-body); color: var(--muted); }
+.lg-winner { display: flex; align-items: center; justify-content: center; gap: 4px; font-family: var(--font-pixel); font-size: var(--fs-label); color: var(--text); }
+
+/* Party settings column: the rows and the league block scroll together; Deal stays pinned below. */
+.wp-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: calc(var(--gap) * 0.6); padding-right: 2px; }
+.wp-scroll > .wp-rows { flex: 1 0 auto; }

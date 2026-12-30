@@ -30,6 +30,15 @@ The dealer rotates every hand and chooses from 13 games, including house rules m
 
 In the split-pot games you can rearrange your cards until showdown. Games are greyed out when there are more players than the deck can deal.
 
+## Leagues and tournaments
+
+- **Leagues**: your crew's season. Start a league from the front page (it gets a 6-letter code), friends join with the code. No accounts: each phone keeps its own private key for the league, and the server stores only a hash of it.
+- **League nights**: the host picks the league in the party lobby before the first hand. Members at the table are counted automatically; anyone else can join the league from the lobby. When the host ends the night, the final chip standings are saved to the league (it needs at least 2 members playing).
+- **Seasons**: each calendar month. The standings rank net chips across cash nights, with nights played, nights won and tournament trophies. Last month gets a recap card (champion, biggest night, most nights, trophies) to share. Bragging rights only: play chips, no prizes.
+- **Tournaments**: a lobby switch. Everyone starts even, poker only, no rebuys, and the blinds go up 1.5x every 5, 10, 15 or 20 minutes. Players with no chips are out; the last one standing wins the trophy. If the host ends it early, nobody gets the trophy.
+
+Leagues are stored in Supabase (free plan): run `supabase/casino_leagues.sql` once in the SQL Editor, then set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the Render service. Without them the server keeps leagues in `.data/leagues/`, which is fine on a laptop but lost whenever Render's free server restarts.
+
 ## What's in it
 
 - **Practice mode**: play any game against 1–7 bots, no friends needed.
@@ -42,7 +51,7 @@ In the split-pot games you can rearrange your cards until showdown. Games are gr
 - **The server is the dealer.** It shuffles, deals and runs every hand. Each phone only ever receives its own cards; other players' cards are sent only when they're revealed at showdown (`server/table.ts`). Nobody can read anyone else's hand from the browser.
 - **Real-time over WebSockets.** One Node server serves the app and runs every table in memory. Phones reconnect to their seat with a token if they drop.
 - **One hand evaluator for every variant**: best 5 of any cards, a "use exactly N hole cards" rule for Omaha, wild cards for AK47, and lowest-hand ranking for High-Low.
-- **Tested**: 25 engine tests cover hand ranking, wild cards, side pots with multiple all-ins, every variant's rules, blackjack payouts and table chat. Bots play 200 hands of every game and 200 rounds of each blackjack setup (Free Bet and Classic with every side bet), and check that no chips are ever created or lost.
+- **Tested**: 283 tests, including leagues (season maths, private keys, saving nights one at a time) and tournaments (blinds on the clock, no rebuys, places and the trophy), plus engine tests that cover hand ranking, wild cards, side pots with multiple all-ins, every variant's rules, blackjack payouts and table chat. Bots play 200 hands of every game and 200 rounds of each blackjack setup (Free Bet and Classic with every side bet), and check that no chips are ever created or lost.
 
 ## Stack
 

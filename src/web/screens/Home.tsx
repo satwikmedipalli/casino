@@ -13,6 +13,7 @@ import { Icon, iconScaleFor } from '../../ui/Icon';
 import { IN_APP } from '../../common/formFactor';
 import { WebPage } from '../WebPage';
 import { useViewport } from './lobbyKit';
+import { WebLeagues } from './Leagues';
 
 const STEPS = ['Start a party', 'Send friends the code', 'The dealer picks the game each round'];
 
@@ -65,6 +66,9 @@ function GameCards() {
 export function WebHome({ poker, invite = 0 }: { poker: Poker; invite?: number }) {
   const [name, setName] = useState(readName);
   const [code, setCode] = useState(codeFromLink);
+  const [leagues, setLeagues] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(null), 2000); return () => clearTimeout(t); }, [note]);
   // App: an invite link opened while this page is up fills in the code and touches nothing else.
   useEffect(() => { if (invite) setCode(codeFromLink()); }, [invite]);
   const rejoining = poker.hasSession && !poker.state;
@@ -108,13 +112,16 @@ export function WebHome({ poker, invite = 0 }: { poker: Poker; invite?: number }
                 </div>
               </div>
               <Button color="panel" block disabled={!nameOk} onClick={() => go(PRACTICE_BOTS)}>Practice with bots</Button>
+              <Button color="purple" block onClick={() => setLeagues(true)}>Leagues: season standings</Button>
               <p className="wh-note">Everyone starts with {fmt(START_CHIPS)} in chips</p>
             </div>
           )}
         </section>
         <GameCards />
       </div>
+      {leagues && <WebLeagues poker={poker} name={name} onClose={() => setLeagues(false)} toast={setNote} />}
       {poker.error && <button className="wl-toast" role="alert" onClick={poker.clearError}>{poker.error}</button>}
+      {note && <div className="toast" role="status">{note}</div>}
     </WebPage>
   );
 }

@@ -1,5 +1,6 @@
 import type { Poker } from '../net';
 import { useTableCore } from '../common/useTableCore';
+import { useLeagueLink } from '../common/useLeagueLink';
 import { WebHome } from './screens/Home';
 import { WebParty } from './screens/Party';
 import { WebPicker } from './screens/Picker';
@@ -19,6 +20,7 @@ export function WebApp({ poker, invite }: { poker: Poker; invite?: number }) {
 function WebTable({ poker }: { poker: Poker }) {
   const core = useTableCore(poker);
   const s = core.s;
+  useLeagueLink(poker);
   useHouseSounds(core);
   const p: WebScreenProps = { core, poker, overlay: <WebOverlay core={core} />, extras: <WebExtras core={core} poker={poker} /> };
   if (s.bj) return <WebBlackjack {...p} />;

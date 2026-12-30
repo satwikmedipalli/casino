@@ -67,8 +67,9 @@ export function usePicker(s: TableView, send: (m: ClientMsg) => void) {
   const openCategory = (c: GameCategory) => (c === 'poker' ? setView('poker') : pick(c));
   // Host's "One game" setting: only that game can be dealt; the deal still rotates.
   const one = s.settings.oneGame ?? null;
-  const oneNote = one ? `Host set one game: ${gameName(one)}` : null;
-  const catLocked = (c: GameCategory) => !!one && categoryOf(one) !== c;
+  // A tournament is poker only: the house games are locked.
+  const oneNote = one ? `Host set one game: ${gameName(one)}` : s.tournament ? 'Tournament: poker only' : null;
+  const catLocked = (c: GameCategory) => (!!one && categoryOf(one) !== c) || (!!s.tournament && c !== 'poker');
   const gameLocked = (id: GameId) => !!one && id !== one;
   /** What deals by itself if nobody picks in time. */
   const autoName = gameName(one ?? 'holdem');

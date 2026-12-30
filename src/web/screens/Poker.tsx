@@ -24,6 +24,16 @@ import { WebHostMenu } from './Overlays';
 import { isNightOver } from '../../common/nightApi';
 import '../poker.css';
 
+/** " · 3rd place" once the table has marked you out: everyone still in, plus who went out after you. */
+const outPlace = (s: TableView, id: string) => {
+  const out = s.tournament?.out ?? [];
+  const i = out.indexOf(id);
+  if (i < 0) return '';
+  const alive = s.seats.filter(x => x.chips > 0 && !out.includes(x.id)).length;
+  return ` · ${ordinal(alive + out.length - i)}`;
+};
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'} place`;
+
 export function WebPoker({ core, overlay, extras }: WebScreenProps) {
   const { s, send, talk, me } = core;
   const docked = useTalkDocked();
@@ -405,8 +415,8 @@ function Dock({ core, raising, setRaising, swap, opened }: { core: TableCore; ra
   if (needsRebuy(s, me)) {
     return (
       <div className="wpk-dock">
-        <div className="w-dock-status">You're out of chips</div>
-        <Button color="blue" className="wpk-act" onClick={() => send({ t: 'rebuy' })}>Rebuy {fmt(s.startingChips)}</Button>
+        <div className="w-dock-status">{s.tournament?.running ? `You're out of the tournament${outPlace(s, me!.id)}` : "You're out of chips"}</div>
+        {!s.tournament?.running && <Button color="blue" className="wpk-act" onClick={() => send({ t: 'rebuy' })}>Rebuy {fmt(s.startingChips)}</Button>}
         {showBtn}
       </div>
     );

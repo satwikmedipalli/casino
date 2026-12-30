@@ -16,6 +16,13 @@ export const houseShare = (r: NightRank) => (r.vsHouse ? `incl. ${fmtNet(r.vsHou
 
 /** The plain-text results the Share button sends or copies. */
 export function shareText(sm: NightSummary): string {
+  if (sm.tournament) {
+    return [
+      `${sm.roomName} · tournament · ${sm.hands} ${sm.hands === 1 ? 'hand' : 'hands'} · ${duration(sm.ms)}`,
+      sm.tournament.winner ? `Winner: ${sm.tournament.winner.name}` : 'Ended early, no winner',
+      ...sm.tournament.places.map(p => `${p.place}. ${p.name}`),
+    ].join('\n');
+  }
   return [
     `${sm.roomName} · ${sm.hands} ${sm.hands === 1 ? 'hand' : 'hands'} · ${duration(sm.ms)}`,
     'Final chip standings',

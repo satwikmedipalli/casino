@@ -10,10 +10,11 @@ import { WebPage } from '../WebPage';
 import type { WebScreenProps } from '../types';
 import { WebSettings } from './Overlays';
 import { LobbyModal, useViewport } from './lobbyKit';
+import { LeagueLobby } from './LeagueLobby';
 
 const JOIN_STEPS = ['Open the invite link, or type the code on the front page', 'Pick a name and Join', 'The host deals once 2 or more are in'];
 
-export function WebParty({ core, overlay, extras }: WebScreenProps) {
+export function WebParty({ core, poker, overlay, extras }: WebScreenProps) {
   const { s, send, toast } = core;
   const isHost = s.hostId === s.you;
   const host = s.seats.find(x => x.id === s.hostId);
@@ -38,7 +39,8 @@ export function WebParty({ core, overlay, extras }: WebScreenProps) {
     ['Blinds', `${fmt(s.limits.bb / 2)} / ${fmt(s.limits.bb)}`],
     ['Turn timer', `${s.settings.turnSecs}s`],
     ['Secret bets', s.settings.secretBets.on ? 'On' : 'Off'],
-    ['Game', s.settings.oneGame ? GAMES.find(g => g.id === s.settings.oneGame)?.name ?? 'One game' : "Dealer's choice"],
+    ['Game', s.tournament ? 'Poker only' : s.settings.oneGame ? GAMES.find(g => g.id === s.settings.oneGame)?.name ?? 'One game' : "Dealer's choice"],
+    ...(s.tournament ? [['Tournament', `${s.tournament.levelMins} min`] as [string, string]] : []),
   ];
 
   const top = (
@@ -100,9 +102,12 @@ export function WebParty({ core, overlay, extras }: WebScreenProps) {
 
           <section className="wp-settings px-panel" aria-label="Table settings">
             <span className="px-label">Table settings</span>
-            <dl className="wp-rows">
-              {rows.map(([k, v]) => <div key={k} className="wp-row"><dt>{k}</dt><dd>{v}</dd></div>)}
-            </dl>
+            <div className="wp-scroll">
+              <dl className="wp-rows">
+                {rows.map(([k, v]) => <div key={k} className="wp-row"><dt>{k}</dt><dd>{v}</dd></div>)}
+              </dl>
+              {!s.practice && <LeagueLobby s={s} send={send} poker={poker} />}
+            </div>
             <div className="wp-go">
               {isHost && <Button color="panel" block onClick={() => setSettings(true)}>Change settings</Button>}
               {isHost

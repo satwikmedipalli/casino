@@ -28,6 +28,7 @@ import { useCrapsSounds } from '../../common/craps';
 import { ReactionLayer } from '../../TableTalk';
 import '../../phone/styles/win.css';
 import '../overlays.css';
+import '../leagues.css';
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -170,10 +171,19 @@ function WebEndNight({ s, send, toast }: { s: TableView; send: (m: ClientMsg) =>
       <div className="wen-grid" role="dialog" aria-modal="true" aria-label="End of the night">
         <header className="wen-head">
           <div className="px-label">{sm.roomName} · {sm.hands} {sm.hands === 1 ? 'hand' : 'hands'} · {duration(sm.ms)}</div>
-          <h2 className="night-title wen-title">That's the night</h2>
+          <h2 className="night-title wen-title">{sm.tournament?.winner ? `${sm.tournament.winner.id === s.you ? 'You win' : `${sm.tournament.winner.name} wins`} the tournament` : "That's the night"}</h2>
+          {s.league && <p className="lg-end" role="status">{leagueLine(s.league)}</p>}
         </header>
         <ol className="night-list wen-rank px-panel" aria-label="Final chip standings">
-          {sm.ranking.map((r, i) => {
+          {sm.tournament && sm.tournament.places.map(p => (
+            <li key={p.id} className={`night-row ${p.place === 1 && sm.tournament!.winner ? 'night-row--first' : ''}`}>
+              <span className="night-rank">{p.place}</span>
+              <AvatarTile name={p.name} seat={seatOf(p.id)} size={av} />
+              <span className="night-name">{p.id === s.you ? 'You' : p.name}</span>
+              <span className="px-num">{p.place === 1 && sm.tournament!.winner ? <span className="lg-winner"><span className="lg-cup" aria-hidden="true" />Winner</span> : p.place === 1 ? 'Most chips' : 'Out'}</span>
+            </li>
+          ))}
+          {!sm.tournament && sm.ranking.map((r, i) => {
             const n = fmtNet(r.net);
             return (
               <li key={r.id} className={`night-row ${i === 0 ? 'night-row--first' : ''}`}>
@@ -223,6 +233,7 @@ export function WebExtras({ core, poker }: { core: TableCore; poker: Poker }) {
   return (
     <>
       {!core.connected && <div className="reconnecting" role="status">Reconnecting…</div>}
+      <TournamentBadge s={s} />
       <SecretBanner poker={poker} me={s.you} />
       <WinToast s={s} />
       <SittingOutNote s={s} />
@@ -377,5 +388,34 @@ export function WebHostMenu({ s, send, onSettings }: { s: TableView; send: (m: C
       {onSettings && <Button size="sm" color="panel" onClick={onSettings}>Settings</Button>}
       {end && <Button size="sm" color="red" onClick={() => endNight(send)}>End night</Button>}
     </>
+  );
+}
+
+/** What happened to tonight's results in the league. */
+function leagueLine(l: NonNullable<TableView['league']>): string {
+  if (l.saved === 'saving') return `Saving to ${l.name}…`;
+  if (l.saved === 'saved') return `Saved to ${l.name}'s standings. Open Leagues on the front page to see the season`;
+  if (l.saved === 'failed') return `Couldn't save to ${l.name}. Tonight is not on the standings`;
+  if (l.saved === 'too_few') return `Not saved to ${l.name}: a league night needs at least 2 members playing`;
+  return `A ${l.name} league night`;
+}
+
+/** Tournament level, blinds and the countdown to the next level, while a tournament is being played. */
+function TournamentBadge({ s }: { s: TableView }) {
+  const t = s.tournament;
+  const [now, setNow] = useState(() => Date.now());
+  const at = useMemo(() => (t?.nextInMs != null ? Date.now() + t.nextInMs : null), [t?.nextInMs, t?.level]);
+  useEffect(() => {
+    if (!t?.running) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [t?.running]);
+  if (!t?.running || isNightOver(s) || s.phase === 'lobby' || at === null) return null;
+  const left = Math.max(0, Math.round((at - now) / 1000));
+  const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  return (
+    <div className="lg-badge" role="status" aria-label={`Tournament level ${t.level}, blinds ${fmt(Math.floor(t.bb / 2))} and ${fmt(t.bb)}`}>
+      <b>Level {t.level}</b>Blinds {fmt(Math.floor(t.bb / 2))}/{fmt(t.bb)} · next {fmt(Math.floor(t.nextBb / 2))}/{fmt(t.nextBb)} in {clock}
+    </div>
   );
 }

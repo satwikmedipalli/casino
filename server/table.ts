@@ -12,7 +12,8 @@ import { SecretState } from './secret';
 import { isBlocked } from './safety';
 import type { PlayerFacts, RoundFacts, RoundResultInput, RoundWinnerInput } from './session';
 import type { HandScore } from './evaluate';
-import type { NightSummary } from '../shared/types';
+import type { NightSummary, TournamentResult, TournamentView } from '../shared/types';
+import { TOURNAMENT_LEVEL_MINS } from '../shared/types';
 import { NightStats, bestTonight, buildSummary } from './night';
 
 const DEFAULT_TURN_SECS: TurnSecs = 30;
@@ -334,6 +335,7 @@ export class Room {
       else {
         const g = GAMES.find(x => x.id === s.oneGame && x.ready);
         if (!g) throw new GameError('Pick a game for One game');
+        if (this.tournament.on && isHouseGame(g.id)) throw new GameError('A tournament is poker only');
         one = g.id;
       }
     }
@@ -532,6 +534,7 @@ export class Room {
   /** Anyone can join a party at any time (sitting out mid-round); practice tables only take back their own player. */
   checkJoin(token?: string) {
     if (this.practice && !(token && this.byToken(token))) throw new GameError("That's a practice table");
+    if (this.tournamentRunning && !(token && this.byToken(token))) throw new GameError('A tournament is under way at this table: join the next night');
   }
 
   byToken(token: string) { return this.players.find(p => p.token === token); }
@@ -620,6 +623,7 @@ export class Room {
     if (this.phase === 'playing' && this.bj && (this.bj.players.some(y => y.id === id && y.staked > 0) || this.bj.bankerId === id)) throw new GameError('Finish this hand first');
     if (this.phase === 'playing' && this.house && this.house.staked(id) > 0) throw new GameError('Finish this round first');
     if (this.phase === 'night_over') throw new GameError('The night is over');
+    if (this.tournamentRunning) throw new GameError('No rebuys in a tournament');
     if (p.chips > 0) throw new GameError('You still have chips');
     p.chips = this.startingChips;
     this.stats.rebuy(id, this.startingChips);
@@ -875,13 +879,144 @@ export class Room {
       endedAt: Date.now(),
       tz: this.nightTz,
     });
+    if (this.tStartedAt !== null) {
+      // Ended by the host before one player was left: no winner, places by chips (then who went out last).
+      this.summary.tournament = this.tResult ?? {
+        winner: null,
+        places: [
+          ...[...this.players].sort((a, b) => b.chips - a.chips).filter(p => !this.tOut.includes(p.id)).map(p => p.id),
+          ...[...this.tOut].reverse(),
+        ].map((id, i) => ({ id, name: this.tNames.get(id) ?? 'Someone', place: i + 1 })),
+      };
+    }
     this.say("That's the night");
+    this.onNightOver?.(this.summary);
+  }
+
+  /** The time zone the host ended the night in (for the league's month). */
+  get endedTz() { return this.nightTz; }
+
+  // ---------- Leagues ----------
+
+  /** The league this table plays for, set by the host in the lobby. */
+  league: { code: string; name: string } | null = null;
+  /** Player id -> league member id, for everyone counted in tonight's league night. */
+  leagueLinks = new Map<string, string>();
+  /** How saving the finished night to the league went (index.ts sets it). */
+  leagueSave: 'saving' | 'saved' | 'failed' | 'too_few' | null = null;
+  /** index.ts saves the night to the league. Called once, when the night freezes. */
+  onNightOver: ((sm: NightSummary) => void) | null = null;
+
+  /** Host, in the lobby: play this table for a league (index.ts checked the host belongs to it), or for none. */
+  setLeague(by: string, league: { code: string; name: string } | null) {
+    if (by !== this.hostId) throw new GameError('Only the host picks the league');
+    if (this.practice) throw new GameError('Practice tables are not league nights');
+    if (this.phase !== 'lobby') throw new GameError('Pick the league before the first hand');
+    if (league?.code !== this.league?.code) this.leagueLinks.clear();
+    this.league = league;
+    this.say(league ? `Tonight counts for ${league.name}` : 'Tonight is not a league night');
+  }
+
+  /** Count a player in tonight's league night (index.ts checked their league key). */
+  linkLeague(playerId: string, code: string, memberId: string) {
+    if (!this.player(playerId)) throw new GameError('Not at this table');
+    if (!this.league || this.league.code !== code) throw new GameError('This table is not playing for that league');
+    for (const [pid, mid] of this.leagueLinks) if (mid === memberId && pid !== playerId) throw new GameError('That league member is already at this table');
+    this.leagueLinks.set(playerId, memberId);
+  }
+
+  /** The night's results for the league: members only, best first (net, or finishing place in a tournament). */
+  leagueResults(sm: NightSummary): { memberId: string; net: number; place: number }[] {
+    const order = sm.tournament ? sm.tournament.places.map(p => ({ id: p.id, net: 0 })) : sm.ranking.map(r => ({ id: r.id, net: r.net }));
+    // A tournament the host ended early has no winner: places start at 2, so nobody gets the trophy.
+    const first = sm.tournament && !sm.tournament.winner ? 2 : 1;
+    const rows: { memberId: string; net: number; place: number }[] = [];
+    for (const o of order) {
+      const memberId = this.leagueLinks.get(o.id);
+      if (memberId) rows.push({ memberId, net: o.net, place: rows.length + first });
+    }
+    return rows;
+  }
+
+  // ---------- Tournaments ----------
+
+  /** Host setting: everyone starts even, poker only, no rebuys, blinds rise every levelMins. */
+  tournament = { on: false, levelMins: 10 };
+  private tStartedAt: number | null = null;
+  private tBaseBb = 0;
+  /** Player ids in the order they went out, and everyone's name (players who left are gone from this.players). */
+  private tOut: string[] = [];
+  private tNames = new Map<string, string>();
+  private tResult: TournamentResult | null = null;
+
+  get tournamentRunning() { return this.tournament.on && this.tStartedAt !== null && this.phase !== 'night_over'; }
+
+  setTournament(by: string, on: boolean, levelMins?: number) {
+    if (by !== this.hostId) throw new GameError('Only the host sets up a tournament');
+    if (this.practice) throw new GameError('Practice tables have no tournaments');
+    if (this.phase !== 'lobby' || this.handNo > 0) throw new GameError('Set up the tournament before the first hand');
+    const mins = levelMins === undefined ? this.tournament.levelMins : TOURNAMENT_LEVEL_MINS.find(m => m === Number(levelMins));
+    if (!mins) throw new GameError(`Blinds go up every ${TOURNAMENT_LEVEL_MINS.join(', ')} minutes`);
+    this.tournament = { on: !!on, levelMins: mins };
+    // A tournament is poker only: a house game set as "one game" goes back to dealer's choice.
+    if (on && this.oneGame && isHouseGame(this.oneGame)) this.oneGame = null;
+    this.say(on ? `Tournament on: blinds go up every ${mins} minutes, no rebuys` : 'Tournament off');
+  }
+
+  /** Blind level (0 = the starting blinds) and its big blind: 1.5x per level, never above the starting stack. */
+  private tLevel(now = Date.now()) {
+    if (this.tStartedAt === null) return 0;
+    return Math.max(0, Math.floor((now - this.tStartedAt) / (this.tournament.levelMins * 60_000)));
+  }
+  private tBb(level: number) {
+    return Math.min(this.startingChips, Math.max(2, Math.round(this.tBaseBb * 1.5 ** level)));
+  }
+
+  /** Mark everyone who just ran out of chips (or left with chips in play) as out, in seat order. */
+  private tMarkOut() {
+    for (const p of this.players) if ((p.chips <= 0 || p.leaving) && !this.tOut.includes(p.id)) this.tOut.push(p.id);
+  }
+
+  /** Last one with chips wins: freeze the night with the trophy. Returns true when it ended. */
+  private tFinishIfDone(): boolean {
+    const alive = this.players.filter(p => p.chips > 0 && !p.leaving && !this.tOut.includes(p.id));
+    if (alive.length > 1) return false;
+    const winner = alive[0] ?? this.player(this.tOut[this.tOut.length - 1] ?? '');
+    const order = [...(winner ? [winner.id] : []), ...[...this.tOut].reverse().filter(id => id !== winner?.id)];
+    this.tResult = {
+      winner: winner ? { id: winner.id, name: winner.name } : null,
+      places: order.map((id, i) => ({ id, name: this.tNames.get(id) ?? this.player(id)?.name ?? 'Someone', place: i + 1 })),
+    };
+    if (winner) this.tell(`${winner.name} wins the tournament!`);
+    this.freezeNight();
+    return true;
+  }
+
+  private tournamentView(): TournamentView | null {
+    if (!this.tournament.on) return null;
+    const now = Date.now();
+    const level = this.tLevel(now);
+    const running = this.tStartedAt !== null;
+    return {
+      levelMins: this.tournament.levelMins,
+      running,
+      level: level + 1,
+      bb: running ? this.tBb(level) : this.bb,
+      nextBb: running ? this.tBb(level + 1) : Math.min(this.startingChips, Math.round(this.bb * 1.5)),
+      nextInMs: running ? this.tStartedAt! + (level + 1) * this.tournament.levelMins * 60_000 - now : null,
+      out: [...this.tOut],
+    };
   }
 
   /** Host only, after the night ends: same code and players, everyone back to the starting chips. */
   playAgain(by: string) {
     if (by !== this.hostId) throw new GameError('Only the host can start a new night');
     if (this.phase !== 'night_over') throw new GameError('End the night first');
+    if (this.tStartedAt !== null) this.bb = this.tBaseBb;
+    this.tStartedAt = null;
+    this.tOut = [];
+    this.tResult = null;
+    this.leagueSave = null;
     this.resetNight();
     this.summary = null;
     this.nightEnding = false;
@@ -905,6 +1040,15 @@ export class Room {
     if (this.phase !== 'lobby') throw new GameError('Already started');
     const eligible = this.players.filter(p => p.chips > 0 && !p.leaving);
     if (eligible.length < 2) throw new GameError('Need at least 2 players');
+    if (this.tournament.on && this.tStartedAt === null) {
+      // The clock starts with the first deal; a restart after everyone stepped away keeps it running.
+      this.tStartedAt = Date.now();
+      this.tBaseBb = this.bb;
+      this.tOut = [];
+      this.tResult = null;
+      this.tNames = new Map(this.players.map(p => [p.id, p.name]));
+      this.say(`Tournament: blinds ${fmt(this.sb)}/${fmt(this.bb)}, up every ${this.tournament.levelMins} minutes. Last one with chips wins`);
+    }
     this.stats.start();
     this.secrets.lock();
     const first = eligible[Math.floor(Math.random() * eligible.length)];
@@ -921,6 +1065,7 @@ export class Room {
     const info = GAMES.find(g => g.id === game);
     if (!info?.ready) throw new GameError('That game is coming soon');
     if (this.oneGame && game !== this.oneGame) throw new GameError(`Host set one game: ${GAMES.find(g => g.id === this.oneGame)!.name}`);
+    if (this.tournamentRunning && isHouseGame(game)) throw new GameError('A tournament is poker only');
     const full = this.tooMany(game);
     if (full) throw new GameError(full);
     if (game === 'triple9_custom') {
@@ -940,6 +1085,7 @@ export class Room {
   /** The 10s Keep/Change step: only for a human dealer (bots keep), and only where index.ts turned it on. */
   private needsConfirm() {
     if (!this.confirmLimits) return false;
+    if (this.tournamentRunning) return false; // the blinds are on the clock
     if (this.player(this.chooserId ?? '')?.bot) return false;
     if (this.practice && this.player(this.dealerId ?? '')?.bot) return false;
     return true;
@@ -1026,9 +1172,11 @@ export class Room {
   }
 
   private nextHand() {
+    if (this.tournamentRunning) this.tMarkOut();
     for (const p of this.players) if (p.leaving) this.stats.left(p.id, p.chips);
     this.players = this.players.filter(p => !p.leaving);
     if (!this.player(this.hostId)) this.hostId = this.players[0]?.id ?? '';
+    if (this.tournamentRunning && this.tFinishIfDone()) return;
     if (this.nightEnding) { this.freezeNight(); return; }
     this.hand = null;
     this.bj = null;
@@ -1056,6 +1204,13 @@ export class Room {
     if (parts.length < 2) { this.nextHand(); return; }
     if (!parts.some(p => p.id === this.dealerId)) this.dealerId = parts[0].id;
     const dealerId = this.dealerId!;
+    if (this.tournamentRunning) {
+      const bb = this.tBb(this.tLevel());
+      if (bb !== this.bb) {
+        this.bb = bb;
+        this.tell(`Blinds up: ${fmt(this.sb)}/${fmt(this.bb)}`);
+      }
+    }
     this.handNo++;
     const order = parts.map(p => p.id);
     const hp = new Map<string, HandPlayer>(order.map(id => [id, {
@@ -2571,6 +2726,14 @@ export class Room {
       bac: house?.kind === 'baccarat' ? house.view(forId) : null,
       craps: house?.kind === 'craps' ? house.view() : null,
       summary: this.summary,
+      league: this.league && {
+        code: this.league.code,
+        name: this.league.name,
+        linked: this.leagueLinks.has(forId),
+        members: [...this.leagueLinks.keys()].filter(id => this.player(id)).length,
+        saved: this.leagueSave,
+      },
+      tournament: this.tournamentView(),
     };
   }
 }

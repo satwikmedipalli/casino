@@ -7,8 +7,13 @@ import { GameError, Room } from './table';
 import { forgetEmpty } from './forget';
 import { isBlocked } from './safety';
 import { appSiteAssociation } from './appLinks';
+import { Leagues, makeLeagueStore, validTz } from './league';
+import type { NightSummary } from '../shared/types';
 
 const PORT = Number(process.env.PORT ?? 3001);
+const leagueStore = makeLeagueStore();
+const leagues = new Leagues(leagueStore);
+console.log(`Leagues are kept in ${leagueStore.name}`);
 const rooms = new Map<string, Room>();
 const sockets = new Map<WebSocket, { code: string; playerId: string }>();
 /** Seats given out, by the ref of the create or join that asked: a phone that lost the answer asks again and gets the same seat. */
@@ -61,11 +66,50 @@ function attach(ws: WebSocket, room: Room, playerId: string) {
   room.setConnected(playerId, true);
 }
 
+/** League work talks to storage, so it finishes later: errors go back to the phone that asked. */
+function later(ws: WebSocket, work: () => Promise<void>) {
+  work().catch(e => {
+    if (e instanceof GameError) send(ws, { t: 'error', message: e.message });
+    else { console.error(e); send(ws, { t: 'error', message: "Couldn't reach the league right now. Try again in a moment" }); }
+  });
+}
+
+/** When a league night ends, save it; everyone at the table sees "saving", then "saved". */
+function saveNight(room: Room, sm: NightSummary) {
+  const league = room.league;
+  if (!league) return;
+  const results = room.leagueResults(sm);
+  if (results.length < 2) { room.leagueSave = 'too_few'; return; }
+  room.leagueSave = 'saving';
+  leagues.record(league.code, { roomName: sm.roomName, endedAt: sm.endedAt, tz: room.endedTz, tournament: !!sm.tournament, results })
+    .then(() => { room.leagueSave = 'saved'; })
+    .catch(e => { console.error('League save failed', league.code, e); room.leagueSave = 'failed'; })
+    .finally(() => { if (rooms.get(room.code) === room) broadcast(room); });
+}
+
+/** The socket's seat, if it is still at this same table (a league check can take a moment). */
+function stillAt(ws: WebSocket, room: Room) {
+  const s = sockets.get(ws);
+  return s && s.code === room.code && rooms.get(room.code) === room ? s : null;
+}
+
 function remember(ref: unknown, code: string, playerId: string) {
   if (typeof ref === 'string' && ref.length >= 16 && ref.length <= 64) answered.set(ref, { code, playerId });
 }
 
 function handle(ws: WebSocket, msg: ClientMsg) {
+  // Leagues work from any screen, at a table or not.
+  if (msg.t === 'league_create') return later(ws, async () => {
+    const r = await leagues.create(msg.name, msg.you, validTz(msg.tz));
+    send(ws, { t: 'league', league: r.view, token: r.token });
+  });
+  if (msg.t === 'league_join') return later(ws, async () => {
+    const r = await leagues.join(msg.code, msg.you, validTz(msg.tz));
+    send(ws, { t: 'league', league: r.view, token: r.token });
+  });
+  if (msg.t === 'league_get') return later(ws, async () => {
+    send(ws, { t: 'league', league: await leagues.view(msg.code, msg.token, validTz(msg.tz)) });
+  });
   if ((msg.t === 'create' || msg.t === 'join') && typeof msg.ref === 'string') {
     const a = answered.get(msg.ref);
     const room = a && rooms.get(a.code);
@@ -84,6 +128,7 @@ function handle(ws: WebSocket, msg: ClientMsg) {
     const code = newCode();
     const room: Room = new Room(code, startingChips, bb, () => broadcast(room));
     room.onReaction = r => fanOutReaction(room, r);
+    room.onNightOver = sm => saveNight(room, sm);
     room.onSecret = hit => { for (const [ws, s] of sockets) if (s.code === room.code) send(ws, { t: 'secret', hit }); };
     rooms.set(code, room);
     room.confirmLimits = true;
@@ -155,6 +200,32 @@ function handle(ws: WebSocket, msg: ClientMsg) {
     case 'report': console.log(`REPORT ${JSON.stringify(room.report(s.playerId, msg.id, msg.reason))}`); break;
     case 'block': room.block(s.playerId, String(msg.id), msg.on === true); break;
     case 'end_night': room.endNight(s.playerId, msg.tz); break;
+    case 'tournament': room.setTournament(s.playerId, msg.on === true, msg.levelMins); break;
+    case 'league_table': {
+      if (msg.code === null) { room.setLeague(s.playerId, null); break; }
+      if (s.playerId !== room.hostId) throw new GameError('Only the host picks the league');
+      const code = msg.code;
+      later(ws, async () => {
+        const { doc, member } = await leagues.member(code, msg.token);
+        const at = stillAt(ws, room);
+        if (!at) return;
+        room.setLeague(at.playerId, { code: doc.code, name: doc.name });
+        room.linkLeague(at.playerId, doc.code, member.id);
+        broadcast(room);
+      });
+      return;
+    }
+    case 'league_link': {
+      const code = msg.code;
+      later(ws, async () => {
+        const { doc, member } = await leagues.member(code, msg.token);
+        const at = stillAt(ws, room);
+        if (!at) return;
+        room.linkLeague(at.playerId, doc.code, member.id);
+        broadcast(room);
+      });
+      return;
+    }
     case 'play_again': room.playAgain(s.playerId); break;
     case 'leave':
       room.leave(s.playerId);
